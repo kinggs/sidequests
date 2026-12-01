@@ -131,6 +131,24 @@ From the retro of the day, 2026-11-26:
 - **A pointer is not a redirect.** This site serves no README, so the old addresses were
   404s for a few minutes after the first push. Check an old address before pushing.
 
+From a review of both public repositories five days on, 2026-12-01 (their issues and pull
+requests since the move are the evidence; the skill's steps 3 to 5 now carry each one):
+
+- **Settings were half-done.** Dependabot alerts were off on both, no social image was set,
+  and one ruleset required one CI job of three, had no admin bypass and allowed every merge
+  method while the documents said squash. The skill now has a settings checklist.
+- **Working knowledge was left in the frozen plan.** Machine notes and build rules that
+  every session used to read had no live home (Pocket Instruments #78), and the gate read a
+  library from a cache folder on one laptop (#63).
+- **`AGENTS.md` went stale in three days** where it carried build status, and it did not say
+  where the project came from (#104, #76).
+- **The gate had one speed.** Half of command time went to browser tests run after every
+  edit (#211). A new repository gets a fast loop and a full gate from its first commit.
+- **Late arrivals:** a favicon (four days), README pictures, the ruled voice (a pull request
+  to fix it), a third-party licence file for the first binary.
+- **The skill assumed a page.** A graduate with no site proves an install and a start
+  instead.
+
 ## Did the steps hold?
 
 Yes, in order and in substance: design, make, prove the new place, only then change the

@@ -17,7 +17,8 @@ one-file app). ⚠ Step 6's cloud-data part has never been run.
 **A session can change only the repository it was opened in.** So a graduation is two
 sessions: one here that prepares and hands off, one opened in the new folder that commits,
 pushes and opens the issues. Then a short third visit here to leave the pointer. Do not work
-round the guard. **Probe it first:** before any drafting, try one changing command in
+round the guard. (The guard is a hook of one Claude Code plugin. Another agent is not stopped
+by it and follows the rule unaided.) **Probe it first:** before any drafting, try one changing command in
 the new folder (`git tag probe && git tag -d probe` will do: it leaves nothing behind). If it is refused, plan the handoff
 from the start. The guard stops shell commands, not the Write and Edit tools, so agents can
 still draft files there: say so in the report when they do.
@@ -59,7 +60,16 @@ Decide and write down, before drafting:
 - **What breaks by leaving:** grep code, scripts, Makefiles and CI for `../`, the folder's
   own name as a path, and this site's address. The old CI workflow lives in this repo's
   `.github/workflows/` and must be ported, not just copied.
+- **What the gate reads from outside the repository:** cache folders, tools installed on one
+  laptop, group membership. Each either comes across, is fetched by the gate, or is named in
+  the README as a prerequisite.
+- **Where working knowledge lives once the plan is frozen:** list what every session read
+  from the plan (machine notes, build rules, the read-first list). Each line goes to
+  `AGENTS.md` or `CONTRIBUTING.md`, or is dropped with a reason. A frozen plan nobody reads
+  is not a home.
 - **How it is served:** Pages from the new `main`, and whether pages fetch sibling folders.
+  For a graduate with no site (a terminal app, a library), the proof is an install,
+  `--version` and a start in a pseudo-terminal instead of a page played in a browser.
 
 ## 4. Draft the kit and the backlog
 
@@ -71,6 +81,20 @@ list of the files it alone may write.
   linked, layout, build and test), LICENSE, CREDITS, CONTRIBUTING, a code of conduct by
   reference, SECURITY using GitHub's private reporting, `AGENTS.md` with `CLAUDE.md`
   pointing to it, issue forms, one pull request template, CI on pull requests.
+  Also, because each of these arrived late the first time:
+  - `AGENTS.md` says in three lines where the project came from, which habits in the frozen
+    history no longer hold, and where the move's record lives. It holds no build status
+    ("proposed", "not built"): that went stale within three days.
+  - Two speeds of gate from the first commit: `make verify-and-fix` (seconds) and
+    `make verify` (the full gate), with `make help`.
+  - CI with a dependency cache, `concurrency` that cancels a superseded run,
+    `timeout-minutes`, and a fast pass when only documents changed.
+  - A changelog from day one, a favicon, README pictures and one 1280×640 social image.
+  - Written in the ruled voice: "Kenny" for rulings and quotes, "the maintainer" in
+    contributor rules.
+  - Before a first binary ships: a dependency licence check and a third-party licence file,
+    `--version`, and a release checklist walked once end to end before the first tag.
+  - Where a trademark holder is involved: a dated hold before any store submission.
 - **The backlog as issues:** one for each piece of work, each task only the maintainer can do,
   each open question. A title, a body, labels, an order. Write them to a JSON file.
 - **Then review:** one agent checks every claim, licence, path and command against the
@@ -91,12 +115,24 @@ does not survive a reboot.
 - `issues.json`: the issue list.
 
 The session opened in the new folder then does, in order: the file moves; the gate, which
-must pass before anything is pushed; commit; create the repository and push; Pages,
-private vulnerability reporting, squash merges; **start any path-filtered workflow by hand**
+must pass before anything is pushed; commit; create the repository and push; the settings
+below; **start any path-filtered workflow by hand**
 (it does not run on a first push); watch CI to green; check the live page **by playing it in
 a browser**; labels, then issues (read the list once more for duplicates first); a ruleset
 on `main` last, with the admin bypass set to pull requests only. Expect Dependabot's pull
 requests within a minute of the first push.
+
+**The settings, each one checked off** (a review on 2026-12-01 found most of these unset or
+half-set in two published repositories):
+
+- Description, topics and homepage; the social preview image uploaded.
+- Pages; private vulnerability reporting; **Dependabot alerts**, which are a separate switch
+  from `dependabot.yml` and are off by default.
+- Squash only, in **both** the repository's merge settings and the ruleset; delete the branch
+  on merge; wiki and projects off if unused.
+- The ruleset on `main`: a pull request, **every** CI job listed as required (not just the
+  first), and the admin bypass set to pull requests only.
+- `dependabot.yml` covers every lock file, not only the Actions.
 
 It ends by writing a prompt for the last visit here, and an issue in the new repository
 that the visit closes.

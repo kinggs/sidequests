@@ -35,4 +35,4 @@ Found something awkward on a real phone? [Open an issue](https://github.com/king
 
 ## Licence
 
-Original Sidequests software is available under the [MIT License](LICENSE). Third-party code and fonts retain their respective licences.
+Original Sidequests software is available under the [MIT License](LICENSE). Third-party code and fonts retain their respective licences: Space Grotesk (`shared/fonts/`) is under the SIL Open Font License 1.1, whose text is `shared/fonts/OFL.txt`.
