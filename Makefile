@@ -26,10 +26,15 @@ help:
 
 check:
 	@node --test --test-reporter=dot
-	@apps=$$( { git diff --name-only origin/main 2>/dev/null; git ls-files --others --exclude-standard; } | cut -d/ -f1 | sort -u ); \
+	@# Which apps: APP=<id> if given; else what differs from origin/main; else, when nothing
+	@# differs (already pushed, or a fresh clone), what the last commit touched. A pass that
+	@# opened no page must say so in capitals: that was the old gate's trap.
+	@apps="$(APP)"; \
+	[ -n "$$apps" ] || apps=$$( { git diff --name-only origin/main 2>/dev/null; git ls-files --others --exclude-standard; } | cut -d/ -f1 | sort -u ); \
+	[ -n "$$apps" ] || { apps=$$(git diff --name-only HEAD~1 HEAD 2>/dev/null | cut -d/ -f1 | sort -u); [ -n "$$apps" ] && echo "Nothing differs from origin/main: checking what the last commit touched."; }; \
 	if echo "$$apps" | grep -qx shared; then set --; echo "shared/ changed: smoke test for every app."; \
 	else set -- $$(for a in $$apps; do [ "$$a" != _template ] && [ -f "$$a/index.html" ] && echo "$$a"; done); \
-	  if [ $$# -eq 0 ]; then echo "No app differs from origin/main: smoke test not needed."; exit 0; fi; \
+	  if [ $$# -eq 0 ]; then echo "NO PAGE OPENED: no app changed. To test one anyway: make check APP=<app-id>"; exit 0; fi; \
 	  echo "Smoke test for: $$*"; fi; \
 	node shared/smoke.mjs "$$@"; s=$$?; [ $$s -eq 2 ] && echo "Smoke test skipped: no Playwright." && exit 0; exit $$s
 
