@@ -34,7 +34,11 @@ The values go with it. They are Kenny's, not this repository's.
 
 - **Direct to `main` becomes pull requests.** `sidequests` trades review for speed on
   purpose; a project that invites others cannot. (Since 2026-12-01 `sidequests` allows a
-  pull request and never needs one: `CLAUDE.md` rule 5.)
+  pull request and never needs one: `AGENTS.md` rule 5.)
+
+(A note on names, 2026-12-01: this file says "`CLAUDE.md`" wherever it was written before that
+day. The rules moved to `AGENTS.md`, which `CLAUDE.md` now imports; the entries are left as
+they were written.)
 - **The plan file becomes issues.** One issue for each piece of work, each task for the maintainer and
   each open question.
 

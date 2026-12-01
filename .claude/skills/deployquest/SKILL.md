@@ -19,15 +19,20 @@ Each top-level folder with changes is one app. If only `shared/` changed, every 
 
 In each changed `<app-id>/index.html`, find `const APP_VERSION = "x.y.z"` and bump it: patch for fixes, minor for features. Then set `CACHE` in `<app-id>/sw.js` to `"<app-id>-vx.y.z"` with the same number. **Both must change together** or phones keep the stale build.
 
-## 3. Smoke test, when `shared/` changed
-
-A change in `shared/` reaches every app, so open them all before pushing:
+## 3. The fast check
 
 ```bash
-node shared/smoke.mjs
+make check
 ```
 
-It opens each app at `?mock`, as the owner and as `?mock&as=stranger`, and prints one line an app.
+Seconds. It runs the node tests, then the smoke test for only the apps that differ from
+`origin/main`, or for every app when `shared/` changed (a change there reaches them all). The
+smoke test opens each app at `?mock`, as the owner and as `?mock&as=stranger`, and prints one
+line an app. `make status` shows that every version matches its cache name.
+
+The full gate, `make verify`, takes over ten minutes. Run it instead only when `shared/`, the
+rules or Rack It changed and the change could reach Rack It's scoring; otherwise the fast
+check is the whole test.
 
 - **Exit 0**: push.
 - **Exit 1**: an app throws or logs an error. Don't push. Tell the maintainer which app and the line it printed. Push anyway only if the maintainer says that failure is already known.

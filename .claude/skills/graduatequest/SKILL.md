@@ -152,7 +152,7 @@ Then, in one commit:
   without them an old link or a page saved on a phone lands on a 404. Keep them out of the
   folder's root `index.html` unless the smoke test can open it cleanly.
 - Its workflow in `.github/workflows/`, its part of `make verify`, its `.gitignore` lines.
-- `CLAUDE.md`'s map, and any other document that names it. A mention that is history gets
+- `AGENTS.md`'s map and its Graduates table, and any other document that names it. A mention that is history gets
   a dated note, never a rewrite.
 - The landing page: remove its tile if it had one, and add it under **Graduates**, which
   sits outside the app list and its count.

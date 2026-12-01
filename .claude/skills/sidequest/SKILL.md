@@ -73,10 +73,10 @@ those, and replace the rest of `#app` and `render()` with the actual app:
 | records who played, climbed or scored | Who's playing (`people.players()`, or `people.pick` for one seat), `recordOf(ids, …)` |
 | is one person's log (a diary, a coach) | `recordOf([people.meId()], …)` and no chips; My QR and Friends can go from the sheet |
 | is played on several phones at once | the Shared games parts too (`shared/CONNECT.md` §8): Game QR, `ui.echo`, `ui.presence`, `.mirror` |
-| stores anything | Export and Import in the account sheet (always, CLAUDE.md rule 9) |
+| stores anything | Export and Import in the account sheet (always, AGENTS.md rule 9) |
 
 Every record keeps `players`, `names`, `uids` and `by` (`recordOf`), and every list keeps the
-`where: ["uids", "array-contains", uid]` filter: the rules refuse anything else. Follow every rule in `CLAUDE.md` — especially: one file, `cloud.js` for all storage, big touch targets, `pointerup` not `click`, version stamp in the footer.
+`where: ["uids", "array-contains", uid]` filter: the rules refuse anything else. Follow every rule in `AGENTS.md` — especially: one file, `cloud.js` for all storage, big touch targets, `pointerup` not `click`, version stamp in the footer.
 
 Read `shared/DESIGN.md`. Set two accents from the ramp (a free one: the launcher lines the
 apps up, and two never share a first accent). Build from the parts in `shared/theme.css` and
