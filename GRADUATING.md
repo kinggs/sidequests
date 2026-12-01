@@ -33,7 +33,8 @@ The values go with it. They are Kenny's, not this repository's.
 ## What changes
 
 - **Direct to `main` becomes pull requests.** `sidequests` trades review for speed on
-  purpose; a project that invites others cannot.
+  purpose; a project that invites others cannot. (Since 2026-12-01 `sidequests` allows a
+  pull request and never needs one: `CLAUDE.md` rule 5.)
 - **The plan file becomes issues.** One issue for each piece of work, each task for the maintainer and
   each open question.
 
@@ -57,6 +58,12 @@ The values go with it. They are Kenny's, not this repository's.
 | Sidequest | Left for | When |
 |---|---|---|
 | Pocket Instruments | [github.com/kinggs/pocket-instruments](https://github.com/kinggs/pocket-instruments), played at [kinggs.github.io/pocket-instruments](https://kinggs.github.io/pocket-instruments/) | 2026-11-26 |
+| Scarlett TUI | [github.com/kinggs/scarlett-tui](https://github.com/kinggs/scarlett-tui) | listed 2026-12-01 |
+
+Scarlett TUI did not start as a sidequest and never had a folder here, so none of the steps
+above were run for it. Kenny, 2026-12-01: "I know it didn't exactly start as a sidequest."
+It is listed because it is worked the same way as a graduate, and what it teaches about
+terminal apps and open-source repositories is wanted here.
 
 ## Learned
 

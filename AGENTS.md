@@ -5,7 +5,9 @@ whatever agent or harness you are.
 
 The two-line version while you get there:
 
-- **Commit directly to `main`. Never create a branch, never open a PR.** Deploy = push.
+- **Commit directly to `main`. Deploy = push.** A pull request is allowed and never needed:
+  use one only when Kenny asks or when a change wants a second read before it goes live.
+  Faster is almost always better here. (Changed 2026-12-01: this line said "never open a PR".)
 - This repo is deliberately faff-free: no build step and no review ceremony. Do not import
   those habits from other projects. It has one gate, `make verify`, run before a push.
   (Corrected 2026-11-26: this line said "no Makefile, no verification gates", which stopped
