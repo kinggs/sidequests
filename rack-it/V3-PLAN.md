@@ -617,7 +617,8 @@ Unchanged: the people list at `_shared/people/`, person ids, the stored `game` v
 greys, 14px smallest type, bigger targets) and `02-legibility.png`, and renumbered the
 artboards `01`, `02`, `04`–`08`. The redesign lives in a regular claude.ai/design project, not a
 design-system project, so Claude Code's sync tool can't read it; further exports go the same
-way, by hand into that folder. The folder is reference only: `sw.js` doesn't cache it and the
+way, by hand into that folder (checked 2026-09-16: ask Kenny whether a new export has landed; do
+not retry the sync). The folder is reference only: `sw.js` doesn't cache it and the
 app never links to it.
 
 Opus translates the artboards into the one-file app; it does not copy their markup. Pixel

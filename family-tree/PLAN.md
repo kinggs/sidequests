@@ -20,6 +20,13 @@ specified below in full; don't re-plan them, do them.
 4. `shared/KIT.md` (Connect, accounts, the owner), `shared/CONNECT.md` §1–§2 and §8 (My QR,
    `handleInvite`), `shared/DESIGN.md` (before touching a screen).
 5. The **Handover** section at the bottom of this doc.
+   - **This app is built on the laptop,** not in cloud sessions, with the private data
+     repository cloned at `family-tree/data/` (since 2026-10-10; cloud egress blocked the
+     archive). Do not write cloud-specific steps unless asked. That folder is another
+     repository: a session opened in sidequests may write files in it but not run git there.
+     On 2026-10-11 Kenny allowed `git -C family-tree/data` for one commit ("use your git -C
+     for now"); that was for that day. Ask before each use, or offer a session opened in that
+     folder. (Moved here from `AGENTS.md` on 2026-12-03.)
 6. Before a rules change: the Sessions Loyalty block in `shared/firestore.rules` and its cases in
    `shared/rules-check.mjs` (from "Sessions Loyalty: staff"), and `shared/proofs/README.md`.
 
