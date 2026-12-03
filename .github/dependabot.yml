@@ -1,0 +1,11 @@
+# Keeps the commit pins in .github/workflows/ fresh. One grouped pull request a month at most.
+# A pull request is allowed here and never needed (AGENTS.md rule 5): merge it when convenient.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
