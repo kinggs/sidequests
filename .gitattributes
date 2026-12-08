@@ -1,0 +1,2 @@
+# Store and check out text with LF everywhere, so a Windows checkout never gets CRLF in HTML, JS or tests.
+* text=auto eol=lf

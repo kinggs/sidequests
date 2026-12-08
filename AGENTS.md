@@ -7,6 +7,10 @@ This file is the single source of truth for how to work here, whatever agent or 
 are. `CLAUDE.md` imports it. (Older documents say "`CLAUDE.md` rule 5": the rules and their
 numbers are these.)
 
+Profile: direct. This is the direct-to-`main` profile of the maintainer's open-source playbook:
+the only branch rule on `main` blocks force-pushes and deletion, and rule 5 stands (no pull
+request, required check or required review).
+
 **The short version:** commit directly to `main`; deploy = push. No build step and no review
 ceremony: faster is almost always better here. `make check` before a push (seconds).
 A sidequest that has left is not worked on from here: see "Graduates".
