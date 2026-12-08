@@ -68,7 +68,8 @@ One page, three states.
    a `⋯` that holds **Hold to delete** for whoever started it, or the owner (a match reads
    "Melanie 87 · Kenny 84"). Setup offers **Show QR** (whoever
    scans joins the lineup and your Friends) and **Add a guest**. Your avatar top right opens
-   Profile, My QR, Friends, Export, Import (the owner's), Install on this phone, Sign out.
+   Profile, My QR, Invite to this app (0.11.0: the join link, `?join`, as a QR and a poster),
+   Friends, Export, Import (the owner's), Install on this phone, Sign out.
 2. **Game** — fixed to the screen, never scrolls; the app header is hidden to give it room.
    Top: one panel per player with their avatar, name and running total, large; in a
    match each panel also says the number that player is on, the thrower's panel is lit in

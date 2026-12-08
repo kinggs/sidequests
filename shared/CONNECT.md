@@ -20,11 +20,18 @@ same screen with a different headline. Each holds the screen on and has **Copy l
   then opens the game. The screen stays up and the app says who joined ("Rolf joined · lilac
   side", `qr.say`). Only the game's starter shows it: a seat is taken only by someone connected
   to the starter.
+- **Join QR** ("Invite to this app", issue #4): `…/<app>/?join`, from the account sheet's **Invite
+  to this app** (`connect.showJoinQR({ app })`). It holds no code, so it never expires and
+  connects nobody: it opens the app, and a signed-out newcomer gets "Join Rack It" and **Sign in
+  with Google**. **Print a poster** puts it on white with the app's name and line for a wall. The
+  two links are tabled in `KIT.md`, Connect.
 - **League QR**: not built (Parked in `KIT-PLAN.md`). It needs a code that outlives a day.
 
 `connect.handleInvite` keeps `?i=` and `?g=` through the Google sign-in redirect. Signed out, the
 card reads "Join Kenny's match" for a Game QR. Once the friendship is made, or was already
-there, it hands the app `onDone({ uid, name, game })` and the app shows the game.
+there, it hands the app `onDone({ uid, name, game })` and the app shows the game. A dead code
+(expired or never made) says so, says they're connected to nobody, and offers the app anyway:
+`onDone({ join: true })`, with no game, as a join link gives.
 
 ## 2. Where inviting lives
 
@@ -111,7 +118,7 @@ in a pub.
 
 ## 7. Words
 
-"Show QR", "Join Kenny's match", "Copy link", "Rolf joined · lilac side", "I'm Dan", "Kenny's
+"Show QR", "Join Kenny's match", "Invite to this app", "Print a poster", "This code has expired", "Copy link", "Rolf joined · lilac side", "I'm Dan", "Kenny's
 match · you're in", "Melanie · 7 to Gareth · Undo", "3 changes while you were away", "last seen 3
 min ago", "Scoring for Kenny and Rolf", "scored by Melanie", "Your turn". Never "sync",
 "session", "lock", "host" or "client" on screen.
@@ -120,6 +127,8 @@ min ago", "Scoring for Kenny and Rolf", "scored by Melanie", "Your turn". Never 
 
 - Invite: `const qr = connect.showQR({ app, game: { id, title } }); qr.say("Rolf joined")`.
   Join: `connect.handleInvite({ app, appName, onDone: r => r && r.game && join(r.game) })`.
+  `onDone` also hears `{ join: true }` (a join link or a dead code) and `null` (Not now): check
+  for what the app wants and ignore the rest.
 - A record a seat may move into names its players and `uids`; the rules' `seatSwap()` checks the
   move (`rackSwap()` for Rack It's `playerA`/`playerB`, `openSwap()` for an open app's
   `players`).

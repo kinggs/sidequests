@@ -207,7 +207,7 @@
   import { yearsText, eventText, wtDate, dateRelation, wtSummary, wtFamily, dayText, layoutTree, markdownToHtml, lineageMarkdown, WIKITREE, byName, surnameKnown } from "./kin.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "1.1.2";
+  const APP_VERSION = "1.1.3";
   const APP_ID = "family-tree";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -906,8 +906,9 @@
   // ---- cloud ----
   await cloud.init(APP_ID);
   // A scanned QR: connect first (every app does). Then, if this account isn't in the family
-  // yet, it asks to join, naming whoever showed the QR (maybeInvite).
-  connect.handleInvite({ app: APP_ID, appName: "Inggs Family Tree", onDone: r => { if (r && r.uid){ scanned = r; maybeInvite(); } } });
+  // yet, it asks to join, naming whoever showed the QR (maybeInvite). Members only, so no join
+  // links here (join: false): ?join opens the app as it is, and a dead code says only that.
+  connect.handleInvite({ app: APP_ID, appName: "Inggs Family Tree", join: false, onDone: r => { if (r && r.uid){ scanned = r; maybeInvite(); } } });
 
   // Your avatar and its sheet. A member: Profile, My QR, Friends, Export, Import (the owner),
   // Install, Sign out. A newcomer: Profile, Friends, Install, Sign out.

@@ -101,7 +101,8 @@ coaching brief, so the feedback is about Kenny's journey, not a stranger's photo
   **The ideas**: a
   plain-English glossary of the principles the prompts name.
 - **Your avatar** (top right) opens the account sheet, which holds what the More tab did: Profile,
-  Export everything as JSON (photos included), Export all feedback as one markdown file, Import a
+  Invite to this app (0.4.0: the join link, `?join`, as a QR and a poster; anyone signed in keeps
+  their own log, so anyone may be invited), Export everything as JSON (photos included), Export all feedback as one markdown file, Import a
   JSON export (it comes in as yours), Install on this phone, Sign out.
 
 ## Data (Firestore, under `sidequests/photo-coach/`)

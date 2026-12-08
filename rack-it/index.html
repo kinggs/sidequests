@@ -909,7 +909,7 @@ import { connect } from "../shared/connect.js";
 import { ui } from "../shared/ui.js";
 
 // Bump on every change. The deploy skill checks this against the live site.
-const APP_VERSION = "2.35.1";
+const APP_VERSION = "2.36.0";
 const APP_ID = "rack-it";
 document.getElementById("version").textContent = "v" + APP_VERSION;
 document.getElementById("versionMore").textContent = "v" + APP_VERSION;
@@ -1481,6 +1481,7 @@ function mountAccount(){
   const extra = !user ? [] : [
     { label: "Profile", value: "profile", run: () => connect.showProfile() },
     { label: "My QR", value: "qr", run: () => connect.showQR({ app: APP_ID }) },
+    { label: "Invite to this app", value: "invite", run: () => connect.showJoinQR({ app: APP_ID }) },
     { label: "Friends", value: "friends", run: () => connect.showFriends() },
     { label: "Export", value: "export", run: exportAll },
     ...(owner ? [{ label: "Import", value: "import", run: () => el.importFile.click() }] : []),

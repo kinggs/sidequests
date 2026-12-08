@@ -23,6 +23,9 @@ cd "$APP_ID"
 sed -i "s/__APP_ID__/$APP_ID/g; s/__APP_NAME__/$APP_NAME/g; s/__APP_INITIAL__/${APP_NAME:0:1}/g" index.html sw.js manifest.json icon.svg
 ```
 
+Then write `manifest.json`'s `description` as one plain line of what the app is ("Pool scoring
+and ratings"): Invite to this app prints it on the app's join poster (`shared/KIT.md`, Connect).
+
 ## 2b. Draw the icon, then make the PNGs
 
 Edit `icon.svg` into something that reads at thumbnail size: a filled rounded rect in the
@@ -63,7 +66,7 @@ Capture the brief before building. Short is fine, but it must cover: purpose, wh
 ## 4. Build
 
 The template is a working app with every kit part wired: sign-in, your avatar's account sheet
-(Profile, My QR, Friends, Your guests, Export, Import, Install, Sign out), Who's playing chips
+(Profile, My QR, Invite to this app, Friends, Your guests, Export, Import, Install, Sign out), Who's playing chips
 (you, your friends, your guests, **Show QR**, **Add a guest**), records saved in the open rule's
 shape, and a Recent list with `⋯` → hold to delete. Work out which parts the app wants, keep
 those, and replace the rest of `#app` and `render()` with the actual app:

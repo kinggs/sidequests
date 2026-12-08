@@ -1,9 +1,14 @@
-// shared/connect.js — the Connect part: My QR, scan to connect, Friends (KIT.md).
+// shared/connect.js — the Connect part: My QR, scan to connect, Friends, join links (KIT.md).
 //
-//   import { connect } from "../shared/connect.js";   // reads ?i=<code> the moment it loads
+//   import { connect } from "../shared/connect.js";   // reads ?i=<code> and ?join the moment it loads
 //   await cloud.init("rack-it");
 //   connect.handleInvite({ app: "rack-it", appName: "Rack It", onDone }); // first, before the app's own start
+//                                                     // onDone({ uid, name, self, already }) after a connect link,
+//                                                     // onDone({ join: true }) after a join link or a dead connect link,
+//                                                     // onDone(null) for Not now. join: false (Family Tree) ignores ?join.
 //   connect.showQR({ app: "rack-it" });               // My QR, in the app's look: its icon.svg, its --accent (icon: false for plain)
+//   connect.showJoinQR({ app: "rack-it" });           // Invite to this app: the join link, ?join, which never expires,
+//                                                     // and Print a poster. Name and line from the app's manifest.json
 //   connect.showQR({ app, onFriend: uid => …, onClose }) // …and who scanned it (people.pick's Scan)
 //   const qr = connect.showQR({ app, game: { id, title } })  // a Game QR: "Join Kenny's match", ?g=<id>&i=<code>
 //   qr.say("Rolf joined · lilac side"); qr()             // …a line under it, from the app watching its match; close
@@ -18,6 +23,12 @@
 // from and offers Sign in with Google, and they're connected when they come back. The QR is
 // the consent, so nobody accepts anything. A friendship belongs to the account, so it shows
 // in every app with Connect. Built on cloud.account; the rules are in firestore.rules.
+//
+// Joining an app: a join link is only the app's address with ?join. Nothing is stored or read,
+// so it never expires and connects you to nobody: a poster can carry it. Signed in, the app
+// just opens (onDone({ join: true }); Sessions Loyalty makes your card). Signed out, a card says
+// "Join Rack It" and offers Sign in with Google. A connect link whose code has expired, or never
+// existed, falls through to the same: you're not connected to anyone, but you can use the app.
 
 import { cloud } from "./cloud.js";
 import { phone } from "./phone.js";
@@ -26,24 +37,39 @@ import qrcode from "./vendor/qrcode.js";
 
 const KEY = "connect.invite";   // the scanned code, kept through the Google sign-in redirect
 const GAME = "connect.game";    // a Game QR's match id, kept beside it
+const JOIN = "connect.join";    // a join link: { path, at }, kept only through the sign-in redirect
 
-// Before anything else: save the code and take it out of the address bar, so a reload or a
-// shared screenshot doesn't carry it, and the sign-in redirect can't lose it.
+// Before anything else: save the code (or the join) and take it out of the address bar, so a
+// reload or a shared screenshot doesn't carry it, and the sign-in redirect can't lose it.
 (function keepCode(){
   try {
     const url = new URL(location.href);
-    const code = url.searchParams.get("i"), game = url.searchParams.get("g");
-    if (code === null) return;
-    if (code) localStorage.setItem(KEY, code);
-    if (game) localStorage.setItem(GAME, game); else localStorage.removeItem(GAME);
-    url.searchParams.delete("i");
-    url.searchParams.delete("g");
+    const code = url.searchParams.get("i"), game = url.searchParams.get("g"), join = url.searchParams.has("join");
+    if (code === null && !join) return;
+    if (code !== null){
+      if (code) localStorage.setItem(KEY, code);
+      if (game) localStorage.setItem(GAME, game); else localStorage.removeItem(GAME);
+      url.searchParams.delete("i");
+      url.searchParams.delete("g");
+    }
+    if (join){ keepJoin(); url.searchParams.delete("join"); }
     history.replaceState(history.state, "", url.toString().replace("mock=&", "mock&").replace(/mock=$/, "mock"));
   } catch {}
 })();
 const savedCode = () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } };
 const savedGame = () => { try { return localStorage.getItem(GAME) || ""; } catch { return ""; } };
 const forget = () => { try { localStorage.removeItem(KEY); localStorage.removeItem(GAME); } catch {} };
+// The join is saved for this page only (localStorage is shared by every app on the site) and for
+// an hour at most, and taking it forgets it: an ordinary open later never reads as a join.
+function keepJoin(){ try { localStorage.setItem(JOIN, JSON.stringify({ path: location.pathname, at: Date.now() })); } catch {} }
+function takeJoin(){
+  try {
+    const j = JSON.parse(localStorage.getItem(JOIN) || "null");
+    localStorage.removeItem(JOIN);
+    return !!j && j.path === location.pathname && Date.now() - j.at < 3600e3;
+  } catch { return false; }
+}
+const forgetJoin = () => { try { localStorage.removeItem(JOIN); } catch {} };
 
 const tap = ui.tap;
 
@@ -86,6 +112,28 @@ const CSS = `
 .cn-fold .lbl{color:var(--faint,#7d8b99)}
 .cn-ov .l1 small{font-size:.8333rem;font-weight:600;color:var(--dim,#a8b6c4);margin-left:8px}
 .cn-av img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--ink-0,#0a0d11);background:var(--ink-0,#0a0d11)}
+.cn-icon{display:block;width:72px;height:72px;border-radius:18px}
+.cn-paper{width:100%;background:linear-gradient(var(--frame,#111) 0 12px,#fff 12px);color:#111;border-radius:var(--r-card,18px);
+  padding:32px 20px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cn-paper h2{font-size:1.7778rem;color:#111}
+.cn-paper p{color:#222}
+.cn-paper .cn-qr{width:min(100%,260px,34dvh);border-radius:0}
+.cn-paper .cn-addr{font-size:.8889rem;font-weight:600;color:#111;overflow-wrap:anywhere}
+@media print{
+  @page{margin:15mm}
+  html.cn-poster,html.cn-poster body{background:#fff !important;color:#111 !important;transition:none !important;position:static !important;height:auto !important;min-height:0 !important;overflow:visible !important}
+  html.cn-poster body>:not(.cn-print){display:none !important}
+  .cn-ov.cn-print{position:static;background:#fff;padding:0;overflow:visible}
+  .cn-print .cn-noprint{display:none !important}
+  .cn-print .cn-mid{max-width:none}
+  .cn-paper{border-radius:0;padding:14mm 0 0;max-width:170mm;margin:0 auto;gap:6mm;background:linear-gradient(var(--frame,#111) 0 4mm,#fff 4mm)}
+  .cn-paper h2{font-size:40pt}
+  .cn-paper p{font-size:16pt}
+  .cn-paper .cn-qr{width:120mm}
+  .cn-paper .cn-icon{width:24mm;height:24mm}
+  .cn-paper .cn-addr{font-size:14pt}
+}
 `;
 function injectCss(){
   if (document.getElementById("cn-css")) return;
@@ -136,14 +184,21 @@ function avatar(uid, size = 36, known = null){
 let inviteDone = false;
 // appName is what the signed-out card calls the app the QR was opened in. A Game QR's scan ends
 // as soon as the friendship is made (or was already there): onDone({ uid, name, game }) and the
-// app shows the match.
-function handleInvite({ app = "", appName = "", onDone } = {}){
-  const code = savedCode(), game = savedGame();
-  if (!code || inviteDone) return false;
+// app shows the match. A join link, or a connect link that's dead, ends in onDone({ join: true })
+// once they're signed in. join: false (a members-only app) leaves ?join to the app's own flow and
+// keeps the plain "expired" card. Returns whether it took over the arrival.
+function handleInvite({ app = "", appName = "", onDone, join: joins = true } = {}){
+  const code = savedCode(), game = savedGame(), joined = takeJoin();
+  if (inviteDone || (!code && !(joins && joined))) return false;
   inviteDone = true;
+  const tell = result => { if (onDone) try { onDone(result && result.uid && game ? { ...result, game } : result); } catch {} };
+  // A join link, signed in: nothing to say. The app opens as it would (a beat later, so the
+  // app's own start is wired first).
+  if (!code && cloud.user){ setTimeout(() => tell({ join: true }), 0); return true; }
+  let mode = code ? "connect" : "join", expired = false;
   const ov = overlay(`<div class="cn-mid"></div>`);
   const mid = ov.querySelector(".cn-mid");
-  const finish = result => { forget(); ov.remove(); off(); if (onDone) try { onDone(result && game ? { ...result, game } : result); } catch {} };
+  const finish = result => { forget(); forgetJoin(); ov.remove(); off(); tell(result); };
   let busy = false;
   const off = (() => {
     // Signing in on this card brings the user back here, so connect then.
@@ -163,14 +218,39 @@ function handleInvite({ app = "", appName = "", onDone } = {}){
       mid.append(b);
     }
   }
-  // Once the outcome is known the code is spent, even if the app is closed on this card.
-  const dead = () => forget() || card(`<h2>This QR has expired.</h2><p class="cn-dim">Ask them to show it again.</p>`,
-    [["OK", "primary cn-big", () => finish(null)]]);
-  const trouble = e => card(`<h2>Couldn't connect.</h2><p class="cn-dim">${esc(e && e.code === "unavailable" ? "No signal. Try again when you have one." : (e && e.message) || e)}</p>`,
+  // Once the outcome is known the code is spent, even if the app is closed on this card. A dead
+  // code becomes a join: they're connected to nobody, but the app is theirs to use.
+  const dead = () => {
+    forget();
+    if (!joins) return card(`<h2>This QR has expired.</h2><p class="cn-dim">Ask them to show it again.</p>`,
+      [["OK", "primary cn-big", () => finish(null)]]);
+    mode = "join"; expired = true;
+    joinCard();
+  };
+  const trouble = e => card(`<h2>${mode === "join" ? "Couldn't sign in." : "Couldn't connect."}</h2><p class="cn-dim">${esc(e && e.code === "unavailable" ? "No signal. Try again when you have one." : (e && e.message) || e)}</p>`,
     [["Try again", "primary cn-big", go], ["Not now", "quiet", () => finish(null)]]);
+  // Joining: signed out, Sign in with Google keeps the join through the redirect (and only then:
+  // Not now, or closing the app on this card, leaves nothing behind).
+  function joinCard(){
+    const name = esc(appName || "this app");
+    const gone = `<h2>This code has expired.</h2><p class="cn-dim">You're not connected to anyone, but you can still use ${name}.</p>`;
+    if (cloud.user) card(gone, [["Continue", "primary cn-big", () => finish({ join: true })]]);
+    else card(expired ? gone : `<h2>Join ${name}</h2><p class="cn-dim" data-k="about" hidden></p><p class="cn-dim">Sign in with Google to start.</p>`,
+      [["Sign in with Google", "primary cn-big", () => { keepJoin(); cloud.signIn().catch(e => { forgetJoin(); trouble(e); }); }],
+       ["Not now", "quiet", () => finish(null)]]);
+    const about = mid.querySelector('[data-k="about"]'), head = mid.querySelector("h2");
+    if (about) metaOf(app).then(m => { if (m.about && about.isConnected){ about.textContent = m.about; about.hidden = false; } });
+    iconOf(app).then(src => {
+      if (!src || !head.isConnected) return;
+      const img = document.createElement("img");
+      img.className = "cn-icon"; img.alt = ""; img.src = src;
+      mid.prepend(img);
+    });
+  }
 
   async function go(){
     if (busy) return;
+    if (mode === "join") return cloud.user ? finish({ join: true }) : joinCard();
     busy = true;
     mid.innerHTML = `<p class="cn-dim">Connecting…</p>`;
     try {
@@ -232,6 +312,39 @@ function iconOf(app){
     .catch(() => null));
   return icons.get(app);
 }
+// The app's look around a QR: the frame in its --accent (or colour), its icon as the badge.
+// icon: false for the plain code; a string is the badge's own src.
+function lookOf(app, icon = true, colour = ""){
+  return {
+    frame: icon === false ? "" : colour || getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+    icon: icon === false ? Promise.resolve(null) : typeof icon === "string" ? Promise.resolve(icon) : iconOf(app),
+  };
+}
+// Draw the link's code into a .cn-qr box, framed, and show the badge: My QR and Invite share it.
+function paintQR(box, badge, link, frame, iconUrl){
+  box.innerHTML = qrSvg(link);
+  if (frame) box.style.setProperty("--frame", frame);
+  box.classList.toggle("cn-look", !!frame);
+  if (iconUrl && badge){ badge.src = iconUrl; badge.hidden = false; }
+  box.hidden = false;
+}
+// The app's name and one line of what it is, from its manifest.json (name, description): the
+// join card and the poster read them there, so each app keeps them in one place.
+const metas = new Map();
+function metaOf(app){
+  if (!app) return Promise.resolve({ name: "", about: "" });
+  if (!metas.has(app)) metas.set(app, fetch(new URL(`../${app}/manifest.json`, import.meta.url))
+    .then(r => r.ok ? r.json() : null)
+    .then(m => ({ name: String((m && m.name) || ""), about: String((m && m.description) || "") }))
+    .catch(() => ({ name: "", about: "" })));
+  return metas.get(app);
+}
+// The join link: the app's address and ?join, nothing else (?mock&join in a test tab).
+function joinLink(app){
+  const url = new URL(`../${app}/`, import.meta.url);
+  url.search = cloud.mock ? "mock&join" : "join";
+  return url.toString();
+}
 // A Game QR's id says what it's for: Rack It's tournaments are "t_<id>" (rack-it/TOURNAMENT.md §3.2).
 const gameNoun = id => String(id || "").startsWith("t_") ? "tournament" : "match";
 function linkFor(app, code, game = ""){
@@ -281,15 +394,11 @@ function showQR({ app = "", onFriend = null, onClose = null, game = null, icon =
     q("who").replaceChildren(avatar(me.uid, 72, p));
   }).catch(() => {});
 
-  const frame = colour || getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-  if (icon !== false && frame) q("qr").style.setProperty("--frame", frame);
-  Promise.all([cloud.account.invite(), icon === false ? null : typeof icon === "string" ? icon : iconOf(app)]).then(([code, iconUrl]) => {
+  const look = lookOf(app, icon, colour);
+  Promise.all([cloud.account.invite(), look.icon]).then(([code, iconUrl]) => {
     if (!ov.isConnected) return;
     const link = linkFor(app, code, game && game.id);
-    q("qr").innerHTML = qrSvg(link);
-    q("qr").classList.toggle("cn-look", icon !== false && !!frame);
-    if (iconUrl){ q("badge").src = iconUrl; q("badge").hidden = false; }
-    q("qr").hidden = false;
+    paintQR(q("qr"), q("badge"), link, look.frame, iconUrl);
     q("msg").textContent = game ? `Point their phone's camera at this. They join the ${gameNoun(game.id)} and your Friends in one go.`
       : "Point their phone's camera at this. Lasts a day.";
     q("copy").hidden = false;
@@ -350,6 +459,83 @@ function showQR({ app = "", onFriend = null, onClose = null, game = null, icon =
       .catch(e => console.warn("[connect] card", e));
     connected(fresh.uid);
   }, e => { q("msg").textContent = "Couldn't watch for new friends: " + (e.code || e.message); });
+  return close;
+}
+
+// ---- Invite to this app: the join link as a QR, and a poster of it ----
+// Anyone may show it: it holds no code, reads nothing, never expires and connects nobody. The
+// app's name and line come from its manifest.json unless appName and about are given. Print a
+// poster opens the same on a white sheet with the address in words; printing shows only that.
+function showJoinQR({ app = "", appName = "", about = "", icon = true, colour = "" } = {}){
+  const link = joinLink(app);
+  const ov = overlay(`
+    <div class="cn-head"><span class="lbl">Invite to this app</span><button type="button" class="quiet" data-k="close">Close</button></div>
+    <div class="cn-mid">
+      <h2 data-k="name"></h2>
+      <p class="cn-dim" data-k="about" hidden></p>
+      <div class="cn-qr" data-k="qr" hidden></div>
+      <img class="cn-badge" data-k="badge" alt="" hidden>
+      <p class="cn-dim" data-k="msg">Point a phone's camera at this to open the app. It never expires, and it doesn't connect them to you.</p>
+      <button type="button" data-k="poster">Print a poster</button>
+      <button type="button" class="quiet" data-k="copy">Copy link</button>
+    </div>`);
+  ov.dataset.link = link;
+  const q = s => ov.querySelector(`[data-k="${s}"]`);
+  phone.fullscreen();
+  phone.keepAwake(true);
+  let poster = null, closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (poster) poster.remove();
+    document.documentElement.classList.remove("cn-poster");
+    ov.remove(); phone.keepAwake(false);
+  };
+  tap(q("close"), close);
+  const look = lookOf(app, icon, colour);
+  const words = metaOf(app).then(m => ({ name: appName || m.name || "", about: about || m.about || "" }));
+  words.then(w => {
+    q("name").textContent = w.name;
+    q("about").textContent = w.about; q("about").hidden = !w.about;
+  });
+  paintQR(q("qr"), null, link, look.frame, null);
+  look.icon.then(src => { if (src && ov.isConnected){ q("badge").src = src; q("badge").hidden = false; } });
+  tap(q("copy"), () => {
+    const done = () => { q("copy").textContent = "Copied"; };
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => { q("msg").textContent = link; });
+    else q("msg").textContent = link;
+  });
+
+  // The poster: a white sheet, dark modules with their quiet zone, so it prints and scans.
+  tap(q("poster"), async () => {
+    if (poster) return;
+    const [w, src] = await Promise.all([words, look.icon]);
+    if (!ov.isConnected) return;
+    poster = overlay(`
+      <div class="cn-head cn-noprint"><span class="lbl">Poster</span><button type="button" class="quiet" data-k="back">Back</button></div>
+      <div class="cn-mid">
+        <div class="cn-paper" data-k="paper">
+          <img class="cn-icon" data-k="icon" alt="" hidden>
+          <h2 data-k="name"></h2>
+          <p data-k="about" hidden></p>
+          <div class="cn-qr" data-k="qr"></div>
+          <p class="cn-call">Point your phone's camera at the code to open it.</p>
+          <p class="cn-addr" data-k="addr"></p>
+        </div>
+        <button type="button" class="primary cn-big cn-noprint" data-k="print">Print</button>
+      </div>`);
+    poster.classList.add("cn-print");
+    document.documentElement.classList.add("cn-poster");   // the print rules apply only while a poster is open
+    const p = s => poster.querySelector(`[data-k="${s}"]`);
+    if (look.frame) p("paper").style.setProperty("--frame", look.frame);
+    if (src){ p("icon").src = src; p("icon").hidden = false; }
+    p("name").textContent = w.name;
+    p("about").textContent = w.about; p("about").hidden = !w.about;
+    p("qr").innerHTML = qrSvg(link);
+    p("addr").textContent = link;
+    tap(p("back"), () => { poster.remove(); poster = null; document.documentElement.classList.remove("cn-poster"); });
+    tap(p("print"), () => window.print());
+  });
   return close;
 }
 
@@ -685,4 +871,4 @@ function showProfile({ onClose } = {}){
   return close;
 }
 
-export const connect = { handleInvite, showQR, scan, showFriends, showProfile, avatar };
+export const connect = { handleInvite, showQR, showJoinQR, scan, showFriends, showProfile, avatar };

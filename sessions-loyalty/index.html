@@ -78,7 +78,7 @@
   import * as L from "./loyalty.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.5.1";
+  const APP_VERSION = "0.6.0";
   const APP_ID = "sessions-loyalty";
   const APP_NAME = "Sessions Loyalty";
   document.getElementById("version").textContent = "v" + APP_VERSION;
@@ -226,6 +226,7 @@
   function mountAccount(u){
     const extra = u ? [
       { label: "My QR", value: "qr", run: () => connect.showQR({ app: APP_ID }) },
+      { label: "Invite to this app", value: "invite", run: () => connect.showJoinQR({ app: APP_ID }) },
       { label: "Profile", value: "profile", run: () => connect.showProfile({ onClose: render }) },
       ...(staff ? [viewAsMember ? { label: "View as staff", value: "staffside", run: () => setSide(false) }
                                : { label: "View as a member", value: "memberside", run: () => setSide(true) }] : []),
@@ -242,9 +243,10 @@
   await cloud.init(APP_ID);
   mountAccount(cloud.user);
   // A scanned QR: connect, as in Rack It. Signed in as staff, Done opens that member's card.
+  // A member joins (their card is made) after a staff QR, a join link (?join) or a dead code.
   connect.handleInvite({ app: APP_ID, appName: APP_NAME, onDone: r => {
     if (staff && r && r.uid && !r.self) openMember(r.uid, r.name);
-    else { if (r && r.uid && !r.self){ wantJoin = true; maybeJoin(); } render(); }
+    else { if (r && (r.join || (r.uid && !r.self))){ wantJoin = true; maybeJoin(); } render(); }
   } });
   cloud.onUser(u => {
     stopAll();
@@ -252,7 +254,8 @@
     mountAccount(u);
     if (u) start(u); else render();
   });
-  if (!cloud.configured()) render();
+  // onUser only fires at once for someone signed in: paint the signed-out gate ourselves.
+  if (!cloud.configured() || !cloud.user) render();
 
   function stopAll(){
     for (const off of [...unsubs, ...pageUnsubs]) { try { off(); } catch {} }

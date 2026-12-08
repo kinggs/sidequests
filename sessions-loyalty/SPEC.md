@@ -6,7 +6,7 @@ notes. It replaces the paid, stand-alone loyalty app the club runs today (screen
 2026-10-02) with one that costs nothing and shares its QR with Rack It. The first sidequest built
 on the v3 look (`shared/DESIGN.md`) from the start.
 
-This spec is the app as it is (0.5.0). The points arithmetic is in `loyalty.js`, proved by
+This spec is the app as it is (0.6.0). The points arithmetic is in `loyalty.js`, proved by
 `loyalty.test.mjs` (`node --test` from the repo root).
 
 **Files.** `index.html` (the app), `loyalty.js` (points, tiers, totals, the starting list),
@@ -21,7 +21,7 @@ This spec is the app as it is (0.5.0). The points arithmetic is in `loyalty.js`,
 | **The club** | Sessions. One club per app; its name and rates are in **Settings**. |
 | **Staff** | An account on the club's staff list (`staff/<uid>`), or the repo's owner. Staff see the **staff side**. |
 | **Member** | Any other account. A member sees the **member side**: their card, their points, the rewards, the ways to earn, their history. A household member is a plain member here. |
-| **Card** | The club's record of one member: name, member number, status, points, XP, member since. Made when they join (they scan a staff QR, or tap **Join**), or the first time staff scan them. |
+| **Card** | The club's record of one member: name, member number, status, points, XP, member since. Made when they join (they scan a staff QR, open the join link, or tap **Join**), or the first time staff scan them. |
 | **Points** | Spendable. 1 a rand by default (`pointsPerRand`), plus what tasks award; rewards cost them. |
 | **XP** | Never spent. 1 a rand by default (`xpPerRand`), plus what tasks award. It sets the tier. |
 | **Tier** | Bronze, Silver, Gold by XP, thresholds in Settings. Bronze always starts at 0. |
@@ -68,12 +68,25 @@ Either way the scan **makes the Connect friendship** between that staff account 
 with `app: "sessions-loyalty"` on the pair (Kenny, 2026-10-02: staff are real connections; the
 pair's `app` is how every app's Friends and picker fold club connections under **Sessions**,
 and a member's phone tags a friend on `staff/` as **staff**: KIT-PLAN Session 10 step 3).
-A code that has expired says so; your own says so. The first scan of someone makes their card.
+A code that has expired says so (opened by the camera app, it then offers the app anyway: the
+join link, below); your own says so. The first scan of someone makes their card.
 
 **Sign up a new member** shows the staff member's own QR. The member scans it, signs in, and
 taps Done: their phone makes their own empty card (**joining**, 0.4.0), and the staff phone opens
 it, on the new friendship or, for someone already connected to that staff account, on the new
 card appearing while the QR is up. Anyone arriving in this app through a QR link joins this way.
+
+**The join link** (0.6.0, issue #4): `…/sessions-loyalty/?join`, from **Invite to this app** in
+the account sheet (everyone's, not staff only), as a QR in the app's look and a poster to print
+(the name, the line from `manifest.json`, the QR and the address, on white). It holds no code, so
+it never expires and connects the member to nobody, and no staff phone is involved: the club can
+pin it up. Opened signed in, the member's empty card is made at once and they land on it.
+Opened signed out, a card says "Join Sessions Loyalty" with **Sign in with Google**, and the card
+is made when they're back. A connect link whose code has expired (or never existed) does the
+same: "This code has expired. You're not connected to anyone, but you can still use Sessions
+Loyalty", then **Continue** (or **Sign in with Google**) and the card. Both reach the app as
+`onDone({ join: true })`, which sets `wantJoin` exactly as a staff QR does. Staff arriving either
+way get no card, as from a QR (`maybeJoin` joins members only).
 
 ## 4. The member side (Home scrolls)
 
@@ -96,9 +109,9 @@ card appearing while the QR is up. Anyone arriving in this app through a QR link
   points.
 - **Recent**: your entries, newest first: "R90 at the bar", "Refer a friend", "Free cue rental
   (redeemed)", "Adjustment", with the date and the signed points. Voided ones are struck through.
-- **The account sheet** (your avatar): My QR, Profile, Export, Install on this phone, Sign out;
+- **The account sheet** (your avatar): My QR, Invite to this app (§3), Profile, Export, Install on this phone, Sign out;
   and **View as a member** or **View as staff** when you're staff.
-- Signed out: Sign in with Google.
+- Signed out: Sign in with Google (0.6.0: an ordinary signed-out open showed "Opening…" until then).
 
 ## 5. The staff side (four tabs: Scan · Members · Items · More)
 

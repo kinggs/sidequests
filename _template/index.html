@@ -153,7 +153,8 @@
   await cloud.init(APP_ID);
   connect.handleInvite({ app: APP_ID, appName: "__APP_NAME__" });   // a scanned QR: connect first
 
-  // Your avatar in the header, and its sheet: Profile, My QR, Friends, Your guests, Export, Import,
+  // Your avatar in the header, and its sheet: Profile, My QR, Invite to this app (the join link and
+  // its poster; the line on it is manifest.json's description), Friends, Your guests, Export, Import,
   // Install on this phone (Chrome stops offering it once anything is on the home screen), Sign out.
   function mountAccount(){
     const user = cloud.user, me = user ? people.meId() : null, p = me ? people.get(me) : null;
@@ -164,6 +165,7 @@
     const extra = !user ? [] : [
       { label: "Profile", value: "profile", run: () => connect.showProfile() },
       { label: "My QR", value: "qr", run: () => connect.showQR({ app: APP_ID }) },
+      { label: "Invite to this app", value: "invite", run: () => connect.showJoinQR({ app: APP_ID }) },
       { label: "Friends", value: "friends", run: () => connect.showFriends() },
       ...(people.guests().length ? [{ label: "Your guests", value: "guests", run: () => people.showGuests({ app: APP_ID }) }] : []),
       { label: "Export", value: "export", run: exportAll },

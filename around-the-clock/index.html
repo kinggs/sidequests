@@ -216,7 +216,7 @@
   import { ui } from "../shared/ui.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.10.5";
+  const APP_VERSION = "0.11.0";
   const APP_ID = "around-the-clock";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -954,6 +954,7 @@
     const extra = !user ? [] : [
       { label: "Profile", value: "profile", run: () => connect.showProfile() },
       { label: "My QR", value: "qr", run: () => connect.showQR({ app: APP_ID }) },
+      { label: "Invite to this app", value: "invite", run: () => connect.showJoinQR({ app: APP_ID }) },
       { label: "Friends", value: "friends", run: () => connect.showFriends() },
       ...(people.guests().length ? [{ label: "Your guests", value: "guests", run: () => people.showGuests({ app: APP_ID, rewrite: claimRewrite }) }] : []),
       { label: "Export", value: "export", run: exportAll },

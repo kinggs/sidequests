@@ -2,7 +2,7 @@
   "id": "/sidequests/sessions-loyalty/",
   "name": "Sessions Loyalty",
   "short_name": "Sessions Loyalty",
-  "description": "Sessions Loyalty.",
+  "description": "Points at the pool club: show your QR at the bar, collect points, claim rewards.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

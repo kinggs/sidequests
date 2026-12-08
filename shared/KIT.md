@@ -16,7 +16,7 @@ How it was built: `shared/KIT-HISTORY.md` (Sessions 0 to 9). What's proposed nex
 | **Phone** | `phone.js` | Install button, fullscreen, keep awake | — | ✓ |
 | **Theme** | `theme.css` | The shared look | — | ✓ |
 | **Sign-in** | `cloud.js` | Google sign-in, an account (uid) with a name and photo | Storage | ✓ |
-| **Connect** | `connect.js` | My QR, scan to connect, friends list with note, met and tags | Sign-in | ✓ |
+| **Connect** | `connect.js` | My QR, scan to connect, friends list with note, met and tags; Invite to this app (the join link) | Sign-in | ✓ |
 | **Players** | `people.js` | Pick who's playing: you, a friend, a QR scan, or a guest; That was them | Connect | ✓ every app that names players |
 | **UI** | `ui.js` | Tap, hold-to-confirm, toast, bottom sheet, row menu, the account sheet, the echo strip, presence (`DESIGN.md`) | Theme | ✓ every app |
 | **Open rule** | the rules (`openApps()`) | Anyone signed in uses the app; each record reached by the accounts in it, the owner by all | Sign-in | ✓ every app bar Rack It, Sessions Loyalty and Family Tree (private, members only), which have their own blocks |
@@ -38,6 +38,36 @@ How it was built: `shared/KIT-HISTORY.md` (Sessions 0 to 9). What's proposed nex
 ## Connect
 
 Meet someone, show your QR, and you're connected in every sidequest that has Connect.
+
+**Two kinds of link** (Kenny, 2026-12-08, issue #4). No new codes, no new collection, no rules
+change:
+
+| Link | Address | Expires | Connects you to a person | Made by |
+| --- | --- | --- | --- | --- |
+| **Join link** | `…/<app>/?join` (no code) | Never | No | **Invite to this app**, `connect.showJoinQR({ app })` |
+| **Connect link** | `…/<app>/?i=<code>` | 24 hours | Yes, while live | **My QR**, `connect.showQR({ app })` |
+
+- **A join link is only the app's address.** Nothing is stored or read, so there is nothing to
+  expire, revoke or protect: anyone signed in already uses every open app. A club can print it.
+- **Invite to this app** is in every app's account sheet beside My QR, for everyone (not staff
+  only), except Family Tree, which is members only. It shows the join link as a QR in the app's
+  look and **Print a poster**: the app's name, its one line, the QR and the address in words, on
+  white, with a print stylesheet that prints the poster alone. The name and line are the app's
+  `manifest.json` `name` and `description` (one place per app; write the description as the line
+  a stranger reads on the poster).
+- **Arriving by a join link**: `connect.handleInvite` keeps `?join` through the Google sign-in
+  redirect, as it does `?i=`, and takes it out of the address bar. Signed in, the app just opens
+  and gets `onDone({ join: true })`. Signed out, a card says "Join Rack It", its line, **Sign in
+  with Google** and **Not now**. The join is kept only for that page and for an hour, and is
+  forgotten once read, so an ordinary open later never reads as a join.
+- **A dead connect link becomes a join link.** A code that has expired, or never existed: "This
+  code has expired. You're not connected to anyone, but you can still use Rack It", with **Sign in
+  with Google** (signed out) or **Continue**, then `onDone({ join: true })`.
+- **What an app does with a join**: nothing, mostly; every `onDone` ignores what it doesn't
+  check for. Sessions Loyalty makes the member's card (`sessions-loyalty/SPEC.md` §3). An app with
+  no open door passes `join: false` to `handleInvite` (Family Tree): `?join` is dropped and a dead
+  code keeps the plain "This QR has expired" card.
+- **Not built:** stored club codes, knowing which poster brought someone in, revoking a poster.
 
 - **My QR**: a big QR with your name and photo above it, framed in the app's accent with the
   app's icon as a badge on the frame (Session 10; the code itself stays the plain one). It holds the screen on. The code
@@ -141,6 +171,7 @@ One game on several phones. The design and what was built: `shared/CONNECT.md`. 
 | --- | --- |
 | Your name and photo | Anyone signed in who has your uid (your friends, the people you play with). Profiles can't be listed. |
 | The name on your QR | Anyone holding the QR within its 24 hours, so the welcome screen can say who it's from |
+| A join link | Nothing: it is the app's address and `?join`, and reads no data |
 | That two people are friends | Those two only |
 | Your notes, tags, met, guests | You only. Your friends can't see your friends. |
 | A live game (a Rack It match, a Zombie Dice game) | Also anyone connected to its starter, one game by id (the Game QR), never a list. A Rack It match's scorer reads it too. |

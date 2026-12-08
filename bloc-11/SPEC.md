@@ -53,7 +53,8 @@ One page, top to bottom:
 3. **Recent** — the latest climbs you can see, newest first. Each row's `⋯` opens a sheet: **Add
    a note** / **Edit note** (anyone in the climb), and **Hold to delete** (whoever logged it, or
    the owner).
-4. **Your avatar** (top right) opens the account sheet: Profile, My QR, Friends, Your guests (with
+4. **Your avatar** (top right) opens the account sheet: Profile, My QR, Invite to this app (0.10.0: the join link,
+   `?join`, as a QR and a poster), Friends, Your guests (with
    That was them), Export, Import (the owner's), Install on this phone, Sign out.
 
 **Look.** `shared/theme.css` (dark system v3, `shared/DESIGN.md`). Climbers show as avatars on

@@ -159,7 +159,7 @@
   import { ui } from "../shared/ui.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.3.5";
+  const APP_VERSION = "0.4.0";
   const APP_ID = "photo-coach";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -1043,6 +1043,7 @@ ${body || "(No feedback saved yet.)"}`;
     accountSig = sig;
     const extra = !user ? [] : [
       { label: "Profile", value: "profile", run: () => connect.showProfile() },
+      { label: "Invite to this app", value: "invite", run: () => connect.showJoinQR({ app: APP_ID }) },
       { label: "Export everything (JSON, with photos)", value: "json", run: exportJson },
       { label: "Export all feedback (markdown)", value: "md", run: exportMd },
       { label: "Import a JSON export", value: "import", run: () => $("importFile").click() },

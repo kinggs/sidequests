@@ -135,7 +135,10 @@ its `⋯` **Open** the person and **Hold to mark done** (`status: "done"`, `done
 
 **The account sheet** (your avatar, every tab): Profile, My QR, Friends, **Export** (members:
 the whole tree as JSON, logged, §6), **Import** (owner only: the recovered data, §4), Install on
-this phone, Sign out.
+this phone, Sign out. No **Invite to this app** (1.1.3, issue #4): the tree is members only, so
+it has no join link. `connect.handleInvite` is called with `join: false`, so a `?join` opens the
+app as it is (a newcomer's screen asks for a member's QR) and a dead code keeps the plain "This QR
+has expired" card rather than offering the app.
 
 **The waiting screen** (a newcomer): "Waiting for a family member to confirm it's you" with the
 inviter's name; declined: "A family member said this isn't you. Ask them." With no invite at all:

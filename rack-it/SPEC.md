@@ -6,7 +6,7 @@ pair close, and one solo drill (**Spot 9**, §2.5) tracked over time. Matches sy
 so any invited phone can score, resume or watch.
 Invite-only: members sign in with Google. Anyone else who signs in gets My QR and Friends (§8.1).
 
-This spec is the app as it is (2.35.0). The rating's reasoning is in [`ZARGO.md`](ZARGO.md); the
+This spec is the app as it is (2.36.0). The rating's reasoning is in [`ZARGO.md`](ZARGO.md); the
 build sessions and their handovers are in [`V3-PLAN.md`](V3-PLAN.md); the look (dark system v2)
 is in [`design/DESIGN.md`](design/DESIGN.md).
 
@@ -673,7 +673,7 @@ rated** (§6.1).
 
 **Your account** (2.12.0, `shared/DESIGN.md`): your profile's avatar sits top right on Play,
 Ratings, Matches and More (`ui.account`). Tapping it opens a bottom sheet with your name, then
-**Profile**, **My QR** and **Friends** (§8.1), **Export**, **Import** (the owner's), **Install on
+**Profile**, **My QR**, **Invite to this app** and **Friends** (§8.1), **Export**, **Import** (the owner's), **Install on
 this phone** (until it's installed) and **Sign out**.
 
 **More.** Rebuild ratings (owner), About Zargo, the version (friend mode drops Rebuild, §8.2), and
@@ -754,8 +754,15 @@ account, not to Rack It, so they show in every app with Connect.
 - **Scanning.** The link opens Rack It. The code is saved and taken out of the address bar
   before anything else, so it survives the Google sign-in. Signed in, you're connected at
   once: "You're connected with Kenny Inggs". Signed out, a card says who it's from and offers
-  **Sign in with Google**. A dead code says "This QR has expired. Ask them to show it again."
-  Your own code says so. A code is spent once its outcome is shown.
+  **Sign in with Google**. A dead code (expired, or never made) says "This code has expired.
+  You're not connected to anyone, but you can still use Rack It", with **Sign in with Google**
+  signed out or **Continue** signed in, and Rack It opens as for a join link (2.36.0). Your own
+  code says so. A code is spent once its outcome is shown.
+- **Invite to this app** (2.36.0, your account sheet; issue #4): Rack It's join link,
+  `…/rack-it/?join`, as a QR in the app's look, with **Print a poster** (the name, its line from
+  `manifest.json`, the QR and the address, on white). It never expires and connects nobody, so a
+  club can pin it up. Signed out it opens "Join Rack It" and **Sign in with Google**; signed in,
+  Rack It just opens.
 - **Friends** (your account sheet): avatar, full name, and your note or where and
   when you met, newest first, with a search box from six friends and a chip for each tag
   you've used, which filters the list. Tap a row for their **card**, private to you: **Note**,
@@ -825,7 +832,7 @@ too (Session 6b). The same four tabs, with only what the rules let a player reac
   own, by id (only the owner lists them), along with everyone in your matches.
 - **Matches**: the matches with your uid in `uids`, newest first, read with one query
   (`where: ["uids", "array-contains", <uid>]`, no `orderBy`, sorted on the phone).
-- **Your account sheet**: Profile, My QR, Friends, Export (your matches and the ratings this
+- **Your account sheet**: Profile, My QR, Invite to this app, Friends, Export (your matches and the ratings this
   phone reads), Install, Sign out. **More**: About Zargo. No Import or Rebuild.
 - **Add player** (Ratings): Scan or Guest. A guest's starter estimate goes to `ratings/<g_id>`
   once, by the account that made the guest; nobody else writes it, and there's no `starters/`
@@ -1091,6 +1098,7 @@ account, so a static app can't upload results.
 | 2.9.0 | Rated matches and confirming (KIT-PLAN Session 5). Setup gains a **Rated** tick, off by default, offered when both players have an account. A friendly moves no rating; a rated match moves both only once the opponent confirms on their own phone, worked out from the ratings at that moment, in one batch. Not right or Withdraw leaves it a friendly. Rebuild replays rated matches by `ratedAt`, else `endedAt`; a match with no `rated` field is rated. For the social leagues, where a rating has to be agreed by both players. |
 | 2.10.0 | Outsiders play in Rack It (KIT-PLAN Session 6): friend mode instead of the outsider screen. The rules open the matches an account plays in, starting one against a connection or a guest, and a rating only in the batch that confirms a rated match the other player ended. Ratings are read by id, matches with one `uids` query. A household member can no longer turn a friendly into a rated match. For pool friends who aren't family. |
 | 2.11.0 | One admin, everyone else a player (KIT-PLAN Session 6b). The owner sees and rewrites every match; everyone else, a household member included, runs friend mode and reads only the matches they play in. The owner's phone backfills `uids` and `names` on matches from before 2.8.0, so the players keep them. The "Before you play" note goes: there's nothing left to warn about. Owner's call, 2026-10-02: "a family member is just another member". Other apps keep the household. |
+| 2.36.0 | Two kinds of link (issue #4): **Invite to this app** in the account sheet shows the join link (`?join`, never expires, connects nobody) and prints a poster of it; a connect link whose code is dead opens Rack It anyway, connected to nobody. `onDone({ join: true })` needs nothing here. |
 | 2.35.0 | Play, the match on one screen (V3-PLAN Session 8): the slots first, then one sideways chip row ending in **Someone else**, then one settings card (Game, Length, Handicap), with Tournaments last. Rated moves to the Start sheet as a switch, so it is asked at every Start; the Break row goes and the sheet asks who breaks every time; the sheet reads the match back in one line; the odds move into the open Handicap fold. A friendly is three taps, a rated match four, neither needing a scroll at 360×640. The owner's four answers, 2026-11-20, each as recommended: Rated on the Start sheet; drop the Break row; slots, then one chip row; Tournaments at the bottom of Play. |
 | 2.27.1 | Spot 9's **average, last 10** tile and the chart's dotted line pool every run in those drills (total potted over total runs) instead of averaging the drills' averages, which let a short drill count as much as a long one. Owner's ask: "the averages on the last couple of games seem out". |
 | 2.27.0 | Spot 9, a solo drill (§2.5): pot 1 to 9 off the spot until a miss, one tap a run, scored by the average a run, with tiles and a chart on the player's page. It lives in the Game dropdown under a Drills label rather than a card or a fifth tab, records go in their own `drills/` collection with their own rule, and it never moves a rating. Owner's ask: "a solo player drill that scores points … graph it and track it over time", answered 2026-10-19: the first miss ends the run, one tap logs it, straight to main. |

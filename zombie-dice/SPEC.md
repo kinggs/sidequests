@@ -123,7 +123,8 @@ to learn the icons. Players show as `people.avatar`.
 
 ## Screens
 
-1. **Home** — your avatar top right opens your sheet: Profile, My QR, Friends, Export, Import
+1. **Home** — your avatar top right opens your sheet: Profile, My QR, Invite to this app (0.8.0: the join
+   link, `?join`, as a QR and a poster), Friends, Export, Import
    (the owner's), Install on this phone, Sign out. Player chips (you, friends, guests); tap
    names in playing order (up to 8), tap again to drop. **Show QR** (whoever scans joins the
    lineup and your Friends) and **Add a guest**. A line spells out the order. **Start**. A
