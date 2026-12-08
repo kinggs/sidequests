@@ -1,8 +1,9 @@
 # shared/proofs — the browser proofs and the rules guard check
 
 None of these run under a bare `node --test`. `make verify` runs `shared/smoke.mjs`, which
-shares `pw.mjs` with them, then every `rack-it-*.mjs` here (same-match against `OLD`, by default
-`origin/main`); the rest run by hand.
+shares `pw.mjs` with them, then the Connect proofs (`connect-scan`, `join-link`, `loyalty-join`:
+the Makefile's `CONNECT_PROOFS`), then every `rack-it-*.mjs` here (same-match against `OLD`, by
+default `origin/main`); the rest run by hand.
 
 | File | What it does | Needs |
 | --- | --- | --- |
@@ -16,6 +17,7 @@ shares `pw.mjs` with them, then every `rack-it-*.mjs` here (same-match against `
 | `rack-it-two-phones.mjs` | Session 8 step 3: two phones score one match; a tab offline for five changes; a race; Undo on the echo strip | Playwright |
 | `rack-it-scorer.mjs` | Session 8 step 4: Mel scores a rated match for the owner and Ann; both sign; Rebuild agrees | Playwright |
 | `connect-scan.mjs` | Session 10 step 2: My QR's Or scan theirs, from Rack It's Show QR and `people.pick`; your own QR and a dead code; Sessions Loyalty's scanner on `connect.scan` | Playwright |
+| `join-link.mjs` | Issue #4: two kinds of link. A join link signed out and in; an expired and a never-made connect code falling through to joining; Sessions Loyalty's card from a join link (not for staff); the join never read again, nor by another app; Family Tree ignoring `?join`; Invite to this app in every sheet but Family Tree's, its QR, the poster and what prints (screenshots to `SHOTS`) | Playwright |
 | `club-friends.mjs` | Session 10 step 3: club connections fold under Sessions in Friends and the picker; the staff tag stamped once a day, and taken off | Playwright |
 | `table-session.mjs` | Session 10 step 4: staff start a club match from the loyalty app, score it in Rack It; a spend beside it; both confirm; one earn entry each; Rebuilds change nothing | Playwright |
 | `loyalty-join.mjs` | Sessions Loyalty 0.4.0: scanning the staff QR makes your card and opens it on the staff phone, already friends or not; Join with no QR; made staff from Add staff's list, the new staff phone changes sides with no reload | Playwright |

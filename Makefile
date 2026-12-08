@@ -10,6 +10,10 @@
 # Only it gets OLD: rack-it-one-admin's old-build mode checks household-era reads the open rule
 # retired, and fails 4 checks against any build since.
 # SKIP=rack-it-proofs leaves them out.
+# Before them, the Connect proofs (CONNECT_PROOFS: a scan, the two kinds of QR link, joining
+# Sessions Loyalty), added 2026-12-08: a change to shared/connect.js could break a link or the
+# poster while the smoke test, which only catches page errors, still passed. SKIP=connect-proofs
+# leaves them out. The other proofs in shared/proofs/ still run by hand (its README).
 #
 # Two speeds (2026-12-01). `make check` is the everyday one, seconds: the node tests, then the
 # smoke test for only the apps that differ from origin/main (every app if shared/ changed, none
@@ -17,11 +21,12 @@
 # shared/, the rules or Rack It changed, not after every edit.
 SKIP ?=
 OLD ?= origin/main
+CONNECT_PROOFS = connect-scan join-link loyalty-join
 .PHONY: help check verify-and-fix verify status
 help:
 	@echo "make check    the node tests, and the smoke test for the apps you changed (seconds)"
-	@echo "make verify   the full gate: every app and every Rack It proof (over ten minutes)"
-	@echo "              SKIP=pocket-editor  SKIP=rack-it-proofs  leave a part out"
+	@echo "make verify   the full gate: every app, the Connect proofs and every Rack It proof (over ten minutes)"
+	@echo "              SKIP=pocket-editor  SKIP=connect-proofs  SKIP=rack-it-proofs  leave a part out"
 	@echo "make status   each app's version, its cache name, and whether they match"
 
 check:
@@ -53,6 +58,13 @@ verify:
 	node --test
 	@if [ -n "$(filter pocket-editor,$(SKIP))" ]; then echo "Pocket Editor tests skipped: SKIP."; elif command -v uv >/dev/null; then uv run -q pocket-editor/test_engine.py; else echo "Pocket Editor tests skipped: no uv."; fi
 	@node shared/smoke.mjs; s=$$?; [ $$s -eq 2 ] && echo "Smoke test skipped: no Playwright." && exit 0; exit $$s
+	@if [ -n "$(filter connect-proofs,$(SKIP))" ]; then echo "Connect proofs skipped: SKIP."; exit 0; fi; \
+	fail=0; for n in $(CONNECT_PROOFS); do \
+	  out=$$(OLD= node shared/proofs/$$n.mjs 2>&1); s=$$?; \
+	  if [ $$s -eq 2 ]; then echo "$$n skipped: $$(echo "$$out" | tail -1)"; \
+	  elif [ $$s -eq 0 ]; then echo "$$n: $$(echo "$$out" | tail -1)"; \
+	  else echo "$$out" | tail -30; echo "$$n FAILED (exit $$s)"; fail=1; fi; \
+	done; exit $$fail
 	@if [ -n "$(filter rack-it-proofs,$(SKIP))" ]; then echo "Rack It proofs skipped: SKIP."; exit 0; fi; \
 	fail=0; for p in shared/proofs/rack-it-*.mjs; do \
 	  n=$$(basename $$p .mjs); \
