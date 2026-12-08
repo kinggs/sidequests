@@ -56,6 +56,16 @@ ok(/your own QR/.test(await text(ben, '.cn-ov [data-k="msg"]')), "ben's own QR: 
 await theirs(ben).click(); await feed(ben, "ZZZZZZZZZZZZ");
 ok(/expired/.test(await text(ben, '.cn-ov [data-k="msg"]')), "a dead code: " + (await text(ben, '.cn-ov [data-k="msg"]')));
 await ben.locator(".cn-ov button", { hasText: "Close" }).click();
+// An expired code still in the store: the rules refuse it, and that reads as dead, not trouble.
+await ben.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("cloud-memory"));
+  s.docs["invites/ANNOLDCODE01"] = { uid: "mock-ann", name: "Ann", expires: Date.now() - 3600e3 };
+  localStorage.setItem("cloud-memory", JSON.stringify(s));
+});
+await account(ben, "My QR"); await ben.waitForTimeout(500);
+await theirs(ben).click(); await feed(ben, link.replace(/([?&]i=)[^&]+/, "$1ANNOLDCODE01"));
+ok(/expired/.test(await text(ben, '.cn-ov [data-k="msg"]')), "an expired code: " + (await text(ben, '.cn-ov [data-k="msg"]')));
+await ben.locator(".cn-ov button", { hasText: "Close" }).click();
 
 // Cat, in Bloc 11: people.pick's Scan a new player, then Or scan theirs.
 const B = srv.base + "/bloc-11/";

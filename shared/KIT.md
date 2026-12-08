@@ -164,7 +164,7 @@ anyone's friends.
 /profiles/{uid}/private/main     { invite, expires }                          — owner-only
 /profiles/{uid}/friends/{uid2}   { note, tags[], metAt, metPlace }            — owner-only
 /profiles/{uid}/guests/{g_id}    { name, createdAt, claimedBy }               — owner-only
-/invites/{code}                  { uid, name, expires }                       — get by code
+/invites/{code}                  { uid, name, expires }                       — get by code, until it expires
 /friendships/{uidA}_{uidB}       { uids: [uidA, uidB], since, via, app }      — those two
 ```
 

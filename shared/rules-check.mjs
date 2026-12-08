@@ -214,6 +214,17 @@ describe("invites", () => {
     await assertSucceeds(getDoc(doc(signedOut(), "invites/ANNLIVE")));
     await assertSucceeds(getDoc(doc(user("ben"), "invites/ANNLIVE")));
   });
+  test("a code that doesn't exist reads as missing, not refused, signed in or not", async () => {
+    for (const db of [signedOut(), user("ben")]) {
+      const snap = await assertSucceeds(getDoc(doc(db, "invites/GONE")));
+      if (snap.exists()) throw new Error("invites/GONE should not exist");
+    }
+  });
+  test("refused: getting an expired code, signed out, signed in, or as its maker", async () => {
+    await assertFails(getDoc(doc(signedOut(), "invites/ANNOLD")));
+    await assertFails(getDoc(doc(user("ben"), "invites/ANNOLD")));
+    await assertFails(getDoc(doc(user("ann"), "invites/ANNOLD")));
+  });
   test("you make your own code for up to 25 hours, and delete it", async () => {
     const db = user("ben");
     await assertSucceeds(setDoc(doc(db, "invites/BENNEW"), { uid: "ben", name: "Ben", expires: inHours(24), _updatedAt: serverTimestamp() }));

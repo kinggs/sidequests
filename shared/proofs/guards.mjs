@@ -369,4 +369,10 @@ export const GUARDS = [
     red: /listing \/profiles/ },
   { guard: "Accounts: a friendship needs a code that hasn't expired",
     from: "&& invite(request.resource.data.via).expires > request.time;", to: ";", red: /expired code/ },
+  { guard: "Accounts: nobody gets a code once it has expired",
+    from: "allow get: if resource == null || resource.data.expires > request.time;", to: "allow get: if true;",
+    red: /getting an expired code/ },
+  { guard: "Accounts: a code that doesn't exist reads as missing, not refused",
+    from: "allow get: if resource == null || resource.data.expires > request.time;", to: "allow get: if resource.data.expires > request.time;",
+    red: /doesn't exist reads as missing/ },
 ];

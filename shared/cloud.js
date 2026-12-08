@@ -358,9 +358,14 @@ export const cloud = {
       if (priv.invite) fs.deleteDoc(fs.doc(db, "invites", priv.invite)).catch(() => {});
       return code;
     },
+    // The rules refuse an expired code (permission-denied): that's dead, like a missing one.
+    // Anything else (no signal) is thrown, for connect.js to say so. The expiry is checked here
+    // too, for a cached copy or a clock that's off.
     async lookupInvite(code) {
       if (!CODE.test(String(code || ""))) return null;
-      const snap = await fs.getDoc(fs.doc(db, "invites", code));
+      let snap;
+      try { snap = await fs.getDoc(fs.doc(db, "invites", code)); }
+      catch (e) { if (e && e.code === "permission-denied") return null; throw e; }
       if (!snap.exists()) return null;
       const d = snap.data();
       return ms(d.expires) > Date.now() ? { uid: d.uid, name: d.name } : null;

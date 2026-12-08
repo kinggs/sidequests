@@ -57,6 +57,7 @@ function userCalled(name){
 // a wider tier adds its row here, above the row it narrows.
 // A row's read or write is a tier, "anyone" (signed out too), or a check (match, user, data)
 // for the account paths. `data` is the document being written, or null for a delete.
+// { anyone: check } is a check that runs signed out too (user null): an invite's code.
 const ACCESS = [
   // The owner's role: anyone asks for their own document (cloud.role()); the owner lists and writes.
   { path: /^members\/([^/]+)$/, read: (m, u) => m[1] === String(u.email || "").toLowerCase() || isOwner(u), write: "owner" },
@@ -146,7 +147,8 @@ const ACCESS = [
   // Its name and photo are capped, as in the rules: the photo's limit is what sizes the JPEG.
   { path: /^profiles\/([^/]+)$/, read: "account",
     write: (m, u, d) => m[1] === u.uid && (!d || (String(d.name || "").length <= 60 && String(d.photo || "").length <= 60000)) },
-  { path: /^invites\/([^/]+)$/, read: "anyone",
+  // A code reads as missing when there's none, and is refused once it has expired.
+  { path: /^invites\/([^/]+)$/, read: { anyone: (m, u, d, was) => !was || was.expires > Date.now() },
     write: (m, u, d, was) => d ? (!was && d.uid === u.uid && d.expires <= Date.now() + 25 * HOUR) : !!was && was.uid === u.uid },
   { path: /^friendships\/([^/]+)$/,
     read: (m, u, d, was) => was ? was.uids.includes(u.uid) : m[1].split("_").includes(u.uid),
@@ -500,6 +502,7 @@ function allowed(op, full, data = null, ctx = {}){
   const row = ACCESS.find(r => r.path.test(full) && (!r.when || r.when(full.match(r.path))));
   const need = row && row[op];
   if (need === "anyone") return true;
+  if (need && need.anyone) return !!need.anyone(full.match(row.path), currentUser, data, store.docs[full] || null, ctx);
   const tier = tierOf(currentUser);
   if (!tier || !need) return false;
   if (typeof need === "function") return !!need(full.match(row.path), currentUser, data, store.docs[full] || null, ctx);
@@ -667,7 +670,9 @@ const account = {
   },
   async lookupInvite(code){
     if (!CODE.test(String(code || ""))) return null;
-    const d = await getDoc("invites/" + code);
+    let d;
+    try { d = await getDoc("invites/" + code); }
+    catch (e) { if (e && e.code === "permission-denied") return null; throw e; }
     return d && d.expires > Date.now() ? { uid: d.uid, name: d.name } : null;
   },
   async accept(code, app){

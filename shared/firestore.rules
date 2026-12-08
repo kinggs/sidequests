@@ -679,9 +679,11 @@ service cloud.firestore {
       }
     }
 
-    // The QR's code. Anyone holding it may read who it's from. It dies after a day.
+    // The QR's code. Anyone holding it, signed in or not, may read who it's from until it
+    // expires (a day); after that nobody may, its maker included, though the document stays
+    // until its maker deletes it. A code that doesn't exist reads as missing, not refused.
     match /invites/{code} {
-      allow get: if true;
+      allow get: if resource == null || resource.data.expires > request.time;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'name', 'expires', '_updatedAt'])
         && request.resource.data.uid == request.auth.uid
