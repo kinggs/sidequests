@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0D0B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Window Runner</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  :root{ --accent:var(--coral); --accent-ink:var(--coral-ink); --accent-soft:var(--coral-soft);
+         --accent-2:var(--sky);  --accent-2-ink:var(--sky-ink);  --accent-2-soft:var(--sky-soft) }
+
+  /* The play screen: one pixel canvas (the car window) with the score and calls laid over it. */
+  .play{position:fixed;inset:0;z-index:5;background:#141210;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
+  .play canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+  .play .hud{position:absolute;left:0;right:0;top:0;height:var(--head,18%);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:env(safe-area-inset-top) 16px 0;pointer-events:none}
+  .play .hud .sc{font-family:var(--grot);font-weight:700;font-size:40px;line-height:1;font-variant-numeric:tabular-nums;color:var(--text)}
+  .play .hud .lbl{color:var(--dim)}
+  .play .stop{pointer-events:auto;min-height:60px;min-width:88px;background:transparent;color:var(--warn);box-shadow:inset 0 0 0 1px rgba(255,193,77,.45);font-size:15px;font-weight:700;line-height:1.1}
+  .play .door{position:absolute;left:0;right:0;top:var(--door,66%);bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none;text-align:center;padding-bottom:env(safe-area-inset-bottom)}
+  .play .call{font-family:var(--grot);font-weight:700;font-size:44px;line-height:1;letter-spacing:-.02em;color:var(--text);min-height:44px}
+  .play .call.perfect{color:var(--accent)}
+  .play .call.good{color:var(--accent-2)}
+  .play .call.miss{color:var(--text-2)}
+  .play .call.pop{animation:pop .22s ease-out}
+  .play .sub{font-size:18px;font-weight:600;color:var(--dim);min-height:27px}
+  .play .combo{font-family:var(--grot);font-weight:600;font-size:22px;color:var(--text-2);min-height:28px;font-variant-numeric:tabular-nums}
+  .play .count{position:absolute;left:0;right:0;top:calc(var(--head,18%) + 8px);text-align:center;font-family:var(--grot);font-weight:700;font-size:72px;line-height:1;color:var(--text);text-shadow:0 3px 0 #141210;pointer-events:none}
+  @keyframes pop{from{transform:scale(1.25)}to{transform:scale(1)}}
+  @media (prefers-reduced-motion: reduce){ .play .call.pop{animation:none} }
+  .nudge{display:flex;align-items:center;gap:14px}
+  .nudge button{flex:0 0 88px;min-height:60px}
+  .nudge .fig{flex:1;text-align:center;font-family:var(--grot);font-weight:600;font-size:30px;font-variant-numeric:tabular-nums}
+  .hint{color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+
+<header class="apphead">
+  <h1>Window Runner</h1>
+  <div class="me-host" id="meHost"></div>
+</header>
+
+<main class="page" id="main">
+  <section id="app">
+    <h2 class="lbl sect">Best</h2>
+    <div class="fig-xl" id="best">0</div>
+    <p class="hint">You're in the back seat. Out the window, a little runner keeps pace with the car.
+      Tap anywhere to jump: hit the beat as each pole, tree or person reaches him.</p>
+    <button class="primary big wide" id="goBtn" style="margin-top:16px">Start run</button>
+
+    <h2 class="lbl sect">Tap timing</h2>
+    <div class="nudge">
+      <button class="quiet" id="nudgeDown" aria-label="Earlier">−10</button>
+      <span class="fig" id="nudgeFig">0 ms</span>
+      <button class="quiet" id="nudgeUp" aria-label="Later">+10</button>
+    </div>
+    <p class="hint">If most hits say late, raise it. If most say early, lower it. Each run tells you.</p>
+
+    <h2 class="lbl sect">Recent runs</h2>
+    <ul class="rows" id="recent"></ul>
+    <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+  </section>
+</main>
+
+<section class="play hidden" id="play">
+  <canvas id="cv"></canvas>
+  <div class="hud">
+    <div><div class="lbl">Score</div><div class="sc" id="hudScore">0</div></div>
+    <button class="stop" id="stopBtn" type="button">Stop<br><small>hold</small></button>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="door">
+    <div class="call" id="call"></div>
+    <div class="sub" id="sub">Tap anywhere to jump</div>
+    <div class="combo" id="combo"></div>
+  </div>
+</section>
+
+<footer class="foot">Window Runner <span id="version"></span></footer>
+
+<script type="module">
+  import { cloud } from "../shared/cloud.js";
+  import { phone } from "../shared/phone.js";
+  import { people } from "../shared/people.js";
+  import { connect } from "../shared/connect.js";
+  import { ui } from "../shared/ui.js";
+
+  // Bump on every change. The deploy skill checks this against the live site.
+  const APP_VERSION = "0.1.0";
+  const APP_ID = "window-runner";
+  document.getElementById("version").textContent = "v" + APP_VERSION;
+
+  const $ = id => document.getElementById(id);
+  const tap = ui.tap, toast = ui.toast;
+  const myUid = () => (cloud.user && cloud.user.uid) || "";
+
+  // ---- records: the open rule (shared/KIT.md). A run is a one-person log: it names just you. ----
+  const RECORDS = "runs";
+  const recordOf = (ids, fields) => ({ ...fields, players: ids, names: people.names(ids), uids: people.uidsOf(ids), by: myUid() });
+
+  // ---- state (up here: start() runs before the code below) ----
+  let rows = [];
+  let unsubs = [];
+  let run = 0;
+  let accountSig = "";
+  const NUDGE_KEY = "window-runner:nudge";   // this phone's touch + speaker delay: per device, not data
+  let nudge = Math.max(-200, Math.min(200, parseInt(localStorage.getItem(NUDGE_KEY) || "0", 10) || 0));
+
+  // ================= the song and its chart =================
+  // A chiptune made on the spot with Web Audio: no file to fetch, works offline, and every note
+  // lands exactly where the chart says. 120 BPM, A minor (Am F C G), 31 bars, about a minute.
+  const BPM = 120, BEAT = 60 / BPM, STEP = BEAT / 4;
+  const END_BAR = 30, TOTAL_STEPS = END_BAR * 16 + 1;
+  const FINISH = END_BAR * 4 * BEAT + 2.4;
+  const CHORDS = [{ root: 45, tones: [0, 3, 7] }, { root: 41, tones: [0, 4, 7] },
+                  { root: 48, tones: [0, 4, 7] }, { root: 43, tones: [0, 4, 7] }];
+  const section = bar => bar < 2 ? "intro" : bar < 10 ? "A" : bar < 18 ? "B" : bar < 26 ? "C" : bar < END_BAR ? "D" : "end";
+  const KINDS = ["pole", "tree", "person", "pole", "person", "tree", "pole", "tree"];
+  function buildChart(){
+    const beats = [];
+    for (let bar = 2; bar < END_BAR; bar++){
+      const s = section(bar), b = bar * 4;
+      if (s === "A" || s === "D") beats.push(b);
+      if (s === "B") beats.push(b, b + 2);
+      if (s === "C") beats.push(b, b + 2, b + 3);
+    }
+    return beats.map((beat, i) => ({ beat, t: beat * BEAT, kind: KINDS[i % KINDS.length], shirt: i % 3 }));
+  }
+  const CHART_BEATS = new Set(buildChart().map(n => n.beat));
+
+  // ---- audio ----
+  let ac = null, master = null, noiseBuf = null;
+  function audio(){
+    if (!ac){
+      ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+      const comp = ac.createDynamicsCompressor();
+      master = ac.createGain(); master.gain.value = 0.8;
+      master.connect(comp).connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state !== "running") ac.resume();
+    return ac;
+  }
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  function tone(type, midi, t, dur, vol){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = hz(midi);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(t, dur, vol, type, freq){
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  function kick(t){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+    g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 0.2);
+  }
+  function playStep(i, t){
+    const bar = Math.floor(i / 16), s = i % 16, sect = section(bar), ch = CHORDS[bar % 4];
+    if (sect === "end"){
+      kick(t);
+      for (const n of [ch.root, ch.root + 12, ...ch.tones.map(x => ch.root + 24 + x)]) tone("triangle", n, t, 2.4, 0.06);
+      tone("square", ch.root + 36, t, 1.2, 0.05);
+      return;
+    }
+    if (s % 4 === 0 && (s === 0 || s === 8 || sect === "C" || sect === "intro")) kick(t);
+    if ((s === 4 || s === 12) && sect !== "intro") noise(t, 0.12, 0.25, "bandpass", 1800);
+    if (s % 2 === 0) noise(t, s % 4 === 2 ? 0.06 : 0.03, s % 4 === 2 ? 0.12 : 0.06, "highpass", 7000);
+    if (sect === "intro"){ if (s % 4 === 0) tone("square", ch.root, t, 0.2, 0.06); }
+    else if (s % 2 === 0) tone("square", ch.root + (s % 4 === 2 ? 12 : 0), t, 0.14, 0.05);
+    if (sect === "B" || sect === "C") tone("triangle", ch.root + 12 + ch.tones[s % 3] + (s % 6 > 2 ? 12 : 0), t, 0.1, 0.05);
+    // The count-in, then the lead: it plays a note on every chart beat, so the music is the cue.
+    if (bar === 1 && s % 4 === 0) tone("square", s === 12 ? 81 : 76, t, 0.08, 0.06);
+    if (s % 4 === 0 && CHART_BEATS.has(bar * 4 + s / 4)) tone("square", ch.root + 24 + ch.tones[(s / 4) % 3] + (s === 12 ? 12 : 0), t, 0.22, 0.07);
+  }
+  const sfx = {
+    perfect: () => tone("square", 88, ac.currentTime, 0.07, 0.05),
+    good: () => tone("square", 81, ac.currentTime, 0.07, 0.04),
+    miss: () => tone("sawtooth", 38, ac.currentTime, 0.18, 0.09),
+  };
+
+  // ---- the audio clock, smoothed: currentTime moves in chunks on some phones ----
+  const clk = { c: -1, p: 0 };
+  function audioNow(){
+    const c = ac.currentTime, p = performance.now();
+    if (c !== clk.c){ clk.c = c; clk.p = p; }
+    return c + Math.min(0.05, (p - clk.p) / 1000);
+  }
+
+  // ================= the game =================
+  const PERFECT = 0.055, GOOD = 0.13, GRAB = 0.22;     // seconds either side of the beat
+  const W = 128, RX = 34, SPEED = 64;                  // logical pixels; runner x; scroll px/s
+  const JUMP_H = 22, JUMP_D = 0.44;
+  let H = 280, cv = null, g = null, geo = null;
+  let game = null, raf = 0, sched = 0;
+
+  function newGame(){
+    const notes = buildChart().map(n => ({ ...n, result: null, at: 0 }));
+    return { notes, score: 0, combo: 0, bestCombo: 0, perfect: 0, good: 0, miss: 0, offsets: [],
+      songStart: 0, lat: 0, nextStep: 0, jumpT: -9, jumpY0: 0, bonkT: -9, shakeT: -9, parts: [], over: false, lastCount: "" };
+  }
+  const songT = at => at - game.songStart - game.lat;
+
+  function layout(){
+    const vw = innerWidth || 360, vh = innerHeight || 640;
+    H = Math.max(200, Math.min(400, Math.round(W * vh / vw)));
+    cv.width = W; cv.height = H;
+    const wy0 = Math.round(H * 0.2), wy1 = Math.round(H * 0.66);
+    geo = { wx0: 5, wx1: W - 5, wy0, wy1, gy: wy1 - 20 };
+    $("play").style.setProperty("--head", (wy0 / H * 100) + "%");
+    $("play").style.setProperty("--door", (wy1 / H * 100) + "%");
+    g.imageSmoothingEnabled = false;
+  }
+
+  async function startRun(){
+    if (game) return;
+    phone.fullscreen();
+    phone.keepAwake(true);
+    audio();
+    $("play").classList.remove("hidden");
+    cv = $("cv"); g = cv.getContext("2d");
+    layout();
+    game = newGame();
+    game.lat = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+    game.songStart = ac.currentTime + 0.4;
+    $("hudScore").textContent = "0"; $("combo").textContent = ""; setCall("", "", "");
+    $("sub").textContent = "Tap anywhere to jump";
+    schedule();
+    sched = setInterval(schedule, 25);
+    raf = requestAnimationFrame(frame);
+  }
+  function schedule(){
+    if (!game) return;
+    const ahead = ac.currentTime + 0.15;
+    while (game.nextStep < TOTAL_STEPS && game.songStart + game.nextStep * STEP < ahead){
+      playStep(game.nextStep, game.songStart + game.nextStep * STEP);
+      game.nextStep++;
+    }
+  }
+  function stopRun(){
+    clearInterval(sched); cancelAnimationFrame(raf);
+    if (ac) ac.suspend().then(() => {}, () => {});   // cuts what's already scheduled
+    game = null;
+    phone.keepAwake(false);
+    $("play").classList.add("hidden");
+  }
+
+  // ---- input: a tap is judged at the moment the finger landed, on the audio clock ----
+  function onPress(e){
+    if (!game || game.over || e.target.closest(".stop")) return;
+    e.preventDefault();
+    const back = Math.max(0, Math.min(0.1, (performance.now() - e.timeStamp) / 1000));
+    const t = songT(audioNow() - back);
+    jump(songT(audioNow()));
+    judge(t - nudge / 1000);
+  }
+  function jump(now){
+    const y = runnerY(now);
+    game.jumpT = now; game.jumpY0 = y;
+  }
+  function judge(t){
+    let best = null;
+    for (const n of game.notes){
+      if (n.result) continue;
+      const d = t - n.t;
+      if (d < -GRAB) break;
+      if (Math.abs(d) <= GRAB && (!best || Math.abs(d) < Math.abs(t - best.t))) best = n;
+    }
+    if (!best) return;
+    const d = t - best.t, ad = Math.abs(d);
+    const side = ad < 0.012 ? "" : d < 0 ? "early" : "late";
+    if (ad <= GOOD){
+      const grade = ad <= PERFECT ? "perfect" : "good";
+      best.result = grade; best.at = t;
+      game[grade]++; game.combo++; game.bestCombo = Math.max(game.bestCombo, game.combo);
+      game.offsets.push(d);
+      game.score += (grade === "perfect" ? 300 : 100) * (1 + Math.min(3, Math.floor(game.combo / 10)));
+      sfx[grade]();
+      ui.buzz(9);
+      setCall(grade === "perfect" ? "Perfect" : "Good", grade, `${Math.round(ad * 1000)} ms ${side}`.trim());
+      burst(best);
+    } else {
+      miss(best, d < 0 ? "Too early" : "Too late");
+    }
+    $("hudScore").textContent = game.score.toLocaleString();
+    $("combo").textContent = game.combo >= 2 ? `${game.combo} in a row` + (game.combo >= 10 ? ` · ×${1 + Math.min(3, Math.floor(game.combo / 10))}` : "") : "";
+  }
+  function miss(n, why){
+    n.result = "miss";
+    game.miss++; game.combo = 0;
+    setCall("Miss", "miss", why);
+    $("combo").textContent = "";
+  }
+  function setCall(text, cls, sub){
+    const c = $("call");
+    c.textContent = text; c.className = "call " + cls;
+    if (text){ void c.offsetWidth; c.classList.add("pop"); }
+    $("sub").textContent = sub;
+  }
+
+  function runnerY(t){
+    const p = (t - game.jumpT) / JUMP_D;
+    if (p < 0 || p >= 1) return 0;
+    return game.jumpY0 * (1 - p) + JUMP_H * 4 * p * (1 - p);
+  }
+
+  // ---- the loop ----
+  function frame(){
+    if (!game) return;
+    raf = requestAnimationFrame(frame);
+    const t = songT(audioNow());
+    for (const n of game.notes){
+      if (n.t > t) break;
+      if (!n.result && t > n.t + GRAB) miss(n, "Jump as it reaches him");
+      if (n.result === "miss" && !n.bonked){
+        n.bonked = true; game.bonkT = t; game.shakeT = t; game.jumpT = -9;
+        sfx.miss(); ui.buzz([30, 40, 30]);
+      }
+    }
+    // The count-in, over the window.
+    const beat = Math.floor(t / BEAT);
+    const cnt = t < 0 ? "" : beat < 4 ? "Get ready" : beat < 7 ? String(7 - beat) : beat === 7 ? "Go!" : "";
+    if (cnt !== game.lastCount){
+      game.lastCount = cnt;
+      $("count").textContent = cnt;
+      $("count").style.fontSize = cnt === "Get ready" ? "36px" : "";
+    }
+    draw(t);
+    if (t >= FINISH && !game.over){ game.over = true; finish(); }
+  }
+
+  // ================= drawing: an 8-bit view out of a car window =================
+  const SKY = ["#2a1b47", "#43205f", "#6d2a6b", "#a33f6c", "#d8625c", "#f39a58", "#fbc66a"];
+  const PAL = { w: "#F0ECE4", s: "#FF8C6B", h: "#2a1a10", f: "#e0b08a", p: "#2c3550", t: "#5a3a24", l: "#3f7a3a", L: "#5ea84c", x: "#141210" };
+  const SHIRTS = ["#7CC3FF", "#FF8AB8", "#B9DF57"];
+  const RUN_A = ["...ww...", "...ww.ss", "..wwwss.", ".w.ww...", "...ww.w.", "...ww...", "..w..w..", ".w....w.", "w......."];
+  const RUN_B = ["...ww...", "...ww.ss", "..wwwss.", "...www..", "..www...", "...ww...", "...ww...", "...w.w..", "..w..w.."];
+  const JUMP = ["w..ww..w", ".w.ww.w.", "..wwwsss", "...ww...", "...ww...", "..w..w..", ".w....w.", "w......w", "........"];
+  const BONK = ["........", "........", "........", "........", "........", "s.......", "ss.w.w..", ".wwwwwww", "..w.w.ww"];
+  const PERSON = ["..hh..", "..ff..", ".cccc.", "c.cc.c", "f.cc.f", "..pp..", "..pp..", "..p.p.", ".p..p."];
+  const WAVE = ["c.hh.c", "c.ff.c", ".cccc.", "..cc..", "..cc..", "..pp..", "..pp..", "..p.p.", ".p..p."];
+  const TREE = ["...LLLL...", ".LLLLLLLL.", "LLLlLLLLLL", "LLLLLLlLLL", "lLLLLLLLLl", ".lLLlLLLl.", "..llllll..", "....tt....", "....tt....", "....tt....", "....tt....", "...tttt..."];
+
+  function blit(map, x, y, pal, edge){
+    if (edge) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) blit(map, x + dx, y + dy, new Proxy({}, { get: () => edge }));
+    for (let r = 0; r < map.length; r++){
+      const row = map[r];
+      for (let c = 0; c < row.length; c++){
+        const k = row[c];
+        if (k === ".") continue;
+        g.fillStyle = pal[k] || PAL[k];
+        g.fillRect(x + c, y + r, 1, 1);
+      }
+    }
+  }
+  const rect = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+  const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+  const ridge = (x, a, b, c) => Math.sin(x * a) * 0.5 + Math.sin(x * b + 1.3) * 0.3 + Math.sin(x * c + 2.1) * 0.2;
+
+  // The window's edge on each row: a rounded rear corner, the front pillar sloping in.
+  function winBounds(y){
+    const { wx0, wx1, wy0 } = geo, k = y - wy0;
+    const left = wx0 + (k < 4 ? [4, 2, 1, 1][k] : 0);
+    const right = wx1 - Math.max(0, Math.round((22 - k) * 0.9));
+    return [left, right];
+  }
+
+  function draw(t){
+    const { wx0, wx1, wy0, wy1, gy } = geo;
+    const dist = t * SPEED;
+    g.fillStyle = "#1c1916"; g.fillRect(0, 0, W, H);
+    rect(SKY[SKY.length - 1], wx0, wy0, wx1 - wx0, wy1 - wy0);
+    g.save();
+    const shake = t - game.shakeT < 0.2 ? (hash(Math.floor(t * 60)) > 0.5 ? 1 : -1) : 0;
+    g.translate(shake, 0);
+
+    // Sky in bands, and a big low sun with stripes through it.
+    const skyH = gy - 16 - wy0;
+    for (let i = 0; i < SKY.length; i++) rect(SKY[i], wx0, wy0 + Math.floor(skyH * i / SKY.length), wx1 - wx0, Math.ceil(skyH / SKY.length) + 1);
+    const sx = wx0 + 30 - (dist * 0.01) % 200, sy = gy - 30, sr = 14;
+    const pulse = t > 0 && (t % BEAT) < 0.08 ? 1 : 0;
+    for (let y = -sr - pulse; y <= sr + pulse; y++){
+      if (y > 4 && (y % 3 === 0)) continue;
+      const half = Math.round(Math.sqrt(Math.max(0, (sr + pulse) ** 2 - y * y)));
+      rect(y < 0 ? "#ffe08a" : "#ffb35a", sx - half, sy + y, half * 2, 1);
+    }
+    // Far mountains, near hills, then a line of trees and houses: each slower than the last.
+    for (let x = wx0; x < wx1; x++){
+      const m = Math.round(16 + ridge(x + dist * 0.06, 0.07, 0.19, 0.41) * 9);
+      rect("#4b3166", x, gy - 8 - m, 1, m + 8);
+    }
+    for (let x = wx0; x < wx1; x++){
+      const m = Math.round(8 + ridge(x + dist * 0.2, 0.045, 0.11, 0.27) * 5);
+      rect("#2b2b55", x, gy - 4 - m, 1, m + 4);
+    }
+    const midOff = dist * 0.45;
+    for (let i = Math.floor((wx0 + midOff) / 14) - 1; i <= Math.floor((wx1 + midOff) / 14) + 1; i++){
+      const x = i * 14 - midOff, r = hash(i);
+      if (r < 0.45){ rect("#1d2244", x + 4, gy - 11, 2, 5); rect("#1d2244", x + 1, gy - 15, 8, 6); rect("#1d2244", x + 2, gy - 17, 6, 2); }
+      else if (r < 0.7){ rect("#1d2244", x, gy - 9, 10, 9); rect("#1d2244", x + 1, gy - 11, 8, 2); rect("#1d2244", x + 3, gy - 12, 4, 1); rect("#ffd27a", x + 3, gy - 6, 2, 2); }
+    }
+    // The ground he runs on, and the verge.
+    rect("#3c5a33", wx0, gy, wx1 - wx0, wy1 - gy);
+    rect("#56783f", wx0, gy, wx1 - wx0, 1);
+    for (let i = Math.floor(dist / 6); i <= Math.floor((dist + W) / 6); i++){
+      const x = i * 6 - dist;
+      if (hash(i + 7) < 0.5) rect("#4c6c3a", x, gy + 2 + Math.floor(hash(i) * 6), 2, 1);
+    }
+    // A beat marker under his feet: it flashes on every beat.
+    rect(pulse ? "#F0ECE4" : "#8E877B", RX - 2, gy + 2, 1, 2); rect(pulse ? "#F0ECE4" : "#8E877B", RX + 9, gy + 2, 1, 2);
+    rect(pulse ? "#F0ECE4" : "#8E877B", RX - 2, gy + 3, 12, 1);
+
+    // The obstacles, with wires slung between the poles.
+    const xOf = n => RX + 4 + (n.t - t) * SPEED;
+    let lastPole = null;
+    for (const n of game.notes){
+      const x = xOf(n);
+      if (x > wx1 + 60) break;
+      if (n.kind === "pole"){
+        if (lastPole && x - lastPole < 140){
+          for (let k = 0; k <= 1; k++){
+            for (let px = Math.ceil(lastPole); px < x; px++){
+              const u = (px - lastPole) / (x - lastPole);
+              rect("#20182a", px, gy - 32 + k * 3 + Math.round(Math.sin(u * Math.PI) * 6), 1, 1);
+            }
+          }
+        }
+        lastPole = x;
+      }
+      if (x < wx0 - 20) continue;
+      drawThing(n, Math.round(x), gy, t);
+    }
+
+    // The runner: legs on the half beat, so he runs in time.
+    const y = runnerY(t);
+    const bonk = t - game.bonkT < 0.35;
+    const map = bonk ? BONK : y > 0.5 ? JUMP : (Math.floor(t / (BEAT / 2)) % 2 ? RUN_A : RUN_B);
+    const flash = bonk && Math.floor(t * 20) % 2;
+    blit(map, RX, gy - 9 - Math.round(y), flash ? { w: "#FF8C6B" } : {}, "#141210");
+
+    // Sparks where he kicked off something.
+    for (const p of game.parts){
+      const a = t - p.t;
+      if (a < 0 || a > 0.5) continue;
+      rect(p.c, p.x + p.vx * a - a * SPEED * 0.5, p.y + p.vy * a + 60 * a * a, 1, 1);
+    }
+    game.parts = game.parts.filter(p => t - p.t < 0.5);
+
+    // The road verge rushing past right by the car: posts and a blur of tarmac.
+    const near = dist * 1.9;
+    rect("#3a3a44", wx0, wy1 - 6, wx1 - wx0, 6);
+    for (let i = Math.floor(near / 20); i <= Math.floor((near + W) / 20); i++) rect("#cfcbd6", i * 20 - near, wy1 - 4, 8, 1);
+    const post = dist * 2.6;
+    for (let i = Math.floor(post / 34); i <= Math.floor((post + W) / 34) + 1; i++){
+      const x = i * 34 - post;
+      rect("#8d8a94", x, wy1 - 13, 2, 9); rect("#b8b4c0", x, wy1 - 13, 2, 1);
+    }
+    rect("#8d8a94", wx0, wy1 - 11, wx1 - wx0, 1);
+
+    // A faint reflection on the glass.
+    g.globalAlpha = 0.06;
+    for (let yy = wy0; yy < wy1; yy++){ const off = (yy - wy0) * 0.6; rect("#ffffff", wx1 - 40 - off, yy, 6, 1); rect("#ffffff", wx1 - 52 - off, yy, 2, 1); }
+    g.globalAlpha = 1;
+
+    drawCar(t);
+    g.restore();
+  }
+
+  function drawThing(n, x, gy, t){
+    const hitAgo = n.result && n.result !== "miss" ? t - n.t : -1;
+    if (n.kind === "pole"){
+      const sway = hitAgo >= 0 && hitAgo < 0.3 ? Math.round(Math.sin(hitAgo * 40) * 1) : 0;
+      rect("#7a5a3c", x, gy - 34, 2, 34);
+      rect("#9a7650", x, gy - 34, 1, 34);
+      rect("#7a5a3c", x - 4 + sway, gy - 31, 10, 2);
+      rect("#d8d4cc", x - 4 + sway, gy - 33, 1, 2); rect("#d8d4cc", x + 5 + sway, gy - 33, 1, 2);
+    } else if (n.kind === "tree"){
+      const shake = hitAgo >= 0 && hitAgo < 0.3 ? (Math.floor(hitAgo * 30) % 2 ? 1 : -1) : 0;
+      blit(TREE, x - 4 + shake, gy - 12, {});
+      if (shake) rect("#5ea84c", x - 4, gy - 13, 10, 1);
+    } else {
+      const cheer = hitAgo >= 0 && hitAgo < 0.8;
+      blit(cheer ? WAVE : PERSON, x - 2, gy - 9, { c: SHIRTS[n.shirt] });
+    }
+  }
+
+  function burst(n){
+    const t = n.t, y = geo.gy - (n.kind === "pole" ? 18 : n.kind === "tree" ? 13 : 10);
+    for (let i = 0; i < 8; i++){
+      game.parts.push({ t, x: RX + 4, y, vx: (hash(t + i) - 0.5) * 50, vy: -20 - hash(t * 3 + i) * 30, c: i % 2 ? "#ffe08a" : "#F0ECE4" });
+    }
+  }
+
+  function drawCar(t){
+    const { wx0, wx1, wy0, wy1 } = geo;
+    // Everything outside the glass is the inside of the car.
+    rect("#1c1916", 0, 0, W, wy0);
+    for (let y = wy0; y < wy1; y++){
+      const [l, r] = winBounds(y);
+      rect("#1c1916", 0, y, l, 1); rect("#1c1916", r, y, W - r, 1);
+      rect("#0e0c0a", l - 1, y, 1, 1); rect("#0e0c0a", r, y, 1, 1);
+    }
+    rect("#0e0c0a", wx0 + 3, wy0 - 1, wx1 - wx0 - 25, 1);
+    rect("#24201c", 0, 0, W, Math.max(2, wy0 - 10));
+    // The door: sill, panel, crease, armrest and handle. The sill fills as the song goes.
+    rect("#3a332c", 0, wy1, W, 3);
+    const prog = Math.max(0, Math.min(1, t / FINISH));
+    rect("#FF8C6B", 0, wy1 + 1, Math.round(W * prog), 1);
+    rect("#24201c", 0, wy1 + 3, W, H - wy1 - 3);
+    const crease = wy1 + Math.round((H - wy1) * 0.42);
+    rect("#2e2924", 0, crease, W, 1);
+    rect("#4d443a", W - 26, wy1 + 12, 12, 3);
+    // The wing mirror, at the front corner of the glass.
+    rect("#0e0c0a", wx1 - 14, wy1 - 16, 14, 11);
+    rect("#4a5878", wx1 - 12, wy1 - 14, 10, 7);
+    rect("#6a7898", wx1 - 12, wy1 - 14, 10, 1);
+  }
+
+  // ================= the end of a run =================
+  async function finish(){
+    const g0 = game;
+    const total = g0.notes.length;
+    const avg = g0.offsets.length ? g0.offsets.reduce((a, b) => a + b, 0) / g0.offsets.length : 0;
+    const avgMs = Math.round(avg * 1000);
+    const stats = { score: g0.score, perfect: g0.perfect, good: g0.good, miss: g0.miss, total, bestCombo: g0.bestCombo, offsetMs: avgMs, nudge, version: APP_VERSION };
+    stopRun();
+    const prevBest = bestScore();
+    if (cloud.user){
+      const me = people.meId() || myUid();
+      cloud.save(`${RECORDS}/${cloud.newId()}`, recordOf([me], { at: Date.now(), ...stats })).catch(e => toast("Couldn't save: " + (e.message || e)));
+    }
+    showDone(stats, prevBest);
+  }
+
+  function showDone(s, prevBest){
+    const el = document.createElement("div");
+    el.className = "done";
+    const acc = Math.round((s.perfect + s.good * 0.5) / s.total * 100);
+    const timing = s.perfect + s.good < 6 ? "Not enough hits to read your timing."
+      : Math.abs(s.offsetMs) < 15 ? `Spot on: you averaged ${Math.abs(s.offsetMs)} ms off the beat.`
+      : `On average you tapped ${Math.abs(s.offsetMs)} ms ${s.offsetMs < 0 ? "early" : "late"}.`;
+    el.innerHTML = `<div class="lbl">${s.score > prevBest && s.score > 0 ? "New best" : "Run complete"}</div>
+      <div class="fig-xl"></div>
+      <div class="tiles" style="width:100%;max-width:22rem"><div class="tile on"><b></b><span>Perfect</span></div><div class="tile"><b></b><span>Good</span></div><div class="tile"><b></b><span>Miss</span></div></div>
+      <p></p>
+      <button class="primary" type="button">Run again</button>
+      <button class="quiet hidden" type="button" data-n></button>
+      <button class="quiet" type="button" data-h>Home</button>`;
+    el.querySelector(".fig-xl").textContent = s.score.toLocaleString();
+    const b = el.querySelectorAll(".tile b");
+    b[0].textContent = s.perfect; b[1].textContent = s.good; b[2].textContent = s.miss;
+    el.querySelector("p").textContent = `${acc}% · best streak ${s.bestCombo}. ${timing}` + (cloud.user ? "" : " Sign in to keep your runs.");
+    const close = () => el.remove();
+    const nb = el.querySelector("[data-n]");
+    if (s.perfect + s.good >= 6 && Math.abs(s.offsetMs) >= 15){
+      const next = Math.max(-200, Math.min(200, Math.round((nudge + s.offsetMs) / 5) * 5));
+      nb.textContent = `Set tap timing to ${fmtMs(next)}`;
+      nb.classList.remove("hidden");
+      tap(nb, () => { setNudge(next); toast(`Tap timing ${fmtMs(next)}`); nb.classList.add("hidden"); });
+    }
+    tap(el.querySelector(".primary"), () => { close(); startRun(); });
+    tap(el.querySelector("[data-h]"), close);
+    document.body.appendChild(el);
+  }
+
+  // ---- home ----
+  const fmtMs = v => `${v > 0 ? "+" : ""}${v} ms`;
+  function setNudge(v){
+    nudge = Math.max(-200, Math.min(200, v));
+    localStorage.setItem(NUDGE_KEY, String(nudge));
+    $("nudgeFig").textContent = fmtMs(nudge);
+  }
+  setNudge(nudge);
+  tap($("nudgeDown"), () => setNudge(nudge - 10));
+  tap($("nudgeUp"), () => setNudge(nudge + 10));
+
+  const bestScore = () => rows.reduce((m, r) => Math.max(m, r.score || 0), 0);
+  function render(){
+    $("best").textContent = bestScore().toLocaleString();
+    const ul = $("recent");
+    ul.replaceChildren();
+    if (!rows.length){ ul.innerHTML = `<li class="empty">${cloud.user ? "No runs yet." : "Sign in to keep your runs."}</li>`; return; }
+    for (const r of rows.slice(0, 30)){
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="who"><div class="l1"></div><div class="l2"></div></span><button type="button" class="more" aria-label="More">⋯</button>`;
+      const hit = (r.perfect || 0) + (r.good || 0);
+      li.querySelector(".l1").textContent = `${(r.score || 0).toLocaleString()} · ${hit}/${r.total || 0} hit`;
+      li.querySelector(".l2").textContent = `${new Date(r.at).toLocaleString()} · ${r.perfect || 0} perfect · ${fmtMs(r.offsetMs || 0)}`;
+      if (r.by === myUid()) ui.menu(li.querySelector(".more"), { title: li.querySelector(".l1").textContent, items: [{ label: "Delete", value: "del", hold: true,
+        run: () => cloud.delete(`${RECORDS}/${r.id}`).catch(e => toast("Couldn't delete: " + (e.message || e))) }] });
+      else li.querySelector(".more").remove();
+      ul.appendChild(li);
+    }
+  }
+
+  // ---- wiring ----
+  tap($("goBtn"), startRun);
+  $("play").addEventListener("pointerdown", onPress);
+  $("play").addEventListener("contextmenu", e => e.preventDefault());
+  ui.hold($("stopBtn"), () => stopRun());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && game){ stopRun(); toast("Run stopped"); }
+  });
+  addEventListener("resize", () => { if (game) layout(); });
+  people.onChange(() => { render(); mountAccount(); });
+
+  // ---- export / import ----
+  function exportAll(){
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ app: APP_ID, version: APP_VERSION, exportedAt: new Date().toISOString(), [RECORDS]: rows }, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${APP_ID}-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+  }
+  $("importFile").addEventListener("change", async e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch { return toast("That file isn't JSON."); }
+    const have = new Set(rows.map(r => r.id));
+    let added = 0;
+    for (const r of (data && data[RECORDS]) || []){
+      if (!r || !r.id || have.has(r.id)) continue;
+      const { id, _updatedAt, ...doc } = r;
+      try { await cloud.save(`${RECORDS}/${id}`, { ...doc, by: myUid() }); added++; } catch (err){ console.warn("[import]", err); }
+    }
+    toast(added ? `Imported ${added}` : "Nothing new to import");
+  });
+
+  // ---- cloud ----
+  await cloud.init(APP_ID);
+  connect.handleInvite({ app: APP_ID, appName: "Window Runner" });
+
+  function mountAccount(){
+    const user = cloud.user, me = user ? people.meId() : null, p = me ? people.get(me) : null;
+    const installed = phone.installed();
+    const sig = JSON.stringify([user && user.uid, me, p && [p.name, p.photo, people.colourOf(me)], installed]);
+    if (sig === accountSig) return;
+    accountSig = sig;
+    const extra = !user ? [] : [
+      { label: "Profile", value: "profile", run: () => connect.showProfile() },
+      { label: "Invite to this app", value: "invite", run: () => connect.showJoinQR({ app: APP_ID }) },
+      { label: "Export", value: "export", run: exportAll },
+      { label: "Import", value: "import", run: () => $("importFile").click() },
+      ...(installed ? [] : [{ label: "Install on this phone", value: "install", run: async () => {
+        const how = await phone.install();
+        if (how) ui.sheet({ title: "Install", text: how });
+      } }]),
+    ];
+    ui.account($("meHost"), user, { onSignIn: () => cloud.signIn().catch(e => toast("Sign-in failed: " + (e.code || e.message || e))),
+      onSignOut: () => cloud.signOut(), extra, name: p ? p.name : "", avatar: me ? people.avatar(me, 48) : null });
+  }
+
+  // Anyone can play signed out; signing in keeps your runs.
+  cloud.onUser(start);
+  if (!cloud.user) start(null);
+
+  async function start(user){
+    unsubs.forEach(u => { try { u(); } catch {} });
+    unsubs = []; rows = [];
+    const mine = ++run;
+    mountAccount();
+    if (user && cloud.configured()){
+      unsubs.push(people.start({ onError: e => console.warn("[people]", e) }));
+      if (mine !== run) return;
+      unsubs.push(cloud.watchList(RECORDS, list => {
+        rows = list.sort((a, b) => (b.at || 0) - (a.at || 0));
+        render();
+      }, { where: ["uids", "array-contains", user.uid] }, e => toast("Couldn't load: " + (e.code || e.message || e))));
+    }
+    render();
+  }
+
+  // ---- offline shell ----
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

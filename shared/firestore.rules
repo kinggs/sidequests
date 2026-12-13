@@ -51,7 +51,7 @@ service cloud.firestore {
     // naming the collections its records live in (Photo Coach has four, each record its owner's).
     function openApps() {
       return { 'zombie-dice': ['games'], 'around-the-clock': ['games'], 'bloc-11': ['climbs'],
-               'photo-coach': ['photos', 'images', 'batches', 'reviews'] };
+               'photo-coach': ['photos', 'images', 'batches', 'reviews'], 'window-runner': ['runs'] };
     }
     function isOpen(appId) { return appId in openApps(); }
     match /sidequests/{appId}/{coll}/{id} {
