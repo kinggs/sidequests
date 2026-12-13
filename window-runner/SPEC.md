@@ -33,7 +33,11 @@ Kenny and anyone signed in. Anyone can play signed out; signing in keeps your ru
 
 - **One control:** a tap anywhere on the play screen jumps (on `pointerdown`, not `pointerup`:
   in a rhythm game the moment the finger lands is the moment that counts). A jump can start in
-  mid-air, Flappy-style. A tap with no obstacle near just jumps.
+  mid-air, Flappy-style. A tap with no obstacle near is a small hop.
+- **He lands on top of things** (Kenny, 2026-12-13: on top of them, not in front of them). A
+  hit springs him up onto the top of the obstacle as it reaches him (a crossbar, a treetop, a
+  person's head), he crouches there for a tenth of a second, then kicks off it with a spark and
+  drops back to the verge, or straight onto the next one when they come a beat apart.
 - **The song** is made in the page with Web Audio: a chiptune at 120 BPM in A minor
   (Am F C G), 31 bars, about a minute. Intro (2 bars, count-in on the last), then obstacles
   every bar (8 bars), every half bar (8), three a bar (8), every bar again (4), and a final

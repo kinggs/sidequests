@@ -93,7 +93,7 @@
   import { ui } from "../shared/ui.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.1.0";
+  const APP_VERSION = "0.2.0";
   const APP_ID = "window-runner";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -205,14 +205,17 @@
   // ================= the game =================
   const PERFECT = 0.055, GOOD = 0.13, GRAB = 0.22;     // seconds either side of the beat
   const W = 128, RX = 34, SPEED = 64;                  // logical pixels; runner x; scroll px/s
-  const JUMP_H = 22, JUMP_D = 0.44;
+  const JUMP_H = 12, JUMP_D = 0.36;                    // a hop with nothing to land on
+  const RISE = 0.08, PERCH = 0.12, OFF_D = 0.38, OFF_H = 10;   // a hit: up, on top, spring off
+  const LEAD = RISE + PERCH / 2;                       // a thing is under his feet this long after its beat
+  const TOP = { pole: 31, tree: 12, person: 9 };       // how high each thing's top is
   let H = 280, cv = null, g = null, geo = null;
   let game = null, raf = 0, sched = 0;
 
   function newGame(){
     const notes = buildChart().map(n => ({ ...n, result: null, at: 0 }));
     return { notes, score: 0, combo: 0, bestCombo: 0, perfect: 0, good: 0, miss: 0, offsets: [],
-      songStart: 0, lat: 0, nextStep: 0, jumpT: -9, jumpY0: 0, bonkT: -9, shakeT: -9, parts: [], over: false, lastCount: "" };
+      songStart: 0, lat: 0, nextStep: 0, jumpT: -9, jumpY0: 0, path: null, bonkT: -9, shakeT: -9, parts: [], over: false, lastCount: "" };
   }
   const songT = at => at - game.songStart - game.lat;
 
@@ -266,12 +269,22 @@
     e.preventDefault();
     const back = Math.max(0, Math.min(0.1, (performance.now() - e.timeStamp) / 1000));
     const t = songT(audioNow() - back);
-    jump(songT(audioNow()));
-    judge(t - nudge / 1000);
+    const now = songT(audioNow());
+    const hit = judge(t - nudge / 1000);
+    if (hit) land(now, hit); else jump(now);
   }
+  // No obstacle to land on: a small hop, Flappy-style (it can start in mid-air).
   function jump(now){
     const y = runnerY(now);
-    game.jumpT = now; game.jumpY0 = y;
+    game.path = null; game.jumpT = now; game.jumpY0 = y;
+  }
+  // A hit: he springs up onto the top of the thing as it reaches him, stands on it for a
+  // moment, then kicks off it and drops back to the verge (or onto the next one).
+  function land(now, n){
+    const y0 = runnerY(now), h = TOP[n.kind];
+    const top = now + RISE, off = Math.max(top, n.t) + PERCH;
+    game.path = { t0: now, y0, h, top, off, end: off + OFF_D, n };
+    game.jumpT = -9;
   }
   function judge(t){
     let best = null;
@@ -293,10 +306,15 @@
       sfx[grade]();
       ui.buzz(9);
       setCall(grade === "perfect" ? "Perfect" : "Good", grade, `${Math.round(ad * 1000)} ms ${side}`.trim());
-      burst(best);
+      showScore();
+      return best;
     } else {
       miss(best, d < 0 ? "Too early" : "Too late");
     }
+    showScore();
+    return null;
+  }
+  function showScore(){
     $("hudScore").textContent = game.score.toLocaleString();
     $("combo").textContent = game.combo >= 2 ? `${game.combo} in a row` + (game.combo >= 10 ? ` · ×${1 + Math.min(3, Math.floor(game.combo / 10))}` : "") : "";
   }
@@ -314,6 +332,13 @@
   }
 
   function runnerY(t){
+    const P = game.path;
+    if (P && t >= P.t0 && t < P.end){
+      if (t < P.top){ const q = (t - P.t0) / RISE; return P.y0 + (P.h - P.y0) * (1 - (1 - q) * (1 - q)); }
+      if (t < P.off) return P.h;
+      const p = (t - P.off) / OFF_D;
+      return P.h * (1 - p) + OFF_H * 4 * p * (1 - p);
+    }
     const p = (t - game.jumpT) / JUMP_D;
     if (p < 0 || p >= 1) return 0;
     return game.jumpY0 * (1 - p) + JUMP_H * 4 * p * (1 - p);
@@ -328,7 +353,7 @@
       if (n.t > t) break;
       if (!n.result && t > n.t + GRAB) miss(n, "Jump as it reaches him");
       if (n.result === "miss" && !n.bonked){
-        n.bonked = true; game.bonkT = t; game.shakeT = t; game.jumpT = -9;
+        n.bonked = true; game.bonkT = t; game.shakeT = t; game.jumpT = -9; game.path = null;
         sfx.miss(); ui.buzz([30, 40, 30]);
       }
     }
@@ -351,6 +376,7 @@
   const RUN_A = ["...ww...", "...ww.ss", "..wwwss.", ".w.ww...", "...ww.w.", "...ww...", "..w..w..", ".w....w.", "w......."];
   const RUN_B = ["...ww...", "...ww.ss", "..wwwss.", "...www..", "..www...", "...ww...", "...ww...", "...w.w..", "..w..w.."];
   const JUMP = ["w..ww..w", ".w.ww.w.", "..wwwsss", "...ww...", "...ww...", "..w..w..", ".w....w.", "w......w", "........"];
+  const CROUCH = ["........", "...ww...", "...ww.ss", "..wwwss.", ".w.ww.w.", "..wwww..", ".ww..ww.", ".w....w.", "ww....ww"];
   const BONK = ["........", "........", "........", "........", "........", "s.......", "ss.w.w..", ".wwwwwww", "..w.w.ww"];
   const PERSON = ["..hh..", "..ff..", ".cccc.", "c.cc.c", "f.cc.f", "..pp..", "..pp..", "..p.p.", ".p..p."];
   const WAVE = ["c.hh.c", "c.ff.c", ".cccc.", "..cc..", "..cc..", "..pp..", "..pp..", "..p.p.", ".p..p."];
@@ -426,7 +452,7 @@
     rect(pulse ? "#F0ECE4" : "#8E877B", RX - 2, gy + 3, 12, 1);
 
     // The obstacles, with wires slung between the poles.
-    const xOf = n => RX + 4 + (n.t - t) * SPEED;
+    const xOf = n => RX + 4 + (n.t + LEAD - t) * SPEED;
     let lastPole = null;
     for (const n of game.notes){
       const x = xOf(n);
@@ -449,7 +475,9 @@
     // The runner: legs on the half beat, so he runs in time.
     const y = runnerY(t);
     const bonk = t - game.bonkT < 0.35;
-    const map = bonk ? BONK : y > 0.5 ? JUMP : (Math.floor(t / (BEAT / 2)) % 2 ? RUN_A : RUN_B);
+    const P = game.path, perched = P && t >= P.top && t < P.off;
+    if (P && !P.burst && t >= P.off){ P.burst = true; burst(P); }
+    const map = bonk ? BONK : perched ? CROUCH : y > 0.5 ? JUMP : (Math.floor(t / (BEAT / 2)) % 2 ? RUN_A : RUN_B);
     const flash = bonk && Math.floor(t * 20) % 2;
     blit(map, RX, gy - 9 - Math.round(y), flash ? { w: "#FF8C6B" } : {}, "#141210");
 
@@ -482,7 +510,8 @@
   }
 
   function drawThing(n, x, gy, t){
-    const hitAgo = n.result && n.result !== "miss" ? t - n.t : -1;
+    const kick = game.path && game.path.n === n ? game.path.off : n.t + PERCH;
+    const hitAgo = n.result && n.result !== "miss" ? t - kick : -1;
     if (n.kind === "pole"){
       const sway = hitAgo >= 0 && hitAgo < 0.3 ? Math.round(Math.sin(hitAgo * 40) * 1) : 0;
       rect("#7a5a3c", x, gy - 34, 2, 34);
@@ -499,8 +528,9 @@
     }
   }
 
-  function burst(n){
-    const t = n.t, y = geo.gy - (n.kind === "pole" ? 18 : n.kind === "tree" ? 13 : 10);
+  // Sparks off the top of the thing he kicked off.
+  function burst(P){
+    const t = P.off, y = geo.gy - P.h;
     for (let i = 0; i < 8; i++){
       game.parts.push({ t, x: RX + 4, y, vx: (hash(t + i) - 0.5) * 50, vy: -20 - hash(t * 3 + i) * 30, c: i % 2 ? "#ffe08a" : "#F0ECE4" });
     }
