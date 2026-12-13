@@ -43,11 +43,27 @@ Kenny and anyone signed in. Anyone can play signed out; signing in keeps your ru
   obstacle: from there a hit springs him straight up onto the next top. A tap with nothing near
   is a small hop on the verge, and does nothing up on a top.
 - **The song** is made in the page with Web Audio: a chiptune at 120 BPM in A minor
-  (Am F C G), 31 bars, about a minute. Intro (2 bars, count-in on the last), then obstacles
-  every bar (8 bars), every half bar (8), three a bar (8), every bar again (4), and a final
-  chord. The lead plays a note on every obstacle beat, so the music is the cue. 52 obstacles.
+  (Am F C G), 47 bars, about a minute and a half. Two bars of intro (count-in on the second),
+  45 bars of chart, then a final chord. The lead plays a note on every obstacle, so the music
+  is the cue; the drums fill out as it goes.
+- **The chart gets trickier** (Kenny, 2026-12-13: start slow, then more complex rhythms; repeat
+  a tricky pattern two or three times, then something easier). One pattern a bar, on an eighth-
+  note grid: it starts on the beat (1; 1 and 3; 1 3 4; four on the floor), then brings in, in
+  turn, the dotted rhythm (1 . . & 3), the tresillo (3 + 3 + 2), a quick pair (1 & 3), 1 2 & 3 4,
+  the tresillo with a pickup, an offbeat start (& 2 & 3 . 4), a gallop (1 & 2 . 3 & 4) and a
+  syncopated one (1 2 & . & 4). Each tricky one plays two or three bars running, then an easier
+  bar. Obstacles an eighth apart are a little crowd of people, so the quick hops go head to
+  head. 151 obstacles.
+- **Feedback** (Kenny, 2026-12-13: highlight the dopamine of getting it right, bring it down
+  when you don't). He squashes down as he lands on each top, with a puff of dust. A Perfect
+  flares the whole window bright, sends two rings of light out from his feet, throws a big
+  burst of sparks and plays a two-note chime. A Good is one faint ring and a few grey sparks.
+  A Good more than 90 ms off is a **Close one**: he stumbles, arms flailing, on a lower, scrappier
+  hop, with a dull note. A miss dims everything, shakes the window and he tumbles. On a streak
+  of 10 or more (×2 and up) he leaves a coral trail. Under reduced motion there's no flash or
+  shake.
 - **Judging:** each tap takes the nearest obstacle within 220 ms. Within 55 ms is Perfect
-  (300), within 130 ms Good (100), further is a miss (too early / too late). An obstacle
+  (300), within 130 ms Good (100; past 90 ms a Close one), further is a miss (too early / too late). An obstacle
   nobody tapped for is a miss and the runner tumbles. Points × 1 to × 4 by streak (+1 every 10).
 - **Timing** runs on the audio clock (`AudioContext.currentTime`, smoothed), corrected by the
   browser's reported output latency, and each tap is dated from its event timestamp. The Tap
