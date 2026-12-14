@@ -50,8 +50,8 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 **Which governs:** `shared/DESIGN.md` (dark system v3) is the look, per `AGENTS.md` rule 7.
 `rack-it/design/DESIGN.md` (v2) is history, as its own first line says.
 
-**Side B is lilac from 2.2.1.** `design/DESIGN.md` §1's token block and every artboard PNG
-still show the old coral and were not redrawn: follow the app and `SPEC.md` for side B
+**Side B is lilac from 2.2.1.** `rack-it/design/DESIGN.md` §1's token block and every artboard
+PNG still show the old coral and were not redrawn: follow the app and `SPEC.md` for side B
 ([2.2.1](V3-HISTORY.md#after-session-7)).
 
 **Landed 2026-09-16** in `rack-it/design/`: `DESIGN.md` (tokens, live-screen redlines, a commit
