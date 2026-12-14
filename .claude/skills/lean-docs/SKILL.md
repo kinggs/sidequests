@@ -1,6 +1,6 @@
 ---
 name: lean-docs
-description: Keep a plan short by moving shipped sessions to its append-only history file, and repair every `make lint-docs` failure. Use when `make lint-docs` fails, when a file is over its byte budget in `lean-docs.budget`, when a build session ships, or when splitting a long plan into a plan and a history.
+description: Keep a plan short by moving shipped sessions to its append-only history file, and repair every `make lint-docs` failure or warning. Use when `make lint-docs` fails or warns, when a file is over its byte budget in `lean-docs.budget`, when a build session ships, or when splitting a long plan into a plan and a history.
 ---
 
 # Lean docs: plan and history
@@ -27,11 +27,14 @@ history. This skill is the recipe; `make lint-docs` (`shared/lint-docs.sh`) is t
    version bump, rule 4). Search for the heading's text before moving it (`git grep`).
 5. Run `make check`.
 
-## When `make lint-docs` fails
+## When `make lint-docs` fails or warns
+
+A file over its budget warns and still passes; over 1.5 times its budget it fails. Treat a
+warning as work for this session, not a licence: trim it back under. Every other check fails.
 
 | Message | Repair |
 |---|---|
-| over its budget | Move shipped sessions, reasoning and superseded text to the history (above), keeping each rule and its one-line why. Never raise a max without Kenny; `ALLOW_BUDGET_RAISE=1` is for a raise Kenny has ruled |
+| over its budget (WARNING), or over 1.5 times it (FAIL) | Move shipped sessions, reasoning and superseded text to the history (above), keeping each rule and its one-line why. Never raise a max without Kenny; `ALLOW_BUDGET_RAISE=1` is for a raise Kenny has ruled |
 | raises the budget | Put the max back; lowering one after a trim is free |
 | does not name its history | Put the history's path back on the Status line, within the first 15 lines |
 | paired with a history that does not exist | Create it with a header ("Historical. Where this file disagrees with the code, `SPEC.md` or the plan, they win; append a dated note here."), or correct the row |

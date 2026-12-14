@@ -2,7 +2,9 @@
 # `make lint-docs`: keep the files an agent reads up front lean, and the history
 # files honest. Driven by one table, lean-docs.budget at the repo root. Five checks:
 #
-#   budget    each listed file exists and is no larger than its max bytes
+#   budget    each listed file exists; over its max bytes it WARNs, over 1.5 times
+#             its max it FAILs (ruled 2026-12-14: a hard cap made restoring one
+#             missing fact mean trimming another)
 #   ratchet   no max is higher than the same row's max at the base commit
 #   pairing   a row's record (a plan's history file) exists, and the plan names
 #             it in its first 15 lines (the Status line), by its repo path or
@@ -21,9 +23,9 @@
 #                          ratchet and record checks before a table is on main)
 #
 # No network, well under a second, never a CI or required check (AGENTS.md rule 5).
-# A check that cannot run FAILs, never skips. Exit 0 clean, 1 on any failure. The
-# repair for every failure is the lean-docs skill; each message names it, because
-# a skill is not reliably invoked unasked.
+# A check that cannot run FAILs, never skips. Exit 0 clean or with warnings only,
+# 1 on any failure. The repair for every failure and warning is the lean-docs
+# skill; each message names it, because a skill is not reliably invoked unasked.
 
 set -uo pipefail
 
@@ -34,6 +36,8 @@ TABLE=lean-docs.budget
 # shellcheck disable=SC2016  # the backticks are literal text in the message
 SKILL='follow the `lean-docs` skill (.claude/skills/lean-docs/SKILL.md)'
 fails=0
+warns=0
+warn() { printf '  WARNING  lint-docs: %s; %s\n' "$1" "$SKILL" >&2; warns=$((warns + 1)); }
 fail() { printf '  FAIL     lint-docs: %s; %s\n' "$1" "$SKILL" >&2; fails=$((fails + 1)); }
 note() { printf '  note     lint-docs: %s\n' "$1" >&2; }
 die()  { printf '  FAIL     lint-docs: %s\n' "$1" >&2; exit 1; }
@@ -86,8 +90,11 @@ for f in "${files[@]}"; do
     continue
   fi
   size=$(wc -c <"$f")
-  if (( size > max[$f] )); then
-    fail "$f is $size bytes, over its budget of ${max[$f]} by $(( size - max[$f] )). Move shipped sessions, reasoning and superseded text to its history; do not raise the budget without Kenny"
+  # 1.5 times the max, in integers: size * 2 > max * 3.
+  if (( size * 2 > max[$f] * 3 )); then
+    fail "$f is $size bytes, over 1.5 times its budget of ${max[$f]}. Move shipped sessions, reasoning and superseded text to its history; do not raise the budget without Kenny"
+  elif (( size > max[$f] )); then
+    warn "$f is $size bytes, over its budget of ${max[$f]} by $(( size - max[$f] )) (it fails over 1.5 times). Move shipped sessions, reasoning and superseded text to its history soon"
   fi
   if [[ -n ${base_max[$f]:-} ]] && (( max[$f] > base_max[$f] )); then
     if [[ ${ALLOW_BUDGET_RAISE:-0} == 1 ]]; then
@@ -154,5 +161,6 @@ fi
 
 (( fails == 0 )) || exit 1
 if (( have_base_table )); then ratchet='no budget raised'; else ratchet='no table at the base, so no ratchet to compare'; fi
-printf '  ok       lint-docs: %d files within budget (%s), %d .md references resolve, %d history file(s) only grew (base %s)\n' \
-  "${#files[@]}" "$ratchet" "$refs_checked" "${#records[@]}" "$(git rev-parse --short "$base")"
+if (( warns )); then within="$warns of ${#files[@]} files over budget with a warning"; else within="${#files[@]} files within budget"; fi
+printf '  ok       lint-docs: %s (%s), %d .md references resolve, %d history file(s) only grew (base %s)\n' \
+  "$within" "$ratchet" "$refs_checked" "${#records[@]}" "$(git rev-parse --short "$base")"

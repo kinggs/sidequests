@@ -1,6 +1,7 @@
 # Byte budgets for the files an agent reads up front. Read by shared/lint-docs.sh
-# (`make lint-docs`), which runs in `make check` and `make verify`. When it fails,
-# follow the lean-docs skill: .claude/skills/lean-docs/SKILL.md.
+# (`make lint-docs`), which runs in `make check` and `make verify`. A file over its
+# max gets a WARNING; over 1.5 times its max it fails (ruled 2026-12-14). Either
+# way, follow the lean-docs skill: .claude/skills/lean-docs/SKILL.md.
 #
 #   <path> <max-bytes> [<record-path>]
 #
