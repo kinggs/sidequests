@@ -1,5 +1,5 @@
 // Rack It 2.25.0: who breaks first. Start asks, with two ways to answer: the players lagged and
-// say who won, or the phone flips a coin and says who starts. 2.35.0 (V3-PLAN Session 8): the sheet
+// say who won, or the phone flips a coin and says who starts. 2.35.0 (V3-HISTORY Session 8): the sheet
 // reads the match back in one line, then the ratings and the odds, and holds the Rated switch; the
 // Break row is gone, so the sheet asks every time. Cancel stays on setup and keeps Rated for the
 // same pair; a swap keeps it too, a new opponent starts over.

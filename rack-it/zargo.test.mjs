@@ -29,7 +29,7 @@ test("old configs keep their league points at config.points", () => {
   assert.equal(c.games.golden.w, 0.5);
 });
 
-test("Trad-Nine 5–2: Kenny 597.3 → 598.3, Mel 508 → 505.4 (V3-PLAN Session 2)", () => {
+test("Trad-Nine 5–2: Kenny 597.3 → 598.3, Mel 508 → 505.4 (V3-HISTORY Session 2)", () => {
   // pA = 1 / (1 + 2^(−89.3/100)) = 0.6501. Σ w(r − pA) = 0.5 × (5 − 7 × 0.6501) = 0.2247.
   // d = 8 × 0.2247 = 1.797. Robustness 65 and 25 (tot 90): Kenny +1.797 × 50/90 = +1.0,
   // Mel −1.797 × 130/90 = −2.6.
@@ -278,7 +278,7 @@ test("8-ball: a rack lost on the 8 is a rack won, and one with no winner never c
     [{ a: 0, b: 10, winner: "b", kind: "foul8" }]);
 });
 
-test("Ten-Point-Eight quotas: a 160-point gap is 8.4 points a rack to 5.1 (V3-PLAN §7.3)", () => {
+test("Ten-Point-Eight quotas: a 160-point gap is 8.4 points a rack to 5.1 (V3-HISTORY §7.3)", () => {
   // pA = 1 / (1 + 2^−1.6) = 0.75195. eA = 10 × 0.75195 + 3.5 × 0.24805 = 8.388,
   // eB = 10 × 0.24805 + 3.5 × 0.75195 = 5.112, and the two always sum to 10 + L̄.
   const pA = Z.expectedShareA(660, 500);
@@ -287,7 +287,7 @@ test("Ten-Point-Eight quotas: a 160-point gap is 8.4 points a rack to 5.1 (V3-PL
   assert.equal(e.a.toFixed(1), "8.4");
   assert.equal(e.b.toFixed(1), "5.1");
   near(e.a + e.b, 13.5);
-  // Five fixed racks: quotas round(5 × e). (V3-PLAN says 42 and 25; its own rule gives 25.56 → 26.)
+  // Five fixed racks: quotas round(5 × e). (V3-HISTORY says 42 and 25; its own rule gives 25.56 → 26.)
   assert.equal(Math.round(5 * e.a), 42);
   assert.equal(Math.round(5 * e.b), 26);
   // A race to 50 for the favourite puts the underdog on round(50 × eB / eA).

@@ -7,7 +7,7 @@ so any invited phone can score, resume or watch.
 Invite-only: members sign in with Google. Anyone else who signs in gets My QR and Friends (§8.1).
 
 This spec is the app as it is (2.36.0). The rating's reasoning is in [`ZARGO.md`](ZARGO.md); the
-build sessions and their handovers are in [`V3-PLAN.md`](V3-PLAN.md); the look (dark system v2)
+build sessions and their handovers are in [`V3-HISTORY.md`](V3-HISTORY.md); the look (dark system v2)
 is in [`design/DESIGN.md`](design/DESIGN.md).
 
 **Files.** `index.html` (the app), `zargo.js` (the rating engine, pure), `zargo.test.mjs` (its
@@ -262,7 +262,7 @@ intentional foul loses the match whatever the score.
 ## 5. Play: setup
 
 One page, defaults first, **Start** pinned below it and naming what's missing ("Pick two
-players", "Set the length first"). An ordinary match is on one screen (2.35.0, V3-PLAN Session
+players", "Set the length first"). An ordinary match is on one screen (2.35.0, V3-HISTORY Session
 8): at 360×640 with two players picked and every fold closed, the slots, the chip row and the
 settings card show with no scroll, and only the Tournaments row is below. The page scrolls when
 an open fold needs the room, and opening a fold scrolls it into view. Top to bottom:
@@ -1099,7 +1099,7 @@ account, so a static app can't upload results.
 | 2.10.0 | Outsiders play in Rack It (KIT-PLAN Session 6): friend mode instead of the outsider screen. The rules open the matches an account plays in, starting one against a connection or a guest, and a rating only in the batch that confirms a rated match the other player ended. Ratings are read by id, matches with one `uids` query. A household member can no longer turn a friendly into a rated match. For pool friends who aren't family. |
 | 2.11.0 | One admin, everyone else a player (KIT-PLAN Session 6b). The owner sees and rewrites every match; everyone else, a household member included, runs friend mode and reads only the matches they play in. The owner's phone backfills `uids` and `names` on matches from before 2.8.0, so the players keep them. The "Before you play" note goes: there's nothing left to warn about. Owner's call, 2026-10-02: "a family member is just another member". Other apps keep the household. |
 | 2.36.0 | Two kinds of link (issue #4): **Invite to this app** in the account sheet shows the join link (`?join`, never expires, connects nobody) and prints a poster of it; a connect link whose code is dead opens Rack It anyway, connected to nobody. `onDone({ join: true })` needs nothing here. |
-| 2.35.0 | Play, the match on one screen (V3-PLAN Session 8): the slots first, then one sideways chip row ending in **Someone else**, then one settings card (Game, Length, Handicap), with Tournaments last. Rated moves to the Start sheet as a switch, so it is asked at every Start; the Break row goes and the sheet asks who breaks every time; the sheet reads the match back in one line; the odds move into the open Handicap fold. A friendly is three taps, a rated match four, neither needing a scroll at 360×640. The owner's four answers, 2026-11-20, each as recommended: Rated on the Start sheet; drop the Break row; slots, then one chip row; Tournaments at the bottom of Play. |
+| 2.35.0 | Play, the match on one screen (V3-HISTORY Session 8): the slots first, then one sideways chip row ending in **Someone else**, then one settings card (Game, Length, Handicap), with Tournaments last. Rated moves to the Start sheet as a switch, so it is asked at every Start; the Break row goes and the sheet asks who breaks every time; the sheet reads the match back in one line; the odds move into the open Handicap fold. A friendly is three taps, a rated match four, neither needing a scroll at 360×640. The owner's four answers, 2026-11-20, each as recommended: Rated on the Start sheet; drop the Break row; slots, then one chip row; Tournaments at the bottom of Play. |
 | 2.27.1 | Spot 9's **average, last 10** tile and the chart's dotted line pool every run in those drills (total potted over total runs) instead of averaging the drills' averages, which let a short drill count as much as a long one. Owner's ask: "the averages on the last couple of games seem out". |
 | 2.27.0 | Spot 9, a solo drill (§2.5): pot 1 to 9 off the spot until a miss, one tap a run, scored by the average a run, with tiles and a chart on the player's page. It lives in the Game dropdown under a Drills label rather than a card or a fifth tab, records go in their own `drills/` collection with their own rule, and it never moves a rating. Owner's ask: "a solo player drill that scores points … graph it and track it over time", answered 2026-10-19: the first miss ends the run, one tap logs it, straight to main. |
 | 2.26.0 | The Start sheet opens with the match at a glance: game, length, handicap, both ratings, rated or friendly, and the odds, read from the settings card's own rows, above the who-breaks-first question. Owner's ask: "a little overview screen, a confirmation overview screen". |
