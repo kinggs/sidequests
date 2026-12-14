@@ -1101,3 +1101,16 @@ left as it was written.
 
 Opus translates the artboards into the one-file app; it does not copy their markup. Pixel
 agreement matters less than every token and every component reading the same everywhere.
+
+- 2026-12-14: the Design handoff's "Landed" paragraph was shortened in the plan to make room for
+  the side B note. As it stood:
+
+**Landed 2026-09-16** in `rack-it/design/` (moved from `fair-nine/design/` in Session 5):
+`DESIGN.md`, an implementation spec with tokens, live-screen redlines and a commit order, and
+390×844 artboards at 2x. A second export the same afternoon added §7 Legibility (higher-contrast
+greys, 14px smallest type, bigger targets) and `02-legibility.png`, and renumbered the
+artboards `01`, `02`, `04`–`08`. The redesign lives in a regular claude.ai/design project, not a
+design-system project, so Claude Code's sync tool can't read it; further exports go the same
+way, by hand into that folder (checked 2026-09-16: ask Kenny whether a new export has landed; do
+not retry the sync). The folder is reference only: `sw.js` doesn't cache it and the
+app never links to it.

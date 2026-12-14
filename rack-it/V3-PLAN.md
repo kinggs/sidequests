@@ -50,15 +50,16 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 **Which governs:** `shared/DESIGN.md` (dark system v3) is the look, per `AGENTS.md` rule 7.
 `rack-it/design/DESIGN.md` (v2) is history, as its own first line says.
 
-**Landed 2026-09-16** in `rack-it/design/` (moved from `fair-nine/design/` in Session 5):
-`DESIGN.md`, an implementation spec with tokens, live-screen redlines and a commit order, and
-390×844 artboards at 2x. A second export the same afternoon added §7 Legibility (higher-contrast
-greys, 14px smallest type, bigger targets) and `02-legibility.png`, and renumbered the
-artboards `01`, `02`, `04`–`08`. The redesign lives in a regular claude.ai/design project, not a
-design-system project, so Claude Code's sync tool can't read it; further exports go the same
-way, by hand into that folder (checked 2026-09-16: ask Kenny whether a new export has landed; do
-not retry the sync). The folder is reference only: `sw.js` doesn't cache it and the
-app never links to it.
+**Side B is lilac from 2.2.1.** `design/DESIGN.md` §1's token block and every artboard PNG
+still show the old coral and were not redrawn: follow the app and `SPEC.md` for side B
+([2.2.1](V3-HISTORY.md#after-session-7)).
+
+**Landed 2026-09-16** in `rack-it/design/`: `DESIGN.md` (tokens, live-screen redlines, a commit
+order) and 390×844 artboards at 2x, numbered `01`, `02`, `04`–`08`; a second export that
+afternoon added §7 Legibility and `02-legibility.png`. The redesign lives in a regular
+claude.ai/design project, so Claude Code's sync tool can't read it: further exports go by hand
+into that folder (ask Kenny whether a new one has landed; do not retry the sync). The folder is
+reference only: `sw.js` doesn't cache it and the app never links to it.
 
 ## Parked (not in any session)
 
