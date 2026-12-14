@@ -33,7 +33,10 @@ const RUNS = [["reset", "?mock=reset"], ["owner", "?mock"], ["stranger", "?mock&
 let failed = 0;
 const width = Math.max(...apps.map(a => a.length));
 
-const usesCloud = app => fs.readFileSync(path.join(ROOT, app, "index.html"), "utf8").includes("shared/cloud.js");
+// The app's page and the modules beside it (Rack It's script lives in app.js), never sw.js.
+const usesCloud = app => fs.readdirSync(path.join(ROOT, app))
+  .filter(f => f === "index.html" || (f.endsWith(".js") && f !== "sw.js"))
+  .some(f => fs.readFileSync(path.join(ROOT, app, f), "utf8").includes("shared/cloud.js"));
 
 for (const app of apps){
   // One profile per app: the fake cloud lives in localStorage, so apps can't leak into each other.
