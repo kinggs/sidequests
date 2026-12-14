@@ -17,7 +17,7 @@ Each top-level folder with changes is one app. If only `shared/` changed, every 
 
 ## 2. Bump the version (skip on a brand-new app still at 0.1.0)
 
-In each changed `<app-id>/index.html`, find `const APP_VERSION = "x.y.z"` and bump it: patch for fixes, minor for features. Then set `CACHE` in `<app-id>/sw.js` to `"<app-id>-vx.y.z"` with the same number. **Both must change together** or phones keep the stale build.
+For each app with any changed file (`index.html`, or a module or stylesheet beside it, such as Rack It's `app.js` or `rack-it.css`), find `const APP_VERSION = "x.y.z"` in its `index.html` and bump it: patch for fixes, minor for features. Then set `CACHE` in `<app-id>/sw.js` to `"<app-id>-vx.y.z"` with the same number. **Both must change together** or phones keep the stale build. A new file the app loads also goes in `sw.js`'s `SHELL`, or the app breaks offline.
 
 ## 3. The fast check
 
