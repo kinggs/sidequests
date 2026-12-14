@@ -142,6 +142,7 @@ shrunk=
 if (( ${#records[@]} > 0 )); then
   changed=$(git diff --no-renames --numstat "$base" -- "${records[@]}") || die "git diff against $base failed"
   shrunk=$(awk -F'\t' 'NF >= 3 && $2 != "0" { printf "%s (%s line(s) deleted or changed) ", $3, $2 }' <<<"$changed")
+  shrunk=${shrunk% }
 fi
 if [[ -n $shrunk ]]; then
   if [[ ${ALLOW_ARCHIVE_EDIT:-0} == 1 ]]; then
