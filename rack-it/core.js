@@ -40,5 +40,6 @@ function buzz(ms){ if(navigator.vibrate) navigator.vibrate(ms); }
 // as they always have: 40px of movement, not 14.
 const LOOSE = { slop: 40 };
 
+const SPOT_MAX = 9;
 
-export { APP_ID, LOOSE, buzz, el };
+export { APP_ID, LOOSE, SPOT_MAX, buzz, el };
