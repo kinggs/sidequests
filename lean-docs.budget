@@ -1,0 +1,23 @@
+# Byte budgets for the files an agent reads up front. Read by shared/lint-docs.sh
+# (`make lint-docs`), which runs in `make check` and `make verify`. When it fails,
+# follow the lean-docs skill: .claude/skills/lean-docs/SKILL.md.
+#
+#   <path> <max-bytes> [<record-path>]
+#
+# The record is a plan's append-only history file (Shape 2: plan + history).
+# Set 2026-12-14 for the lean-docs pilot: AGENTS.md at its cap, a converted plan
+# at 10 KB (10240). A max only goes down: lint-docs fails a max higher than the
+# one on origin/main unless run with ALLOW_BUDGET_RAISE=1, which is Kenny's call.
+# Lowering a max after a trim is free and welcome. A row with a record also
+# requires that the record exists and that the plan names it in its first 15
+# lines; lines already in the record may not be deleted or changed.
+
+AGENTS.md            15760
+rack-it/V3-PLAN.md   10240  rack-it/V3-HISTORY.md
+
+# Dead-reference exemptions, each one explicit (none yet):
+#
+#   elsewhere <file> <path.md>
+#
+# The path named in <file> is in another repository, not a file here. lint-docs
+# fails a row that stops matching, so this list cannot go stale.
