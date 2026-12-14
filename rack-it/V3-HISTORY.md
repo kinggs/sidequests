@@ -1069,3 +1069,35 @@ left as it was written.
   Only Kenny can confirm, so they stay unticked here and listed in the plan.
 - 2026-12-14: the "⚠ One thing to watch on the phone" bullet about the purple balls belongs to
   the 2.2.1 note, though it sits after 2.2.4.
+- 2026-12-14: eight Parked entries were shortened in the plan to make room for facts from the
+  handovers. As they stood:
+
+- Heyball: Trad-Eight's shape (no called shots, a soft break loses the rack, 8 on the break by
+  tournament rule): a game entry and a win-kind list.
+- Measure `meanLoserBalls` from the stored racks once 50 Ten-Point-Eight racks exist; it starts
+  at a guessed 3.5 and every rack holds its count.
+- A winner-breaks option in setup for the 8-ball games (APA's way), if alternate break
+  (Session 7's default) isn't how the house plays.
+- Golden-Nine match time limit. DUYA pairs every rack count with a time limit (e.g. 35 racks
+  or 210 minutes, whichever comes first; a tie at time plays one more rack). Would need a
+  match clock on the live screen and a time field in setup.
+- End a fixed-rack Golden-Nine match early once the trailing player can't catch up, as
+  reported from DUYA broadcasts. Simple with handicap off (points behind > 10 × racks left,
+  plus fouls); with the scoring handicap it has to be worked out on quotas.
+- The live strip and Matches redraw on every scoring write from another phone. Fine at
+  household size; throttle it if a club watches.
+- ⚠ **A foul can meet a Golden-Nine points target mid-rack** (found in Session 6). The panel says
+  "target met" but the rack plays on, and End drops the rack with its foul points. Needs a rules
+  call: does reaching the target on a foul end the match there, or only a rack win? Until then
+  it behaves as before.
+- 11-Point-Nine over fixed racks or open with the scoring handicap still shows raw points and no
+  quota live, as Golden-Nine did before 2.1.0. Left alone: 11-Point-Nine must not change.
+
+- 2026-12-14: one more Parked entry was shortened, and the Design handoff's closing paragraph
+  (an instruction to Session 6's build) left the plan. As they stood:
+
+- The Golden-Nine points-race split (point share ≈ rack-win share) and Copy for Cuescore's
+  line against the real challenge form both still need checking with real matches.
+
+Opus translates the artboards into the one-file app; it does not copy their markup. Pixel
+agreement matters less than every token and every component reading the same everywhere.
