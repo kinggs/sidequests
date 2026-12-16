@@ -19,17 +19,26 @@
 # smoke test for only the apps that differ from origin/main (every app if shared/ changed, none
 # if no app did). `make verify` is the full gate, over ten minutes with Playwright: run it when
 # shared/, the rules or Rack It changed, not after every edit.
+#
+# Both gates start with lint-docs (2026-12-14, the lean-docs pilot): AGENTS.md and the Rack It
+# plan had grown until a session spent its first minutes reading reasoning and finished
+# sessions. shared/lint-docs.sh holds them to the byte budgets in lean-docs.budget (a max only
+# goes down), checks the plan names its history file, that no .md path is dead and that history
+# files only grow. Under a second, no network, never CI (rule 5). Every failure names the
+# repair: the lean-docs skill. SKIP=lint-docs leaves it out.
 SKIP ?=
 OLD ?= origin/main
 CONNECT_PROOFS = connect-scan join-link loyalty-join
-.PHONY: help check verify-and-fix verify status
+.PHONY: help check verify-and-fix verify status lint-docs
 help:
 	@echo "make check    the node tests, and the smoke test for the apps you changed (seconds)"
 	@echo "make verify   the full gate: every app, the Connect proofs and every Rack It proof (over ten minutes)"
-	@echo "              SKIP=pocket-editor  SKIP=connect-proofs  SKIP=rack-it-proofs  leave a part out"
+	@echo "              SKIP=pocket-editor  SKIP=connect-proofs  SKIP=rack-it-proofs  SKIP=lint-docs  leave a part out"
 	@echo "make status   each app's version, its cache name, and whether they match"
+	@echo "make lint-docs  the docs check, first in both gates (under a second): byte budgets in"
+	@echo "              lean-docs.budget, the plan names its history, no dead .md paths, histories only grow"
 
-check:
+check: lint-docs
 	@node --test --test-reporter=dot
 	@# Which apps: APP=<id> if given; else what differs from origin/main; else, when nothing
 	@# differs (already pushed, or a fresh clone), what the last commit touched. A pass that
@@ -46,6 +55,9 @@ check:
 # The name Kenny's other repositories use for the everyday loop. Nothing here is auto-fixed.
 verify-and-fix: check
 
+lint-docs:
+	@if [ -n "$(filter lint-docs,$(SKIP))" ]; then echo "Lean-docs check skipped: SKIP."; else bash shared/lint-docs.sh; fi
+
 status:
 	@printf '%-18s %-9s %-28s %s\n' app version cache match; \
 	for d in */; do a=$${d%/}; [ "$$a" = _template ] && continue; [ -f "$$a/index.html" ] && [ -f "$$a/sw.js" ] || continue; \
@@ -54,7 +66,7 @@ status:
 	  if [ "$$c" = "$$a-v$$v" ]; then m=ok; else m=MISMATCH; fi; \
 	  printf '%-18s %-9s %-28s %s\n' "$$a" "$$v" "$$c" "$$m"; done
 
-verify:
+verify: lint-docs
 	node --test
 	@if [ -n "$(filter pocket-editor,$(SKIP))" ]; then echo "Pocket Editor tests skipped: SKIP."; elif command -v uv >/dev/null; then uv run -q pocket-editor/test_engine.py; else echo "Pocket Editor tests skipped: no uv."; fi
 	@node shared/smoke.mjs; s=$$?; [ $$s -eq 2 ] && echo "Smoke test skipped: no Playwright." && exit 0; exit $$s

@@ -1,4 +1,4 @@
-// Rack It 2.35.0, V3-PLAN Session 8: Play, the match on one screen. At 360×640 and 390×844, at
+// Rack It 2.35.0, V3-HISTORY Session 8: Play, the match on one screen. At 360×640 and 390×844, at
 // the normal text size and the largest, with two players picked and every fold closed: the slots,
 // the chip row and the whole settings card are on screen with no scroll at 360×640 (the
 // Tournaments row the only thing below), and nothing scrolls at 390×844. On the Start sheet both

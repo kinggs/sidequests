@@ -22,14 +22,14 @@ sidequests/
   AGENTS.md               ← you are here (CLAUDE.md is one line that imports it)
   GRADUATING.md           ← how a sidequest leaves for its own repository, and what each move taught
   SESSIONS-MIGRATION.md   ← the notebook for the Sessions app: when Kenny says "Sessions migration", add it there
-  .claude/skills/         ← /sidequest, /deployquest, /deletequest, /graduatequest and /editalbum
+  .claude/skills/         ← /sidequest, /deployquest, /deletequest, /graduatequest, /editalbum and /lean-docs
                             (Claude Code skills: another agent reads the SKILL.md as a recipe)
   shared/
     cloud.js              ← the ONLY file that talks to Firebase (auth + Firestore + offline)
     cloud-memory.js       ← the fake cloud behind ?mock
     firestore.rules       ← one admin, everyone else an account; openApps() lists the open apps
     rules-check.mjs       ← cases the rules must pass before they deploy
-    smoke.mjs  proofs/    ← the smoke test; the Rack It proofs (proofs/README.md)
+    smoke.mjs  proofs/    ← the smoke test; the proofs (shared/proofs/README.md)
     KIT.md  CONNECT.md    ← the shared parts an app opts into; a game on several phones
     people.js             ← Players: you, your friends and your guests
     DESIGN.md  theme.css  ← the look, and every part of it as CSS: read DESIGN.md before touching a screen
@@ -98,16 +98,17 @@ it is worked the same way, and it is the reference for building terminal apps.
 
 ## Working style
 
-- Attribute personal rulings, quotes and observations to Kenny. Use “the maintainer” for contributor rules. Keep past entries in decision logs and notebooks intact.
+- Attribute personal rulings, quotes and observations to Kenny. Use "the maintainer" for contributor rules. Keep past entries in decision logs and notebooks intact.
 - Small commits, one intent each, messages in plain English ("Make the swap button taller").
-- After any change, sanity-check by reading the file back for unbalanced tags and a matching version bump.
-- **Test with `?mock`.** Open any app with `?mock` in the URL (served locally, e.g. `python3 -m http.server`) and `cloud.init` swaps in `shared/cloud-memory.js`: the owner, signed in, data kept in that browser, watchers across tabs. `?mock=reset` wipes it; `&seed=<url>` starts from a JSON export. `&as=<name>` makes that tab a different account, with what anyone signed in gets in production: the records they're in (`&as=` alone goes back). Never test against real Firestore data.
+- After any change, read the file back for unbalanced tags and a matching version bump.
+- **Test with `?mock`.** Open any app with `?mock` in the URL (served locally: `python3 -m http.server`) and `cloud.init` swaps in `shared/cloud-memory.js`: the owner, signed in, data kept in that browser, watchers across tabs. `?mock=reset` wipes it; `&seed=<url>` starts from a JSON export. `&as=<name>` makes that tab a different account, seeing only the records they're in, as in production (`&as=` alone goes back). Never test against real Firestore data.
 - **Two speeds of gate.** `make help` lists the targets.
-  - **Before a push: `make check`** (seconds). The node tests, then the smoke test for only the apps that differ from `origin/main` (every app if `shared/` changed). Once pushed, nothing differs, so it falls back to the apps the last commit touched, and prints `NO PAGE OPENED` when there are none: never read that as a pass. `make check APP=<app-id>` tests one app whatever changed.
-  - **When `shared/`, the rules or Rack It changed: `make verify`** (over ten minutes; not after every edit). `node --test`, Pocket Editor's tests, the smoke test for every app (`shared/smoke.mjs`: as the owner, as `?mock&as=stranger` and signed out; any page error or `console.error` fails), then the Connect proofs (`connect-scan`, `join-link`, `loyalty-join`: a scan, the two kinds of QR link, joining Sessions Loyalty), then every `shared/proofs/rack-it-*.mjs` (same-match against `OLD`, by default `origin/main`, the live build). `SKIP=rack-it-proofs` leaves the Rack It proofs out when a change cannot reach Rack It, `SKIP=connect-proofs` the Connect ones; `SKIP=pocket-editor` while another session builds in that folder.
-  - **Without Playwright both still exit 0,** having skipped the smoke test, the Connect proofs and every Rack It proof: read the skip lines before calling anything verified.
+  - **Before a push: `make check`** (seconds). The node tests, then the smoke test for the apps that differ from `origin/main` (every app if `shared/` changed). Once pushed, it falls back to the apps the last commit touched, and prints `NO PAGE OPENED` when there are none: never read that as a pass. `make check APP=<app-id>` tests one app anyway.
+  - **When `shared/`, the rules or Rack It changed: `make verify`** (over ten minutes; not after every edit). `node --test`, Pocket Editor's tests, the smoke test for every app (`shared/smoke.mjs`: as the owner, as `?mock&as=stranger` and signed out; any page error or `console.error` fails), then the Connect proofs (`connect-scan`, `join-link`, `loyalty-join`: a scan, the two kinds of QR link, joining Sessions Loyalty), then every `shared/proofs/rack-it-*.mjs` (same-match against `OLD`, default `origin/main`: the live build). `SKIP=<part>` leaves one out: `rack-it-proofs` when a change cannot reach Rack It, `connect-proofs` likewise, `pocket-editor` while another session builds there.
+  - **Without Playwright both still exit 0,** skipping the smoke test and every proof: read the skip lines before calling anything verified.
+  - **Both start with `make lint-docs`** (under a second; table `lean-docs.budget`): a failure names its repair, `/lean-docs`.
 - **Playwright comes from mise, not from this repo** (`mise install playwright`, once, on the laptop). `shared/proofs/pw.mjs` and `make-icons.mjs` find it with `mise where playwright`, after an installed package and `PLAYWRIGHT=<path>` (for cloud sessions). Chromium comes from `~/.cache/ms-playwright` or `PLAYWRIGHT_BROWSERS_PATH`. The rules test's two packages live in the ignored `node_modules/`: `npm i --no-save @firebase/rules-unit-testing firebase`. Never `npm i` a third package there: with no `package.json`, npm removes whatever the command does not name (it removed 115 packages on 2026-11-26).
-- **Plan first, then build, for anything foundational** (Kenny, 2026-10-01). A planning session interviews, then writes a plan section a build session can execute, as a checklist pushed to `main`: not code. Plans are per app (`rack-it/V3-PLAN.md`, `family-tree/PLAN.md`), and each build session starts with "Read `<app>/PLAN.md` and do Session N".
+- **Plan first, then build, for anything foundational** (Kenny, 2026-10-01). A planning session interviews, then pushes to `main` a checklist a build session can execute: not code. Plans are per app (`rack-it/V3-PLAN.md`, `family-tree/PLAN.md`), and a build session starts with "Read `<app>/PLAN.md` and do Session N". Where a plan or history file disagrees with the code or the spec, the code and the spec win; say so and append a dated note.
 - **Two apps have their own working notes:** Rack It's design is exported by hand and never synced (`rack-it/V3-PLAN.md`, "Design handoff"); Family Tree is built on the laptop, and git is never run in `family-tree/data/` without asking (`family-tree/PLAN.md`, "Read first").
-- If a request is ambiguous, pick the simplest interpretation, do it, and say what you assumed. Don't stall on questions.
-- When asked for a new app, use `/sidequest`. When asked to remove one, use `/deletequest` (it confirms first). When one should move to its own repository, use `/graduatequest` (it confirms first; `GRADUATING.md` is its record).
+- If a request is ambiguous, pick the simplest reading, do it and say what you assumed; don't stall.
+- A new app: `/sidequest`. Removing one: `/deletequest` (it confirms first). Moving one out: `/graduatequest` (it confirms first; `GRADUATING.md` is its record).
