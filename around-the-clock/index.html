@@ -100,6 +100,7 @@
   .finish .head{flex:none;display:flex;flex-direction:column;gap:4px;padding-top:4px}
   .finish .big{font-family:var(--grot);font-size:clamp(64px,17dvh,120px);font-weight:600;letter-spacing:-.03em;line-height:1}
   .finish .sub{color:var(--dim);font-size:17px}
+  .finish .avg3{font-size:19px;font-weight:600;color:var(--text)}
   .finish .band{font-size:21px;font-weight:700;color:var(--accent)}
   .finish .next{color:var(--dim);font-size:15px}
   .finish .scroll{flex:1;min-height:0;overflow-y:auto;margin-top:4px}
@@ -152,6 +153,7 @@
       <button class="primary big" id="startBtn">Start</button>
     </div>
     <p class="note hint">Three darts at each number. Single 1 · Double 1 (a poor throw) · Treble 3 · anything else 0. Max 180.</p>
+    <p class="note hint">The 3-dart average scores every dart as if it were at the 20: treble 60, single or double 20, miss 3 (the 1 or the 5).</p>
 
     <h2 class="lbl sect">Progress</h2>
     <div class="chips" id="progChips"></div>
@@ -190,6 +192,7 @@
     <div class="head">
       <div class="sub" id="fWho"></div>
       <div class="big fig-xl" id="fScore">0</div>
+      <div class="avg3" id="fAvg"></div>
       <ul class="results hidden" id="fResults"></ul>
       <div class="sub" id="fNote"></div>
       <div class="band" id="fBand"></div>
@@ -216,7 +219,7 @@
   import { ui } from "../shared/ui.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.11.0";
+  const APP_VERSION = "0.12.0";
   const APP_ID = "around-the-clock";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -233,6 +236,12 @@
   // scores. A double is a poor throw at the treble, so it scores the same as a single.
   const POINTS = [0, 1, 1, 3];
   const points = darts => darts.reduce((a, v) => a + POINTS[v], 0);
+  // The 3-dart average, as if every dart had been thrown at the 20: a treble 60, a single or
+  // a double 20 (a double is a poor treble, as in the drill), and a miss 3, halfway between
+  // the single 1 and the single 5 beside the 20. Kenny's ruling, 0.12.0.
+  const AT20 = [3, 20, 20, 60];
+  const avg3 = darts => darts.length ? darts.reduce((a, v) => a + AT20[v], 0) * 3 / darts.length : 0;
+  const fmt3 = n => n.toFixed(1);
 
   // ---- state ----
   // Players are you, your friends and guests (shared/people.js);
@@ -289,6 +298,7 @@
   const isGameDoc = r => r && typeof r.at === "number" &&
     ((Array.isArray(r.players) && r.throws && typeof r.throws === "object") || (r.player && Array.isArray(r.darts)));
   const scoreOf = (g, id) => points(g.throws[id] || []);
+  const avgOf = (g, id) => avg3(g.throws[id] || []);
   const dartsIn = g => g.players.reduce((n, id) => n + g.throws[id].length, 0);
   const isOver = g => g.players.every(id => g.throws[id].length >= TOTAL_DARTS);
   const ranked = g => [...g.players].sort((a, b) => scoreOf(g, b) - scoreOf(g, a));
@@ -430,7 +440,7 @@
   // Every finished game, one row per player in it.
   function doneFor(id){
     return games.filter(g => g.status === "done" && g.players.includes(id))
-      .map(g => ({ id: g.id, at: g.at, score: scoreOf(g, id) }))
+      .map(g => ({ id: g.id, at: g.at, score: scoreOf(g, id), avg3: avgOf(g, id) }))
       .sort((a, b) => a.at - b.at);
   }
   const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
@@ -501,6 +511,20 @@
     bs[1].textContent = String(scores[scores.length - 1]);
     bs[2].textContent = fmtAvg(avg(last10));
     box.appendChild(tiles);
+
+    // The same three as a 3-dart average (as if at the 20), for thinking in 501 terms.
+    const a3 = mine.map(g => g.avg3);
+    const tiles3 = document.createElement("div");
+    tiles3.className = "tiles";
+    tiles3.innerHTML = `
+      <div class="tile"><b></b><span class="lbl">best<br>3-dart avg</span></div>
+      <div class="tile"><b></b><span class="lbl">last<br>3-dart avg</span></div>
+      <div class="tile"><b></b><span class="lbl">3-dart avg<br>last ${last10.length}</span></div>`;
+    const b3 = tiles3.querySelectorAll("b");
+    b3[0].textContent = fmt3(Math.max(...a3));
+    b3[1].textContent = fmt3(a3[a3.length - 1]);
+    b3[2].textContent = fmt3(avg(a3.slice(-10)));
+    box.appendChild(tiles3);
     box.appendChild(chart(mine));
   }
 
@@ -565,10 +589,11 @@
         li.querySelector(".l1").textContent = `${nameOf(g.players[0])} · ${dirLabel(g.direction)}`;
         li.querySelector(".l2").textContent = isLive
           ? `${whenLabel(g.at)} · ${points(d)} after ${d.length} darts`
-          : `${whenLabel(g.at)} · ${d.filter(v => v === 3).length} trebles · ${d.filter(v => v === 0).length} misses`;
+          : `${whenLabel(g.at)} · ${d.filter(v => v === 3).length} trebles · ${d.filter(v => v === 0).length} misses · avg ${fmt3(avg3(d))}`;
       } else {
         li.querySelector(".l1").textContent = order.map(id => `${nameOf(id)} ${scoreOf(g, id)}`).join(" · ");
-        li.querySelector(".l2").textContent = `${whenLabel(g.at)} · ${dirLabel(g.direction)}${isLive ? " · in progress" : ""}`;
+        li.querySelector(".l2").textContent = `${whenLabel(g.at)} · ${dirLabel(g.direction)}` +
+          (isLive ? " · in progress" : ` · avg ${order.map(id => fmt3(avgOf(g, id))).join(" · ")}`);
       }
       if (mayDelete(g)) ui.menu(li.querySelector(".more"), { title: li.querySelector(".l1").textContent, items: [{ label: "Delete", value: "del",
         hold: true, run: () => store.removeGame(g.id).catch(e => toast("Couldn't delete: " + (e.message || e))) }] });
@@ -644,7 +669,7 @@
         : d.length >= TOTAL_DARTS ? "done" : `on ${nums[Math.floor(d.length / DARTS_PER)]}`;
     });
     $("gDart").textContent = `Dart ${Math.min(darts.length + 1, TOTAL_DARTS)} of ${TOTAL_DARTS}`;
-    $("gDir").textContent = dirLabel(live.direction);
+    $("gDir").textContent = dirLabel(live.direction) + (darts.length ? ` · avg ${fmt3(avg3(darts))}` : "");
 
     const onEl = $("gOn");
     onEl.textContent = multi ? nameOf(id) : "on";
@@ -757,7 +782,7 @@
     const multi = g.players.length > 1;
     $("fScore").classList.toggle("hidden", multi);
     $("fResults").classList.toggle("hidden", !multi);
-    for (const k of ["fNote", "fBand", "fNext"]) $(k).classList.toggle("hidden", multi);
+    for (const k of ["fAvg", "fNote", "fBand", "fNext"]) $(k).classList.toggle("hidden", multi);
     const bestBefore = id => {
       const others = doneFor(id).filter(x => x.id !== g.id).map(x => x.score);
       return others.length ? { best: Math.max(...others), avg: avg(others.slice(-10)) } : null;
@@ -767,6 +792,9 @@
       const id = g.players[0], d = g.throws[id], score = scoreOf(g, id);
       $("fWho").textContent = `${nameOf(id)} · ${dirLabel(g.direction)}`;
       $("fScore").textContent = String(score);
+      const a = avgOf(g, id), best3 = doneFor(id).filter(x => x.id !== g.id).map(x => x.avg3);
+      $("fAvg").textContent = `3-dart average ${fmt3(a)}` +
+        (best3.length && a > Math.max(...best3) ? " · best yet" : "");
       const was = bestBefore(id);
       const trebles = d.filter(v => v === 3).length;
       let note = `${trebles} treble${trebles === 1 ? "" : "s"} · ${d.filter(v => v === 0).length} misses`;
@@ -795,7 +823,7 @@
         li.innerHTML = `<span class="n"><span></span><small></small></span><b class="s"></b>`;
         li.prepend(people.avatar(id, 40));
         li.querySelector(".n span").textContent = nameOf(id);
-        li.querySelector("small").textContent = bandFor(score).name +
+        li.querySelector("small").textContent = `${bandFor(score).name} · avg ${fmt3(avgOf(g, id))}` +
           (!was ? " · first game" : score > was.best ? ` · new best (was ${was.best})` : "");
         li.querySelector(".s").textContent = String(score);
         ul.appendChild(li);

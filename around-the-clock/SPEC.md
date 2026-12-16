@@ -111,6 +111,20 @@ the **Resume** banner instead. Done or Abandon forgets it.
   the app comes back to the foreground. Nothing breaks if the phone refuses it.
 - A turn passing buzzes differently from a dart landing, so the scorer feels the hand-over.
 
+## 3-dart average (0.12.0)
+
+Kenny trains round the clock but thinks in 3-dart averages, so every game also gets one, as if
+each dart had been thrown at the 20: a **treble counts 60**, a **single or a double 20** (a
+double is a poor treble, as the drill scores it), and a **miss 3**, halfway between the single
+1 and the single 5 beside the 20. The average is three times the mean per dart: a single with
+every dart is 60.0, and every dart a treble 180.0. It is worked out from `throws`, so every
+past game has one, and nothing new is stored.
+
+It shows everywhere a score does: beside the direction on the game screen (the thrower's, so
+far), under the score on the finish screen ("best yet" when it is), on each player's line in a
+match result, on each finished game in Recent, and as a second row of Progress tiles (best,
+last, average of the last ten).
+
 ## Guide to your performance
 
 The finish panel puts the score in a band and says how far the next one is, then lists all
