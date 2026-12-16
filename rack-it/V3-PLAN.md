@@ -11,17 +11,35 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Read first, every session
 
-1. `AGENTS.md` — the repo rules: one file per app (plus `zargo.js` and `bracket.js`), bump
+1. `AGENTS.md` — the repo rules: one file per app (Rack It's exceptions in rule 1), bump
    `APP_VERSION` and `CACHE` together, test with `?mock`, `make check` before a push.
 2. `rack-it/SPEC.md` — the app as it is, in one document. Update it in the same commit when a
    decision here changes it.
 3. `rack-it/ZARGO.md` — the rating across games: definition, per-game `r` and `w`, the
    update, the handicap levers, the known challenges.
 4. "Still true from the handovers" below, and in the history the note of any session you build on.
-5. `rack-it/index.html` itself, whole, before changing it. It is too long for one read (6,453
-   lines on 2026-12-14; `wc -l` for today's figure), so read it in parts. The rating engine is
-   `rack-it/zargo.js`. The live scoring screen may change only within the behaviours that must
-   survive ([Session 6's list](V3-HISTORY.md#session-6--the-design-and-an-owner)).
+5. The module map below, then only the files the task touches. The live scoring screen may
+   change only within the behaviours that must survive
+   ([Session 6's list](V3-HISTORY.md#session-6--the-design-and-an-owner)).
+
+## Module map (2.36.1; `wc -c rack-it/*.js` for today's sizes)
+
+| File | What lives in it | Size |
+|---|---|---|
+| `index.html` | head, all markup, `APP_VERSION` | 21 KB |
+| `rack-it.css` | Rack It's own styles | 32 KB |
+| `core.js` | `el`, `LOOSE`, `buzz`, the game and drill constants | 6 KB |
+| `app.js` | data, sign-in, account, friend mode, ratings, player form, Game QR seats, confirming, Matches, export/import | 64 KB |
+| `setup.js` | Play: setup and the match at a glance | 33 KB |
+| `live.js` | the live screen, multi-phone writes, the watch view | 72 KB |
+| `history.js` | a match's summary, a person's page, starters and Rebuild | 21 KB |
+| `drill.js` | Spot 9 | 19 KB |
+| `tour.js` | tournaments | 82 KB |
+| `zargo.js`, `bracket.js` | ratings, brackets: pure, tested | 20, 28 KB |
+
+Imports open each file; what other files use is exported at its end. Files import each other in
+a cycle, so code that runs while a file loads reads only `core.js` (pure constants go there),
+and a `let` is assigned only in its own file (a setter such as `freshSetup()` otherwise).
 
 ## Ground rules for every session
 
@@ -104,7 +122,7 @@ clubs: read `shared/KIT.md` first.
   Start plays, `matchResult(t, r)` decides every winner, and `bankRack()` writes the rack before
   banking it. The Cuescore link is opt-in per app (`people.edit(id, { cuescore: true })`). One
   stored match reproduces from no history, so the first Rebuild moves numbers a little.
-- [Session 5](V3-HISTORY.md#after-session-5): `index.html` wraps `zargo.js` (`import * as Z`)
+- [Session 5](V3-HISTORY.md#after-session-5): `app.js` wraps `zargo.js` (`import * as Z`)
   in thin functions; `saveStarter(id, zargo)` is the only starter write; a replay starts a
   player with no starter from their first saved match's `zargoBefore`, and skips a match whose
   two ids are now one person or that has no counted racks. Counted racks drop an empty last

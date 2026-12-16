@@ -1114,3 +1114,22 @@ design-system project, so Claude Code's sync tool can't read it; further exports
 way, by hand into that folder (checked 2026-09-16: ask Kenny whether a new export has landed; do
 not retry the sync). The folder is reference only: `sw.js` doesn't cache it and the
 app never links to it.
+
+- 2026-12-16: **`index.html` split into files (2.36.1).** Why: the one file (342,810 bytes,
+  6,453 lines) was 62% of what a Rack It session read up front, and a session working on one
+  screen paid for all of it. Kenny chose a split over a section map (2026-12-14), with no build
+  step: native modules and a plain stylesheet, each in `sw.js` SHELL. What moved where, as
+  whole lines: the `<style>` block to `rack-it.css`; the script to `core.js` (the element
+  registry, `LOOSE`, `buzz`, and the pure game and drill constants, `GAME_LABEL` through
+  `SPOT_MAX`), `setup.js`, `live.js`, `history.js`, `drill.js`, `tour.js`, and the rest to
+  `app.js`; `APP_VERSION` stays in `index.html` in a classic script, where `make status` and
+  `/deployquest` read it and the modules see it as a global. The only new code is import and
+  export lines and four small setters: `stopTours()` and `stopDrills()` (handleUser's resets of
+  state now declared in those files) and `freshSetup()` (setting `setupFresh` from the live
+  screen and the drill) and `keepMatch(id, doc)` (the summary's one write to `matches`).
+  The constants moved to `core.js` because `drill.js` and `setup.js` read them while loading,
+  before `app.js` has run. Proven: every non-blank line of the old file is in the new files
+  except the seven deliberately changed; `make verify` in full; signed out with no console
+  errors, a whole Spot 9 drill, and an offline reload from the service worker. Only a phone
+  can confirm: sign-in and the owner path against real Firestore, friend mode with real
+  friends, QR scans and Sessions links, and the installed app updating from 2.36.0.
