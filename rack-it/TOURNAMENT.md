@@ -396,7 +396,7 @@ off; no handicapped tournament predates it. `validResult` checks against `target
 from the frozen ratings, never stored on the result, so there is one source and nothing to drift.
 A walkover stays 0–0.
 
-**On screen.** Every reader of `f.race` in `index.html` moves to `f.targets` (14 places today:
+**On screen.** Every reader of `f.race` in `index.html` (now `tour.js`, `live.js`) moves to `f.targets` (14 places today:
 `grep -n 'f\.race\|\.race\b'`).
 
 - **The steppers sheet**: each stepper runs 0 to its own player's target. The hint reads "Kenny
@@ -790,7 +790,7 @@ Checked by eye at 360×640 and 390×844 with 32 players and two long names.
 
 **Left for Session 3** (players enter their own results, and ratings at the finish, §3.7):
 the entrant's result rule rows (§6), **Enter the result** on Your match for entrants, "entered by",
-**Not right**, and the rated matches written at the finish. `openResult()` in `index.html` is the
+**Not right**, and the rated matches written at the finish. `openResult()` in `index.html` (now `tour.js`) is the
 sheet to reuse; `runsTour()` is where "may enter this result" widens.
 
 ### Session 3 — 2.29.0, 2026-11-19
@@ -953,7 +953,7 @@ accounts (the emulator cases cover the rule).
   it, `path` as played, now, next. 6 new tests (28 in all): the schedule at every size 3 to 12
   (each pair once, nobody twice a round, one sitting out when odd), the table's three tie-breaks
   and a shared place, a walkover, `next`, `canClear`, the path.
-- `index.html`: `isRobin`, `tourMax`, `winnerWords` (a shared first); the elimination-only rows
+- `index.html` (now `tour.js`): `isRobin`, `tourMax`, `winnerWords` (a shared first); the elimination-only rows
   and race fold hidden; the lobby counts the matches; the table's record sits under each name.
   A round row now says "then round 2" rather than "then the round 2", for elimination too.
 
@@ -978,7 +978,7 @@ top two seed a single elimination draw.
   place from 1 to n held, shared ranges held by as many as they span. Writing it caught the
   first crossover rule ("the group half-way round") putting a group's two in the same half at 8
   groups; the rule now pairs each group with one whose winner is in the other half.
-- `index.html`: `isGroups`, `tourMin` (6), `groupsWords`, `sideWord` (Groups, Knockout), group
+- `index.html` (now `tour.js`): `isGroups`, `tourMin` (6), `groupsWords`, `sideWord` (Groups, Knockout), group
   columns in the draw, the group tables (record "2–0 · +3 racks · through", short enough for a
   390px phone), qualifier slots and "won group A" in the match sheet.
 
@@ -1011,7 +1011,7 @@ change. `rack-it/SPEC.md` §5.1 is the as-built description.
   handicapped. 4 new tests (40 in all), one a property: every format and size, random ratings,
   played to the end at random, the favourite always at the set race. Every earlier test passes
   unchanged; the test helpers now play to `targets`.
-- `index.html`: `isHcp`, `targetsOf`, `level`, `raceWords`. The Handicap sheet writes `"racks"` or
+- `index.html` (now `tour.js`): `isHcp`, `targetsOf`, `level`, `raceWords`. The Handicap sheet writes `"racks"` or
   `"off"`; a new tournament saves `handicap` only when on. `proposeTargets()` returns the frozen
   targets while `setup.tour.targets` is set, so today's ratings never change them.
 

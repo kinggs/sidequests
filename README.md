@@ -29,7 +29,7 @@ Open [Rack It locally in mock mode](http://localhost:8000/rack-it/?mock). The ap
 
 ## Work on an app
 
-Start with its `SPEC.md`. Most of the app lives in its `index.html`; the [shared kit](shared/KIT.md) handles accounts, players and connecting phones. The [design guide](shared/DESIGN.md) explains choices like large tap targets and high contrast. Humans and coding agents work from the same [repository instructions](AGENTS.md). Run `make check` before a push (seconds), and `make verify` (the full gate, over ten minutes) when `shared/`, the rules or Rack It changed; read the output for skipped browser tests.
+Start with its `SPEC.md`. Most of the app lives in its `index.html` (Rack It's in files beside it); the [shared kit](shared/KIT.md) handles accounts, players and connecting phones. The [design guide](shared/DESIGN.md) explains choices like large tap targets and high contrast. Humans and coding agents work from the same [repository instructions](AGENTS.md). Run `make check` before a push (seconds), and `make verify` (the full gate, over ten minutes) when `shared/`, the rules or Rack It changed; read the output for skipped browser tests.
 
 Nearly everything here was built with AI coding agents, so AI-assisted changes are welcome. Three things are asked of one: say which tool helped; be able to explain the change yourself; and paste the `make check` output. A change to `.claude/` or `.github/` is read as code.
 

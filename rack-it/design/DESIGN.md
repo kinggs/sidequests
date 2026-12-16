@@ -25,7 +25,7 @@
 > - ⚠ The renders truncate names ("GARE…") and wrap sub-lines ("needs 5 of 14"). Fit first
 >   names and sub-lines on one line at 390px before accepting the 62px score.
 
-Implementation guidance for `rack-it/index.html` (app id `rack-it`; product name is
+Implementation guidance for `rack-it/index.html`, now split into files beside it (app id `rack-it`; product name is
 **Rack It**). Mockups: `Rack It.dc.html` (new, options 1a–1e) and `Rack It — Current.dc.html`
 (today, for comparison).
 

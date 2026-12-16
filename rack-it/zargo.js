@@ -14,7 +14,7 @@
 //   Z.replay(matches, starters, cfg)             // every rating rebuilt from the rated matches
 //   Z.isRated(match), Z.ratedOrder(match)        // whether a match moved ratings, and where it sits
 //
-// index.html imports it; zargo.test.mjs proves it with `node --test` from the repo root. The reasoning
+// The app's modules import it; zargo.test.mjs proves it with `node --test` from the repo root. The reasoning
 // is in ZARGO.md. `cfg` is always a config that has been through withGames().
 
 // Each game's points and rating weight w (ZARGO.md). Tuning either is one edit here or in
