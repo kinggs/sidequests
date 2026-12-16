@@ -1,8 +1,9 @@
 import { cloud } from "../shared/cloud.js";
 import { people } from "../shared/people.js";
 import { ui } from "../shared/ui.js";
-import { LOOSE, SPOT_MAX, buzz, el } from "./core.js";
-import { DRILL_LABEL, LIVE_WINDOW, P, current, footHint, freshSetup, friendMode, isDrill, isLiveNow, matchRow, myUid, openPage, openPerson, openSetupTab, owner, renderMatches, renderPerson, renderSetup, setup, show, whenText } from "./app.js";
+import { DRILL_LABEL, LOOSE, SPOT_MAX, buzz, el, isDrill } from "./core.js";
+import { footHint, renderSetup, setup } from "./setup.js";
+import { LIVE_WINDOW, P, current, freshSetup, friendMode, isLiveNow, matchRow, myUid, openPage, openPerson, openSetupTab, owner, renderMatches, renderPerson, show, whenText } from "./app.js";
 
 let drills = [], unsubDrills = null; // Spot 9 (2.27.0): every drill this phone may read, watched
 let drill = null;                    // the drill this phone is logging: { id, doc }

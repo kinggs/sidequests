@@ -4,9 +4,10 @@ import * as B from "./bracket.js";
 import { people } from "../shared/people.js";
 import { connect } from "../shared/connect.js";
 import { ui } from "../shared/ui.js";
-import { APP_ID, LOOSE, el } from "./core.js";
+import { APP_ID, GAME_LABEL, LOOSE, el } from "./core.js";
 import { rackResults, weightOf } from "./live.js";
-import { DAY, GAME_LABEL, applyGameDefaults, cfg, countedRacks, current, finishing, firstName, friendMode, matches, myUid, openPage, openSetup, openShared, owner, proposeTargets, ratings, recentFor, renderSetup, selfPlayable, setup, show, statsOf, whenText } from "./app.js";
+import { applyGameDefaults, openSetup, proposeTargets, recentFor, renderSetup, selfPlayable, setup } from "./setup.js";
+import { DAY, cfg, countedRacks, current, finishing, firstName, friendMode, matches, myUid, openPage, openShared, owner, ratings, show, statsOf, whenText } from "./app.js";
 
 let tours = [], unsubTours = null;   // Tournaments (2.28.0): every one this phone may list, watched
 let tourNew = null;                  // Start a tournament: what's been picked so far
