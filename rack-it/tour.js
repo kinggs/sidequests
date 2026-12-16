@@ -7,7 +7,8 @@ import { ui } from "../shared/ui.js";
 import { APP_ID, GAME_LABEL, LOOSE, el } from "./core.js";
 import { rackResults, weightOf } from "./live.js";
 import { applyGameDefaults, openSetup, proposeTargets, recentFor, renderSetup, selfPlayable, setup } from "./setup.js";
-import { DAY, cfg, countedRacks, current, finishing, firstName, friendMode, matches, myUid, openPage, openShared, owner, ratings, show, statsOf, whenText } from "./app.js";
+import { countedRacks } from "./history.js";
+import { DAY, cfg, current, finishing, firstName, friendMode, matches, myUid, openPage, openShared, owner, ratings, show, statsOf, whenText } from "./app.js";
 
 let tours = [], unsubTours = null;   // Tournaments (2.28.0): every one this phone may list, watched
 let tourNew = null;                  // Start a tournament: what's been picked so far

@@ -5,7 +5,8 @@ import { ui } from "../shared/ui.js";
 import { GAME_LABEL, LOOSE, buzz, el } from "./core.js";
 import { resultFromMatch } from "./tour.js";
 import { SP, plannedMatch, racesRacks, setup } from "./setup.js";
-import { DEFAULT_RACKS, KIND_LABEL, LIVE_POINTS, P, WIN_KINDS, bankInto, cfg, confirmersOf, eightWins, expectedShareA, firstName, foulPoints, freshSetup, friendMode, gameOf, gameRackPoints, handicapOf, isEight, lastPage, leagueRackPoints, myUid, namesOr, newBanked, newRack, openPage, openSummary, other, pointsGame, rackGame, rackOf, ratedOffered, rememberSeats, show, sideName } from "./app.js";
+import { openSummary } from "./history.js";
+import { DEFAULT_RACKS, KIND_LABEL, LIVE_POINTS, P, WIN_KINDS, bankInto, cfg, confirmersOf, eightWins, expectedShareA, firstName, foulPoints, freshSetup, friendMode, gameOf, gameRackPoints, handicapOf, isEight, lastPage, leagueRackPoints, myUid, namesOr, newBanked, newRack, openPage, other, pointsGame, rackGame, rackOf, ratedOffered, rememberSeats, show, sideName } from "./app.js";
 
 // ---------- live session ----------
 let live = null;
