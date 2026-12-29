@@ -2424,3 +2424,90 @@ describe("tournaments: a fixture scored in Rack It", () => {
     await assertFails(markBatch(user("ann"), "ratedM", "tm1", { ratingFor: ["cat", "ann"] }));
   });
 });
+
+// ---- Ken Jou Geld: a private corner per account (ken-jou-geld/SPEC.md §10) ----
+// Everything a person keeps is under users/<their uid>/. Nobody else reaches it: not a stranger,
+// not someone they're connected to (Ann and Cat are), not the admin. What the bank or an email
+// said (lines, emails, balances) is written once: created and deleted, never updated.
+
+const KJG = "sidequests/ken-jou-geld/users/";
+const kjgLine = (extra = {}) => ({ account: "a1", posted: "2026-12-01", cents: -1000, desc: "INVENTED SHOP", n: 1, upload: "u1", ...extra });
+const KJG_RAW = ["lines", "emails", "balances"];
+const KJG_REST = ["accounts", "uploads", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
+
+describe("Ken Jou Geld: your own corner", () => {
+  beforeEach(async () => {
+    for (const c of [...KJG_RAW, ...KJG_REST]) await seed(`${KJG}ann/${c}/x1`, kjgLine());
+  });
+
+  test("reads and lists all of it, and a list by date", async () => {
+    const db = user("ann");
+    for (const c of [...KJG_RAW, ...KJG_REST]){
+      await assertSucceeds(getDoc(doc(db, `${KJG}ann/${c}/x1`)));
+      await assertSucceeds(getDocs(collection(db, `${KJG}ann/${c}`)));
+    }
+    await assertSucceeds(getDocs(query(collection(db, KJG + "ann/lines"), where("posted", ">=", "2026-12-01"), where("posted", "<=", "2026-12-31"))));
+  });
+  test("creates and deletes in every collection, and an upload lands as one batch", async () => {
+    const db = user("ann");
+    for (const c of [...KJG_RAW, ...KJG_REST]){
+      await assertSucceeds(setDoc(doc(db, `${KJG}ann/${c}/x2`), kjgLine()));
+      await assertSucceeds(deleteDoc(doc(db, `${KJG}ann/${c}/x2`)));
+    }
+    const b = writeBatch(db);
+    b.set(doc(db, KJG + "ann/lines/x3"), kjgLine());
+    b.set(doc(db, KJG + "ann/uploads/u3"), { added: 1 });
+    b.set(doc(db, KJG + "ann/feeds/f3"), { lastOk: 1 });
+    await assertSucceeds(b.commit());
+  });
+  test("changes what sits on top: annotations, lenses, rules, notes and the rest", async () => {
+    const db = user("ann");
+    for (const c of KJG_REST) await assertSucceeds(setDoc(doc(db, `${KJG}ann/${c}/x1`), { note: "mine" }));
+  });
+  test("refused: changing a raw line, email or balance, her own, by any kind of write", async () => {
+    const db = user("ann");
+    for (const c of KJG_RAW){
+      await assertFails(updateDoc(doc(db, `${KJG}ann/${c}/x1`), { cents: -2000 }));
+      await assertFails(setDoc(doc(db, `${KJG}ann/${c}/x1`), { cents: -2000 }, { merge: true }));
+      await assertFails(setDoc(doc(db, `${KJG}ann/${c}/x1`), kjgLine({ cents: -2000 })));
+    }
+  });
+});
+
+describe("Ken Jou Geld: someone else's corner", () => {
+  beforeEach(async () => {
+    for (const c of [...KJG_RAW, ...KJG_REST]) await seed(`${KJG}ann/${c}/x1`, kjgLine());
+  });
+  async function refusedAll(db){
+    for (const c of [...KJG_RAW, ...KJG_REST]){
+      const at = `${KJG}ann/${c}`;
+      await assertFails(getDoc(doc(db, at + "/x1")));
+      await assertFails(getDocs(collection(db, at)));
+      await assertFails(setDoc(doc(db, at + "/x2"), kjgLine()));
+      await assertFails(updateDoc(doc(db, at + "/x1"), { note: "x" }));
+      await assertFails(deleteDoc(doc(db, at + "/x1")));
+    }
+  }
+  test("refused: a stranger reading, listing, writing or deleting any of it", async () => { await refusedAll(as(STRANGER)); });
+  test("refused: a second person with a corner of their own, connected to her", async () => {
+    await seed(KJG + "cat/lines/x1", kjgLine());
+    await assertSucceeds(getDoc(doc(user("cat"), KJG + "cat/lines/x1")));
+    await refusedAll(user("cat"));
+  });
+  test("refused: the admin reading, listing, writing or deleting any of it", async () => { await refusedAll(as(OWNER)); });
+  test("the admin has a corner of their own like anyone, raw written once there too", async () => {
+    const db = as(OWNER);
+    await assertSucceeds(setDoc(doc(db, KJG + "owner/lines/x1"), kjgLine()));
+    await assertSucceeds(getDocs(collection(db, KJG + "owner/lines")));
+    await assertFails(updateDoc(doc(db, KJG + "owner/lines/x1"), { cents: 1 }));
+  });
+  test("refused: signed out", async () => { await refusedAll(signedOut()); });
+  test("refused: anything in the app outside a corner, the admin and Ann alike", async () => {
+    for (const db of [as(OWNER), user("ann")]){
+      await assertFails(getDoc(doc(db, "sidequests/ken-jou-geld/state/main")));
+      await assertFails(setDoc(doc(db, "sidequests/ken-jou-geld/state/main"), { n: 1 }));
+      await assertFails(getDocs(collection(db, "sidequests/ken-jou-geld/users")));
+      await assertFails(setDoc(doc(db, KJG + "ann"), { n: 1 }));
+    }
+  });
+});

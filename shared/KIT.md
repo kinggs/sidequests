@@ -19,7 +19,7 @@ How it was built: `shared/KIT-HISTORY.md` (Sessions 0 to 9). What's proposed nex
 | **Connect** | `connect.js` | My QR, scan to connect, friends list with note, met and tags; Invite to this app (the join link) | Sign-in | ✓ |
 | **Players** | `people.js` | Pick who's playing: you, a friend, a QR scan, or a guest; That was them | Connect | ✓ every app that names players |
 | **UI** | `ui.js` | Tap, hold-to-confirm, toast, bottom sheet, row menu, the account sheet, the echo strip, presence (`DESIGN.md`) | Theme | ✓ every app |
-| **Open rule** | the rules (`openApps()`) | Anyone signed in uses the app; each record reached by the accounts in it, the owner by all | Sign-in | ✓ every app bar Rack It, Sessions Loyalty and Family Tree (private, members only), which have their own blocks |
+| **Open rule** | the rules (`openApps()`) | Anyone signed in uses the app; each record reached by the accounts in it, the owner by all | Sign-in | ✓ every app bar Rack It, Sessions Loyalty, Family Tree (private, members only) and Ken Jou Geld (private, a corner per account), which have their own blocks |
 | **Shared games** | `connect.js`, `ui.js`, the rules | A Game QR, guest seats, one game on several phones (`CONNECT.md`); in Rack It also a scorer and both sign | Players | ✓ Rack It (table game), Zombie Dice (turn game) |
 | **Owner** | `cloud.js` | `cloud.role()`: the one admin | Sign-in | ✓ |
 
@@ -175,11 +175,12 @@ One game on several phones. The design and what was built: `shared/CONNECT.md`. 
 | That two people are friends | Those two only |
 | Your notes, tags, met, guests | You only. Your friends can't see your friends. |
 | A live game (a Rack It match, a Zombie Dice game) | Also anyone connected to its starter, one game by id (the Game QR), never a list. A Rack It match's scorer reads it too. |
-| An app's records | The accounts in them (`uids`) and the admin, in every app. Nobody else, whoever they are. |
+| An app's records | The accounts in them (`uids`) and the admin, in every app but Ken Jou Geld. Nobody else, whoever they are. |
 | The household people list | The owner only. |
 | A Rack It rating | Anyone signed in who has that player's id, one at a time. Only the owner can list them. |
 | A Sessions Loyalty card and its entries | That member, and the club's staff. The staff note on a member: staff only. The club's rewards and ways to earn: anyone signed in. (`sessions-loyalty/SPEC.md` §6) |
 | The Family Tree | Its members (`members/`, each approved by a member who didn't invite them, or by the owner) and the owner. A newcomer reads only their own invite, which carries their Google email for members to recognise them; the export log (Export and Share as Markdown), the owner only. A member invites a Connect friend from the Family tab without a QR. The tree and its WikiTree copy (`wikitree/`, made on Kenny's laptop) are written by the owner alone. (`family-tree/SPEC.md` §4, §5) |
+| Ken Jou Geld | You only, each account in its own corner (`users/<uid>/`). Not the admin, not a friend. (`ken-jou-geld/SPEC.md` §10) |
 | A Rack It match at the club (`venue: "sessions"`) | As any match: its players, its scorer (the staff member) and the owner. The staff member's loyalty app reads it by id, as its scorer. |
 
 Email addresses are never in a profile, a friendship or a record's `names`.

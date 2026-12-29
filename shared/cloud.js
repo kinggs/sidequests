@@ -17,6 +17,8 @@
 //   cloud.watchList("sessions", rows => ..., { orderBy: "at" }, onError);
 //   cloud.watchList("matches", rows => ..., { where: ["uids", "array-contains", uid] }, onError);
 //   A refused or broken listener calls onError(e) once and stops; without one it warns.
+//   await cloud.list("users/<uid>/lines", { where: [["posted", ">=", a], ["posted", "<=", b]] });
+//                                         // a range: several wheres on the one field, no index needed
 //   `where` never goes with `orderBy`: together they need a composite index, which needs a
 //   deploy this repo doesn't do. Sort on the phone. An outsider's list must carry the `where`
 //   its rule checks (Rack It's matches: their uid in `uids`), or Firestore refuses the query.
@@ -139,12 +141,12 @@ async function ensureProfile(u) {
   } catch (e) { console.warn("[cloud.account] profile", e); }
 }
 
-// A collection with list()'s options: where: [field, op, value], or orderBy (desc unless
+// A collection with list()'s options: where: [field, op, value] or a list of them, or orderBy (desc unless
 // desc: false), and limit.
 function listQuery(collectionPath, { where, orderBy, desc = true, limit } = {}) {
   if (where && orderBy) throw new Error("cloud.list: where with orderBy needs a composite index; sort on the phone");
   const clauses = [];
-  if (where) clauses.push(fs.where(...where));
+  if (where) for (const w of Array.isArray(where[0]) ? where : [where]) clauses.push(fs.where(...w));
   if (orderBy) clauses.push(fs.orderBy(orderBy, desc ? "desc" : "asc"));
   if (limit) clauses.push(fs.limit(limit));
   const col = colRef(collectionPath);

@@ -22,7 +22,7 @@
 //
 // Permissions model the tiers, not every field rule (ACCESS below): the owner, the one admin, and
 // anyone signed in, as in production; there is no household tier (Session 9). Field-level rules
-// are modelled on Rack It's matches, Sessions Loyalty, Family Tree and the open apps; check the rest against
+// are modelled on Rack It's matches, Sessions Loyalty, Family Tree, Ken Jou Geld and the open apps; check the rest against
 // shared/firestore.rules (and shared/rules-check.mjs).
 // The account paths are modelled more closely, since outsiders live there: your own
 // private/friends/guests only, a pair only by one of its two, and a friendship only with
@@ -38,7 +38,8 @@
 // rack-it/?mock&as=waiter&i=<code> in another tab. Times are milliseconds here.
 //
 // A seed is an app export: `state` becomes state/main, `people` the shared people, and every
-// other top-level array of { id } or map of id → object becomes that collection.
+// other top-level array of { id } or map of id → object becomes that collection. `mine` (Ken Jou
+// Geld) is a map of collection → rows that lands in this tab's user's own corner, users/<uid>/.
 
 const KEY = "cloud-memory";
 const AS_KEY = "cloud-memory.as";
@@ -139,6 +140,11 @@ const ACCESS = [
   { path: /^sidequests\/family-tree\/exports(\/[^/]+)?$/, read: (m, u) => isOwner(u),
     write: (m, u, d, was) => !was && !!d && isFam(u) && d.by === u.uid },
   { path: /^sidequests\/family-tree(\/|$)/ },   // nothing else, the owner included
+  // Ken Jou Geld (ken-jou-geld/SPEC.md §10): a corner per account, nobody else's to reach, the owner
+  // included. Raw collections are created and deleted, never updated.
+  { path: /^sidequests\/ken-jou-geld\/users\/([^/]+)\/([^/]+)(\/[^/]+)?$/, read: (m, u) => m[1] === u.uid,
+    write: (m, u, d, was) => m[1] === u.uid && (!was || !d || !["lines", "emails", "balances"].includes(m[2])) },
+  { path: /^sidequests\/ken-jou-geld(\/|$)/ },
   // The owner reaches the rest of sidequests/, the household people under _shared included.
   { path: /^sidequests(\/|$)/, read: "owner", write: "owner" },
   // Accounts (Session 1). Yours alone: private, friends, guests, as documents or as a list.
@@ -468,7 +474,8 @@ function colPath(path, base){
 const appBase = () => { if (!appId) throw new Error("cloud.init(appId) must be called first"); return ["sidequests", appId]; };
 const SHARED = ["sidequests", "_shared"];
 
-// where: [field, op, value], op "==" or "array-contains". Like cloud.js, never with orderBy.
+// where: [field, op, value], op "==", "array-contains", ">=" or "<=", or a list of them on one
+// field (a range). Like cloud.js, never with orderBy.
 // A test that sets window.__mockQueries = [] before the app loads gets every list and
 // watchList pushed onto it as { col, opts }.
 function logQuery(col, opts){ try { if (globalThis.__mockQueries) globalThis.__mockQueries.push({ col, opts: clone(opts || {}) }); } catch {} }
@@ -479,9 +486,11 @@ function rowsOf(col, { where, orderBy, desc = true, limit } = {}){
     .filter(([p]) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/"))
     .map(([p, d]) => ({ id: p.slice(prefix.length), ...clone(d) }));
   if (where) {
-    const [f, op, v] = where;
-    if (op !== "==" && op !== "array-contains") throw new Error("cloud-memory: where supports == and array-contains, not " + op);
-    rows = rows.filter(r => op === "==" ? same(r[f], v) : Array.isArray(r[f]) && r[f].some(x => same(x, v)));
+    for (const [f, op, v] of Array.isArray(where[0]) ? where : [where]) {
+      if (!["==", "array-contains", ">=", "<="].includes(op)) throw new Error("cloud-memory: where supports ==, array-contains, >= and <=, not " + op);
+      rows = rows.filter(r => op === "==" ? same(r[f], v) : op === "array-contains" ? Array.isArray(r[f]) && r[f].some(x => same(x, v))
+        : typeof r[f] === typeof v && (op === ">=" ? r[f] >= v : r[f] <= v));   // a range never matches another type
+    }
   }
   if (orderBy) {
     rows = rows.filter(r => r[orderBy] !== undefined);   // Firestore drops docs missing the field
@@ -752,6 +761,10 @@ async function seedFrom(url){
   const put = (path, doc) => { store.docs[path] = { ...clone(doc), _updatedAt: Date.now() }; };
   for (const [key, value] of Object.entries(data)) {
     if (key === "account") continue;   // the exporter's account (cloud.account.exportMe), not app data
+    if (key === "mine" && isMap(value)) {
+      for (const [coll, rows] of Object.entries(value)) for (const { id, ...doc } of rows) put(`sidequests/${app}/users/${USER.uid}/${coll}/${id}`, doc);
+      continue;
+    }
     if (key === "state" && isMap(value)) put(`sidequests/${app}/state/main`, value);
     else if (key === "people" && isMap(value)) for (const [id, p] of Object.entries(value)) put(`sidequests/_shared/people/${id}`, p);
     else if (Array.isArray(value) && value.every(r => isMap(r) && r.id))
@@ -773,16 +786,17 @@ export const memory = {
     const url = new URL(location.href);
     if (q.get("mock") === "reset") { localStorage.removeItem(KEY); store = { docs: {}, signedOut: {} }; url.searchParams.set("mock", ""); }
     read();
-    if (q.get("seed")) {
-      if (!Object.keys(store.docs).length) await seedFrom(q.get("seed")).catch(e => console.warn("[cloud-memory] seed", e));
-      url.searchParams.delete("seed");
-    }
     const role = q.get("role");
     url.searchParams.delete("role");
     try {
       if (q.has("as")) q.get("as") ? sessionStorage.setItem(AS_KEY, q.get("as")) : sessionStorage.removeItem(AS_KEY);
       USER = userCalled(sessionStorage.getItem(AS_KEY));
     } catch { USER = userCalled(q.get("as")); }
+    // After the user is known: a seed's `mine` goes in their corner.
+    if (q.get("seed")) {
+      if (!Object.keys(store.docs).length) await seedFrom(q.get("seed")).catch(e => console.warn("[cloud-memory] seed", e));
+      url.searchParams.delete("seed");
+    }
     url.searchParams.delete("as");
     url.searchParams.delete("signedout");
     history.replaceState(null, "", url.toString().replace("mock=&", "mock&").replace(/mock=$/, "mock"));

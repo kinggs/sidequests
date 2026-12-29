@@ -9,8 +9,8 @@ rules_version = '2';
 // - An account: anyone signed in, keyed by uid. It reaches /profiles, /invites and /friendships,
 //   each as narrowly as below, and under /sidequests/ only what an app's own rules open to it:
 //   Rack It's matches it plays in (Sessions 6 and 6b), Sessions Loyalty's card (staff see all),
-//   Family Tree once a member has approved it, and in every open app (openApps() below) the
-//   records it's in.
+//   Family Tree once a member has approved it, its own corner of Ken Jou Geld (nobody else's,
+//   the admin included), and in every open app (openApps() below) the records it's in.
 //
 // Cost: making a friendship reads the invite with one get(). Every rule here has cases in
 // shared/rules-check.mjs, written before the rule; a failing case stops the deploy.
@@ -34,11 +34,11 @@ service cloud.firestore {
     // The owner reaches every app's data under /sidequests/<appId>/..., the household people under
     // _shared included (only Rack It's admin path reads them). Rack It, Sessions Loyalty and Family
     // Tree spell out the owner's reach below instead: a live match keeps its chain, an entry is
-    // only voided, the export log is only read.
+    // only voided, the export log is only read. Ken Jou Geld is out of the owner's reach altogether.
     match /sidequests/{appId}/{document=**} {
-      allow read, create, delete: if isOwner() && !(appId in ['rack-it', 'sessions-loyalty', 'family-tree']);
+      allow read, create, delete: if isOwner() && !(appId in ['rack-it', 'sessions-loyalty', 'family-tree', 'ken-jou-geld']);
       // A live record that carries rev keeps its chain, even for the owner (Session 10 step 5).
-      allow update: if isOwner() && !(appId in ['rack-it', 'sessions-loyalty', 'family-tree'])
+      allow update: if isOwner() && !(appId in ['rack-it', 'sessions-loyalty', 'family-tree', 'ken-jou-geld'])
         && (resource.data.get('status', '') != 'live' || openLink());
     }
 
@@ -347,6 +347,14 @@ service cloud.firestore {
         && m.keys().hasAll(['name', 'since', 'invitedBy', 'approvedBy'])
         && m.keys().hasOnly(['name', 'since', 'invitedBy', 'approvedBy', '_updatedAt'])
         && m.approvedBy == request.auth.uid && m.invitedBy == get(path).data.invitedBy;
+    }
+
+    // Ken Jou Geld (ken-jou-geld/SPEC.md §10): someone's money, so a corner per account that nobody
+    // else reaches, the admin included (the owner rule above skips this app). What the bank or an
+    // email said is written once: deleted by its owner, never updated.
+    match /sidequests/ken-jou-geld/users/{uid}/{coll}/{id} {
+      allow read, create, delete: if me(uid);
+      allow update: if me(uid) && !(coll in ['lines', 'emails', 'balances']);
     }
 
     // A match with no `rated` field is rated: every match before 2.9.0 moved ratings.

@@ -4,3 +4,9 @@ firebase-debug.*.log
 node_modules/
 firestore-debug.log
 ui-debug.log
+# Ken Jou Geld: real statements never enter this public repository (ken-jou-geld/SPEC.md §10).
+ken-jou-geld/data/
+ken-jou-geld/**/*.ofx
+ken-jou-geld/**/*.qfx
+ken-jou-geld/**/*.csv
+ken-jou-geld/**/*.zip
