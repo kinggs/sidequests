@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, test } from "node:test";
 import { StatementError, chain, decode, readStatement, splitCard, toCents, toDate, unzip } from "./statement.js";
+import { gaps } from "./engine.js";
 import { NUMBER, SEED, invent, mockSeed, seedText, toCsv, toOfx, zip } from "./tools/invent.mjs";
 
 const rows = invent();
@@ -151,11 +152,15 @@ describe("the balance chain", () => {
     assert.ok(chain(a.lines.map((l, i) => i % 3 ? l : b.lines[i])).ok);
     assert.equal(chain(a.lines.map((l, i) => i % 3 ? l : b.lines[i]).filter((_, i) => i !== 20)).ok, false);
     assert.deepEqual(chain(b.lines), { ok: true, checked: 0, breaks: [] });
+    for (const lines of [a.lines, mixed, a.lines.filter((_, i) => i !== 20), a.lines.filter(l => l.posted < rows[30].posted || l.posted > rows[60].posted)])
+      assert.deepEqual(gaps(a.account.id, lines, []).map(({ account, source, ...g }) => g), chain(lines).breaks);
   });
   test("a first day that arrives in two files, the older half second, is still whole", async () => {
     const day = [-100, -200, 700, -50].map((cents, i, all) => ({ posted: "2026-12-01", cents, balance: 10000 + all.slice(0, i + 1).reduce((a, b) => a + b, 0), desc: "SHOP " + i }));
     const late = await csv(day.slice(2)), whole = await csv(day);
     assert.ok(chain([...late.lines, ...adds(late.lines, whole)]).ok);
+    // engine.js walks the same facts for Today: the two must agree.
+    assert.deepEqual(gaps(late.account.id, [...late.lines, ...adds(late.lines, whole)], []), []);
   });
   test("a one-day file is read the right way round from its balances", async () => {
     const day = rows.filter(r => r.posted === rows.at(-1).posted);

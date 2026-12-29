@@ -2112,6 +2112,7 @@
     "id": "0287d69464c17aa87aa489412a46c61f",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2157,19 +2158,6 @@
     "expected": null
    },
    {
-    "id": "3d5c54aca97a04155c55b378075716a4",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
     "id": "d44b38d2af8f360bf4578be5b83e84eb",
     "of": "line",
     "tags": {
@@ -2186,6 +2174,7 @@
     "id": "29ce1cf4ffa8eede3645c47483b7f84a",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2244,74 +2233,9 @@
     "expected": null
    },
    {
-    "id": "9f081353decf62364be241d11aba01bc",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "f0184a1c32cc746f514d525a6548c783",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "68c9f2a183753b0e2fa16d8433cad7d2",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "c04a67d7b740782345b28763b06e46cf",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
     "id": "2c04c5e4f44cf976fa829f045e8aafc9",
     "of": "line",
     "tags": {},
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "54affd5758dc9fd8ae0f064363e82666",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
     "not": [],
     "note": "",
     "status": "reviewed",
@@ -2355,22 +2279,10 @@
     "expected": null
    },
    {
-    "id": "aee26d03cc5b01068cd588844327f89a",
-    "of": "line",
-    "tags": {
-     "transfer": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
     "id": "1358acb8b045a1d045d16259137df910",
     "of": "line",
     "tags": {
+     "ben": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2405,22 +2317,10 @@
     "expected": null
    },
    {
-    "id": "5496c25729d472b3e405ab5c982874d0",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
     "id": "6b0a3e9c5afe26809572b1bd839578a2",
     "of": "line",
     "tags": {
+     "ben": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2473,20 +2373,8 @@
     "id": "31c55912a9548797e3de845cec32b4f1",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "627f78bac832bb10d5822fed3ef199e6",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
     },
     "not": [],
     "note": "",
@@ -2521,6 +2409,7 @@
     "id": "3da9b202a62025a5ebdfacfe8a3a7426",
     "of": "line",
     "tags": {
+     "ben": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2553,31 +2442,7 @@
     "expected": null
    },
    {
-    "id": "f41fdedb2837bf310291631fe6df79cb",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
     "id": "7d2ce621528c252233e35c3668baf55b",
-    "of": "line",
-    "tags": {},
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "e7140f2c92ed093f5fb03ffff2b8816d",
     "of": "line",
     "tags": {},
     "not": [],
@@ -2604,6 +2469,7 @@
     "id": "3da7416309374a07db3114a3b6ae4f1e",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2630,6 +2496,7 @@
     "id": "80be677e55b78afc26c33e63aeddf9e2",
     "of": "line",
     "tags": {
+     "ben": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2726,6 +2593,7 @@
     "id": "b54562ee8b9ce7bbc1dd36ca9e26c75c",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2766,19 +2634,6 @@
     "of": "line",
     "tags": {
      "car": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "4aa8142119c99d9571fa411f54fecb94",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
     },
     "not": [],
     "note": "",
@@ -2850,6 +2705,7 @@
     "id": "1d8afef74f895d70900ac498253095e8",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2863,6 +2719,7 @@
     "id": "c5027fff5019b82b3c65dd7e06e25c20",
     "of": "line",
     "tags": {
+     "ben": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2944,6 +2801,7 @@
     "id": "b4e44bbed16d9525c292beb22091fbef",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -2968,6 +2826,7 @@
     "id": "b265f120774679aacbf7ab464f042f46",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -3014,6 +2873,7 @@
     "id": "e097785c89643a2bea5fe92c65dd5c9c",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -3082,6 +2942,7 @@
     "id": "322845560294b84ba3f98d15197421fe",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -3145,6 +3006,7 @@
     "id": "93bf2e98b40241181db740cb900faf2e",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -3158,6 +3020,7 @@
     "id": "92ac8448829ca14eff39ccc9df3e2872",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -3192,48 +3055,9 @@
     "expected": null
    },
    {
-    "id": "615038398cef7bc2702d269a616e46f2",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
     "id": "b6096805f0f16ccd8033faa6f723493c",
     "of": "line",
     "tags": {},
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "ebdd9356ed1898d0328cb19dcd540f2b",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
-    "not": [],
-    "note": "",
-    "status": "reviewed",
-    "statusBy": "me",
-    "links": [],
-    "expected": null
-   },
-   {
-    "id": "98e22fb408f9fd3d3606cef0e149804b",
-    "of": "line",
-    "tags": {
-     "eating out": "me"
-    },
     "not": [],
     "note": "",
     "status": "reviewed",
@@ -3365,6 +3189,7 @@
     "id": "88e75e9234cebccce6d31110ecc531ca",
     "of": "line",
     "tags": {
+     "ann": "guess",
      "groceries": "me"
     },
     "not": [],
@@ -3373,6 +3198,365 @@
     "statusBy": "me",
     "links": [],
     "expected": null
+   },
+   {
+    "id": "628a0dced97916340da8c35989854349",
+    "of": "line",
+    "tags": {
+     "ann": "guess"
+    },
+    "not": [],
+    "note": "",
+    "status": "new",
+    "statusBy": "",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "671bbb692bbf08514c61cb5c193f28b0",
+    "of": "line",
+    "tags": {
+     "ann": "guess"
+    },
+    "not": [],
+    "note": "",
+    "status": "new",
+    "statusBy": "",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "3d5c54aca97a04155c55b378075716a4",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "9f081353decf62364be241d11aba01bc",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "f0184a1c32cc746f514d525a6548c783",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "68c9f2a183753b0e2fa16d8433cad7d2",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "c04a67d7b740782345b28763b06e46cf",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "54affd5758dc9fd8ae0f064363e82666",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "aee26d03cc5b01068cd588844327f89a",
+    "of": "line",
+    "tags": {
+     "transfer": "rule:card"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:card",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "5496c25729d472b3e405ab5c982874d0",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "627f78bac832bb10d5822fed3ef199e6",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "f41fdedb2837bf310291631fe6df79cb",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "e7140f2c92ed093f5fb03ffff2b8816d",
+    "of": "line",
+    "tags": {
+     "home": "rule:rent",
+     "recurring": "rule:rent"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:rent",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "4aa8142119c99d9571fa411f54fecb94",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "615038398cef7bc2702d269a616e46f2",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "ebdd9356ed1898d0328cb19dcd540f2b",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "98e22fb408f9fd3d3606cef0e149804b",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "a427878cd9a051327afd8fbb4b30f4ff",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "f70620ceab763fe68465d68cdffb565a",
+    "of": "line",
+    "tags": {
+     "transfer": "rule:card"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:card",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "2c39d2255aeed2bb9b0bc0cb748793a9",
+    "of": "line",
+    "tags": {
+     "eating out": "rule:cafe"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:cafe",
+    "links": [],
+    "expected": null
+   }
+  ],
+  "lenses": [
+   {
+    "id": "what",
+    "name": "What",
+    "tags": [
+     "groceries",
+     "eating out",
+     "car",
+     "home",
+     "health"
+    ],
+    "asked": true,
+    "state": "kept",
+    "builtin": false,
+    "order": 1
+   },
+   {
+    "id": "who",
+    "name": "Who",
+    "tags": [
+     "ann",
+     "ben"
+    ],
+    "asked": false,
+    "state": "trial",
+    "builtin": false,
+    "order": 4
+   }
+  ],
+  "rules": [
+   {
+    "id": "cafe",
+    "name": "MADE UP CAFE",
+    "on": "line",
+    "when": {
+     "merchant": {
+      "starts": "MADE UP CAFE"
+     }
+    },
+    "then": {
+     "tags": [
+      "eating out"
+     ],
+     "review": true
+    },
+    "enabled": true,
+    "order": 1,
+    "from": {
+     "how": "tag",
+     "at": 1796720400000
+    }
+   },
+   {
+    "id": "rent",
+    "name": "DEBIT ORDER EXAMPLE LANDLORD",
+    "on": "line",
+    "when": {
+     "desc": {
+      "starts": "DEBIT ORDER EXAMPLE LANDLORD"
+     }
+    },
+    "then": {
+     "tags": [
+      "home",
+      "recurring"
+     ],
+     "review": true
+    },
+    "enabled": true,
+    "order": 2,
+    "from": {
+     "how": "tag",
+     "at": 1796720400000
+    }
+   },
+   {
+    "id": "card",
+    "name": "TRANSFER TO CREDIT CARD",
+    "on": "line",
+    "when": {
+     "desc": {
+      "starts": "TRANSFER TO CREDIT CARD"
+     }
+    },
+    "then": {
+     "tags": [
+      "transfer"
+     ],
+     "review": true
+    },
+    "enabled": true,
+    "order": 3,
+    "from": {
+     "how": "tag",
+     "at": 1796720400000
+    }
    }
   ],
   "feeds": [

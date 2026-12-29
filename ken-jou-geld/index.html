@@ -31,7 +31,8 @@
   .kj-open .l1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .kj-open .l2{font-size:.8889rem;color:var(--dim)}
   .kj-item{background:var(--ink-1);border-radius:var(--r-card);padding:0 0 12px;margin-top:10px}
-  .kj-item .row{margin:0;padding:0 12px}
+  .kj-item .row{margin:0;padding:0 12px;flex-wrap:wrap}
+  .kj-item .row>button{flex:1 1 28%;min-width:min-content;padding:0 12px}
   .kj-item .tags{padding:0 14px 12px}
   .tags{display:flex;flex-wrap:wrap;gap:8px}
   .tags span{background:var(--ink-2);border-radius:var(--r-chip);padding:5px 12px;font-size:.8889rem;font-weight:600;color:var(--text-2)}
@@ -47,6 +48,22 @@
   .kj-bar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
   .kj-bar h2{font-family:var(--grot);font-size:1.3333rem;font-weight:600}
   .card .row{margin-top:14px}
+  .kj-ask{padding:0 14px 12px;color:var(--text-2);font-weight:600}
+  /* A rule or a lens in its list: words that wrap, never cut short. */
+  .kj-open .full{white-space:normal;overflow-wrap:anywhere;font-weight:600}
+  .rows .kj-stand{flex:none;font-family:var(--grot);font-weight:600;font-size:1.3333rem;color:var(--accent);padding-right:6px}
+  .kj-stand.off{color:var(--dim)}
+  #viewLens button{flex:0 1 auto;min-width:0;padding:0 16px}
+  #viewLens small{font-size:.8333rem;font-weight:600}
+  #viewSpan{margin-top:10px;flex-wrap:wrap}   /* large text: a second row, not cut words */
+  #viewSpan button{flex:1 0 auto}
+  .kj-view{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:14px}
+  .kj-view .top{display:flex;gap:12px;font-weight:600}
+  .kj-view .top span{flex:1;min-width:0;overflow-wrap:anywhere}
+  .kj-view .top b{flex:none;font-family:var(--grot);font-weight:600;color:var(--accent)}
+  .kj-view .track{height:10px;margin:6px 0 4px;background:var(--ink-2);border-radius:5px;overflow:hidden}
+  .kj-view .track i{display:block;height:100%;background:var(--accent);border-radius:5px}
+  .kj-view .none .track i{background:var(--dim)} .kj-view .none .top b{color:var(--dim)}
   /* The tag sheet: chips and segments keep their own widths inside a sheet. */
   .sheet .seg button,.sheet .chips button{width:auto;justify-content:center;text-align:center}
   .sheet .seg{flex-wrap:wrap}   /* at a large text size the four kinds take two rows, not three letters each */
@@ -57,6 +74,12 @@
   .sheet .kj-new{display:flex;gap:10px}
   .sheet .kj-new input{flex:1;min-width:0}
   .sheet .kj-new button{width:auto;flex:none}
+  .sheet .kj-form>*{margin-bottom:10px}
+  .sheet .kj-form>.lbl{margin:18px 0 8px;color:var(--dim)}
+  .sheet .kj-form>.lbl:first-child{margin-top:4px}
+  .sheet .kj-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sheet .kj-pair label{margin-top:0}
+  .sheet .kj-say{color:var(--text);font-weight:600}
 </style>
 </head>
 <body>
@@ -84,12 +107,24 @@
       <div class="kj-count"><span class="fig-xl" id="count"></span><span class="dim" id="countSay"></span></div>
       <button class="primary big wide" id="clearBtn">Clear the queue</button>
       <div id="breaks"></div>
+      <h2 class="lbl sect">Where things stand</h2>
+      <ul class="rows" id="standRows"></ul>
       <h2 class="lbl sect">Since yesterday</h2>
       <div class="tiles kj-two">
         <div class="tile"><b id="outFig"></b><span class="lbl">Out</span></div>
         <div class="tile on"><b id="inFig"></b><span class="lbl">In</span></div>
       </div>
       <ul class="rows" id="sinceRows"></ul>
+      <h2 class="lbl sect">View by</h2>
+      <div class="chips" id="viewLens"></div>
+      <div class="seg" id="viewSpan">
+        <button type="button" data-span="this">This month</button>
+        <button type="button" data-span="last">Last month</button>
+        <button type="button" data-span="all">All</button>
+      </div>
+      <ul class="kj-view" id="viewRows"></ul>
+      <p class="note" id="viewSay" style="margin-top:12px"></p>
+      <button class="quiet wide" id="lensesBtn" style="margin-top:12px">Lenses</button>
       <h2 class="lbl sect">Statements</h2>
       <ul class="rows" id="feedRows"></ul>
       <button class="wide" id="uploadBtn" style="margin-top:12px">Upload a statement</button>
@@ -102,6 +137,7 @@
       <button type="button" data-q="done">Reviewed</button>
     </div>
     <div class="echo hidden" id="echoHost" role="status"></div>
+    <div id="offerHost"></div>
     <div id="queueList"></div>
     <button class="quiet wide hidden" id="moreBtn" style="margin-top:12px">Show more</button>
   </section>
@@ -109,6 +145,21 @@
   <section class="hidden" id="itemPage">
     <div class="kj-bar"><button class="back quiet" id="itemBack">Back</button></div>
     <div id="itemBody"></div>
+  </section>
+
+  <section class="hidden" id="rulesPage">
+    <h2 class="lbl sect">Rules deal with</h2>
+    <div class="kj-count"><span class="fig-xl" id="share"></span><span class="dim" id="shareSay"></span></div>
+    <button class="primary big wide" id="newRuleBtn">A new rule</button>
+    <ul class="rows" id="ruleRows" style="margin-top:12px"></ul>
+    <button class="wide" id="runBtn" style="margin-top:12px">Run the rules over history</button>
+  </section>
+
+  <section class="hidden" id="lensesPage">
+    <div class="kj-bar"><button class="back quiet" id="lensesBack">Back</button><h2>Lenses</h2></div>
+    <p class="note">A lens is a list of tags that exclude each other: a line has one of them at most. Changing a lens changes no line.</p>
+    <div id="lensRows" style="margin-top:24px"></div>
+    <button class="primary big wide" id="newLensBtn" style="margin-top:14px">A new lens</button>
   </section>
 
   <section class="hidden" id="uploadPage">
@@ -126,16 +177,18 @@
 <nav class="tabbar hidden" id="tabs">
   <button type="button" data-page="today">Today</button>
   <button type="button" data-page="queue">Queue</button>
+  <button type="button" data-page="rules">Rules</button>
 </nav>
 <script type="module">
   import { cloud } from "../shared/cloud.js";
   import { phone } from "../shared/phone.js";
   import { ui } from "../shared/ui.js";
-  import { StatementError, balanceId, chain, readStatement } from "./statement.js";
-  import { KIND, LENSES, addTag, blank, dropTag, isNew, kindOf, tagName, totals } from "./engine.js";
+  import { StatementError, balanceId, chain, readStatement, toCents } from "./statement.js";
+  import { KIND, addTag, annotate, blank, dealtWith, draftRule, dropTag, dryRun, gapId, gaps, inWords, isNew, kindOf, lensTag, likeness,
+    matches, question, rerun, standing, tagName, totals, totalsBy, touchedBy, unsettled, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.1.0";
+  const APP_VERSION = "0.2.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -155,6 +208,11 @@
   let lines = [], byId = new Map(), anns = new Map(), accounts = new Map(), uploads = new Map(), feeds = [];
   let waiting = new Set();   // collections not heard from yet: until then the count would be a guess
   let page = "today", itemId = null, queueTab = "new", shown = PAGE, busy = false;
+  let rules = [], lenses = withStarters([]), balances = [];
+  let kin = new Map();       // lines alike, by engine.js's likeness: what the queue's question leans on
+  let gapsKept = null;       // the gaps between balances, worked out once per change of the facts
+  let offer = null;          // the rule proposed from the last tag given by hand
+  let viewLens = "", viewSpan = "this";
   let unsubs = [], run = 0, me = null;
 
   // ---- words ----
@@ -171,6 +229,10 @@
   const accountName = id => (accounts.get(id) || {}).name || "An account";
   const BY = { me: "you", guess: "a guess", sign: "from the amount" };
   const byWord = by => BY[by] || (String(by).startsWith("rule:") ? "rule" : by);
+  const has = (o, k) => Object.hasOwn(o || {}, k);
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const count = (n, one, many = one + "s") => `${group(n)} ${n === 1 ? one : many}`;
+  const SOURCE = { upload: "from the bank", email: "from an email", me: "typed in" };
   const failed = e => e && e.code === "permission-denied" ? "it was refused" : (e && (e.code || e.message)) || "something went wrong";
 
   // ---- annotations: the only thing a review writes ----
@@ -184,43 +246,300 @@
   }
   function review(line, ann, say = "Reviewed"){
     const was = annOf(line.id);
+    offer = offerFor(line, Object.keys(ann.tags).filter(t => ann.tags[t] === "me" && !(was && was.tags[t] === "me")));
     write(line.id, { ...ann, status: "reviewed", statusBy: "me" });
-    ui.echo($("echoHost"), { who: say, say: nameOf(line), undo: () => write(line.id, was || null) });
+    ui.echo($("echoHost"), { who: say, say: nameOf(line), undo: () => { offer = null; write(line.id, was || null); } });
+  }
+  const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  // Batches of whole groups: a group's writes land together or not at all.
+  function pack(groups){
+    const out = [[]];
+    for (const g of groups){ if (out.at(-1).length + g.length > STEP) out.push([]); out.at(-1).push(...g); }
+    return out.filter(b => b.length);
+  }
+
+  // ---- rules (SPEC.md §4) ----
+  // Rules changed, or were asked to run: everything any rule did comes off and today's rules go on
+  // afresh. All batches are handed over at once, so with no signal they wait in the cloud's own queue.
+  function applyRules(next, first = []){
+    const changed = rerun(lines, annOf, next, lenses);
+    rules = next;
+    ui.echo($("echoHost"), null);   // an Undo from before the run would put back what the run just changed
+    for (const { id, ann } of changed) anns.set(id, ann);
+    Promise.all(pack([first, ...changed.map(({ id, ann }) => [{ set: mine(`annotations/${id}`), data: ann }])]).map(b => cloud.batch(b)))
+      .catch(e => toast("Couldn't save it all: " + failed(e) + ". Run the rules over history to finish."));
+    render();
+    return changed.length;
+  }
+  const changedSay = n => n ? `${count(n, "line")} changed` : "No line changed";
+  function saveRule(rule, from){
+    const { id = newId(), ...doc } = rule;
+    doc.order ??= Math.max(0, ...rules.map(r => r.order || 0)) + 1;
+    doc.from ??= { how: from, at: Date.now() };
+    const n = applyRules([...rules.filter(r => r.id !== id), { id, ...doc }], [{ set: mine(`rules/${id}`), data: doc }]);
+    toast("Rule saved. " + changedSay(n));
+  }
+  function deleteRule(id){
+    const n = applyRules(rules.filter(r => r.id !== id), [{ delete: mine(`rules/${id}`) }]);
+    toast("Rule deleted. " + changedSay(n));
+  }
+
+  // The first loop (§8): a tag given by hand becomes a proposed rule. Not when rules already do it, and
+  // not when lines alike were given different tags by hand: then the name doesn't settle it.
+  function offerFor(line, tags){
+    const draft = draftRule(line, tags);
+    if (!draft) return null;
+    const alone = annotate(line, null, rules, lenses);
+    if (draft.then.tags.every(t => has(alone.tags, t))) return null;
+    const mixed = [KIND, ...lenses].some(lens => lens.state !== "retired" && draft.then.tags.some(t => lens.tags.includes(t)
+      && (kin.get(likeness(line)) || []).some(o => { const h = o.id !== line.id && lensTag(lens, annOf(o.id)); return h && h.by === "me" && h.tag !== t; })));
+    return mixed ? null : { draft, line };
+  }
+  function offerCard(){
+    if (!offer) return [];
+    // Counted now, with the answer that led here already in place.
+    const { draft } = offer, words = inWords(draft, accountName), n = dryRun(draft, lines, annOf, rules, lenses).count;
+    const c = el("div", "card"), row = el("div", "row"), say = el("p", "", `When ${words.when}, ${words.then}.`);
+    say.style.overflowWrap = "anywhere";
+    c.append(el("p", "lbl", "Always?"), say, el("p", "note", n ? `It would change ${count(n, "other line")}.` : "It changes no line here now, and deals with the next ones."));
+    row.append(button("Change it…", "quiet", async () => { if (await editRule(draft, "tag")){ offer = null; render(); } }),
+      button("Make it a rule", "", () => { offer = null; saveRule(draft, "tag"); }));
+    c.append(row); c.style.marginTop = "10px";
+    return [c];
+  }
+
+  // Parts for the sheets that are forms. Each returns its node; `pick` redraws what is pressed.
+  function segOf(options, value, onPick){
+    const seg = el("div", "seg"), draw = () => [...seg.children].forEach((b, i) => b.setAttribute("aria-pressed", String(options[i][0] === value)));
+    for (const [v, label] of options) seg.append(button(label, "", () => { value = v; draw(); onPick(v); }));
+    draw();
+    return seg;
+  }
+  function textInput(label, value = "", mode = ""){
+    const i = el("input");
+    i.type = "text"; i.value = value; i.setAttribute("aria-label", label); i.autocapitalize = "none"; i.autocomplete = "off"; i.enterKeyHint = "done";
+    if (mode) i.inputMode = mode;
+    return i;
+  }
+  const labelled = (label, input) => { const d = el("div"); d.append(el("label", "", label), input); return d; };
+  // A box and Add. add() is also called by the form's own button: a tag typed and not added is still meant.
+  function tagAdder(onTag){
+    const form = el("div", "kj-new"), input = textInput("A new tag");
+    input.placeholder = "A new tag"; input.maxLength = 30;
+    const add = () => { const t = tagName(input.value); input.value = ""; if (t) onTag(t); return Boolean(t); };
+    input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); add(); } });
+    form.append(input, button("Add", "", add));
+    return { form, add };
+  }
+  // Every tag in use, the most used first, so the lists settle into Kenny's own words.
+  function tagsInUse(){
+    const used = new Map(), more = t => used.set(t, (used.get(t) || 0) + 1);
+    for (const a of anns.values()) Object.keys(a.tags).forEach(more);
+    for (const r of rules) for (const t of (r.then || {}).tags || []) more(t);
+    return [...used].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+  }
+  const inForce = () => lenses.filter(l => l.state !== "retired");
+
+  // A rule's sheet. What it can't edit (a second text condition, a link) it keeps and says in words.
+  // Resolves true once something was saved or deleted.
+  async function editRule(rule, from = "hand"){
+    const w = rule.when || {}, field0 = ["merchant", "desc"].find(k => w[k]) || "merchant", op0 = Object.keys(w[field0] || {})[0] || "starts";
+    const kept = structuredClone(w);
+    if (kept[field0]){ delete kept[field0][op0]; if (!Object.keys(kept[field0]).length) delete kept[field0]; }
+    for (const k of ["dir", "cents", "weekday", "days", "account", "card", "tag"]) delete kept[k];
+    const d = { field: field0, op: op0, dir: w.dir || "", weekday: new Set([].concat(w.weekday ?? [])), account: w.account || "", card: w.card || "",
+      review: Boolean((rule.then || {}).review), enabled: rule.enabled !== false };
+    let give = ((rule.then || {}).tags || []).reduce((a, t) => addTag(a, t, lenses), blank("line"));   // one tag per lens, as on a line
+    const amount = c => c == null ? "" : String(c / 100);
+    const text = textInput("The text to look for", (w[field0] || {})[op0] || ""), min = textInput("From, in rand", amount((w.cents || {}).min), "decimal"), max = textInput("To, in rand", amount((w.cents || {}).max), "decimal");
+    const dayFrom = textInput("From day", (w.days || {}).from ?? "", "numeric"), dayTo = textInput("To day", (w.days || {}).to ?? "", "numeric"), tagged = textInput("Already tagged", w.tag || "");
+
+    function build(){
+      const when = structuredClone(kept), value = text.value.replace(/\s+/g, " ").trim(), wrong = msg => ({ problem: msg });
+      if (value) when[d.field] = { ...when[d.field], [d.op]: value };
+      if (d.dir) when.dir = d.dir;
+      const lo = min.value.trim() ? toCents(min.value) : null, hi = max.value.trim() ? toCents(max.value) : null;
+      if (min.value.trim() && !(lo >= 0 && lo !== null) || max.value.trim() && !(hi >= 0 && hi !== null)) return wrong("An amount is plain rand and cents, like 120 or 99.50.");
+      if (lo !== null && hi !== null && lo > hi) return wrong("The first amount is more than the second.");
+      if (lo !== null || hi !== null) when.cents = { ...(lo !== null && { min: lo }), ...(hi !== null && { max: hi }) };
+      if (dayFrom.value.trim() || dayTo.value.trim()){
+        const a = Number(dayFrom.value || dayTo.value), b = Number(dayTo.value || dayFrom.value);
+        if (![a, b].every(n => Number.isInteger(n) && n >= 1 && n <= 31)) return wrong("A day of the month is 1 to 31.");
+        when.days = { from: a, to: b };
+      }
+      if (d.weekday.size) when.weekday = [...d.weekday].sort();
+      if (d.account) when.account = d.account;
+      if (d.card) when.card = d.card;
+      if (tagName(tagged.value)) when.tag = tagName(tagged.value);
+      const { tags: _, review: __, ...rest } = rule.then || {}, tags = Object.keys(give.tags);
+      const then = { ...rest, tags, review: d.review };
+      const made = { ...rule, on: rule.on || "line", when, then, enabled: d.enabled };
+      made.name = value || inWords(made, accountName).when;
+      if (!Object.keys(when).length) return { ...wrong("Say what it looks for."), made };
+      if (!tags.length && !d.review && !then.expected) return { ...wrong("Say what it does: a tag, or mark it reviewed."), made };
+      return { made };
+    }
+    const v = await ui.sheet({ title: rule.id ? "A rule" : "A new rule", className: "kj-rule",
+      items: rule.id ? [{ label: "Delete this rule", value: "delete", hold: true }] : [], body: close => {
+      const box = el("div", "kj-form"), say = el("p", "kj-say"), touch = el("p", "note"), save = button("Save", "primary big", () => { adder.add(); const { made, problem } = build(); if (problem) return look(); close(made); });
+      say.style.overflowWrap = "anywhere"; touch.setAttribute("aria-live", "polite");
+      let timer = null;
+      const soon = () => { clearTimeout(timer); timer = setTimeout(look, 250); };
+      function look(){
+        clearTimeout(timer);
+        const { made, problem } = build(), words = made && inWords(made, accountName);
+        say.textContent = words && Object.keys(made.when).length ? `When ${words.when}, ${words.then}.` : "";
+        save.disabled = Boolean(problem);
+        if (problem) return void (touch.textContent = problem);
+        const fits = lines.filter(l => matches(made.when, l, annOf(l.id))), { count: n, examples } = dryRun(made, lines, annOf, rules, lenses);
+        const names = [...new Set((n ? examples.map(id => byId.get(id)) : fits.slice(0, 3)).map(nameOf))].join(", ");
+        touch.textContent = !d.enabled ? `Switched off. Saving changes ${count(n, "line")}.` : `It fits ${count(fits.length, "line")} here, and saving changes ${group(n)}.${names ? ` Such as ${names}.` : ""}`;
+      }
+      for (const i of [text, min, max, dayFrom, dayTo, tagged]) i.addEventListener("input", soon);
+      const chips = el("div", "chips"), drawTags = () => {
+        chips.replaceChildren(...[...new Set([...Object.keys(give.tags), ...inForce().flatMap(l => l.tags), ...tagsInUse(), ...KIND.tags])].map(t => {
+          const b = button(t, "", () => { give = has(give.tags, t) ? dropTag(give, t) : addTag(give, t, lenses); drawTags(); look(); });
+          b.setAttribute("aria-pressed", String(has(give.tags, t)));
+          return b;
+        }));
+      };
+      const adder = tagAdder(t => { give = addTag(give, t, lenses); drawTags(); look(); });
+      const amounts = el("div", "kj-pair"), days = el("div", "kj-pair");
+      amounts.append(labelled("Amount from", min), labelled("Amount to", max)); days.append(labelled("Day from", dayFrom), labelled("Day to", dayTo));
+      const week = el("div", "chips");
+      ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((name, i) => {
+        const b = button(name, "", () => { d.weekday.has(i) ? d.weekday.delete(i) : d.weekday.add(i); b.setAttribute("aria-pressed", String(d.weekday.has(i))); look(); });
+        b.setAttribute("aria-pressed", String(d.weekday.has(i)));
+        week.append(b);
+      });
+      const oneOf = (values, name, key) => {
+        const host = el("div", "chips");
+        for (const x of values){
+          const b = button(name(x), "", () => { d[key] = d[key] === x ? "" : x; [...host.children].forEach((c, i) => c.setAttribute("aria-pressed", String(values[i] === d[key]))); look(); });
+          b.setAttribute("aria-pressed", String(d[key] === x)); host.append(b);
+        }
+        return host;
+      };
+      const cards = [...new Set([d.card, ...lines.map(l => l.card)].filter(Boolean))], accs = [...accounts.keys()];
+      const more = el("div", "kj-form"), open = button("More conditions", "quiet", () => { more.classList.remove("hidden"); open.remove(); });
+      more.append(el("p", "lbl", "The day it was bought, or posted"), week, days,
+        ...(cards.length ? [el("p", "lbl", "Card"), oneOf(cards, x => "Ends " + x, "card")] : []),
+        ...(accs.length > 1 || d.account ? [el("p", "lbl", "Account"), oneOf(accs, accountName, "account")] : []), labelled("Already tagged", tagged));
+      if (w.weekday || w.days || w.card || w.account || w.tag) open.classList.add("hidden"); else more.classList.add("hidden");
+      box.append(el("p", "lbl", "When"), segOf([["merchant", "Merchant"], ["desc", "Description"]], d.field, x => { d.field = x; look(); }),
+        segOf([["is", "Is"], ["starts", "Starts with"], ["has", "Contains"]], d.op, x => { d.op = x; look(); }), text,
+        segOf([["", "Out or in"], ["out", "Out"], ["in", "In"]], d.dir, x => { d.dir = x; look(); }), amounts, open, more,
+        el("p", "lbl", "Then tag it"), chips, adder.form,
+        el("p", "lbl", "And"), segOf([[true, "Mark it reviewed"], [false, "Leave it in the queue"]], d.review, x => { d.review = x; look(); }),
+        ...(rule.id ? [segOf([[true, "Switched on"], [false, "Switched off"]], d.enabled, x => { d.enabled = x; look(); })] : []),
+        el("p", "lbl", "What it would do"), say, touch, save);
+      drawTags(); look();
+      return box;
+    } });
+    if (!v) return false;
+    v === "delete" ? deleteRule(rule.id) : saveRule(v, from);
+    return true;
+  }
+
+  // ---- lenses (SPEC.md §5) ----
+  const STATES = { trial: "On trial", kept: "Kept", retired: "Retired" };
+  async function editLens(lens){
+    const old = lens || { name: "", tags: [], asked: false, state: "trial", builtin: false };
+    let tags = [...old.tags], state = old.state, asked = old.asked;
+    const next = await ui.sheet({ title: lens ? lens.name : "A new lens", body: close => {
+      const box = el("div", "kj-form"), name = textInput("Its name", old.name), chips = el("div", "chips"), msg = el("p", "note");
+      name.maxLength = 30; name.autocapitalize = "sentences"; msg.setAttribute("aria-live", "polite");
+      const elsewhere = new Set(lenses.filter(l => l.id !== old.id && l.state !== "retired").flatMap(l => l.tags)), seen = new Set(tags);
+      const draw = () => chips.replaceChildren(...[...new Set([...seen, ...tagsInUse().filter(t => !elsewhere.has(t))])].filter(t => !KIND.tags.includes(t)).map(t => {
+        const b = button(t, "", () => { seen.add(t); tags = tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t]; draw(); });
+        b.setAttribute("aria-pressed", String(tags.includes(t)));
+        return b;
+      }));
+      // Kind's tags decide what counts in a total, so they stay in the one lens.
+      const adder = tagAdder(t => { if (KIND.tags.includes(t)) return void (msg.textContent = `“${t}” belongs to Kind.`); msg.textContent = ""; seen.add(t); if (!tags.includes(t)) tags.push(t); draw(); });
+      const ask = el("div", "kj-form"), showAsk = () => ask.classList.toggle("hidden", state !== "kept");
+      ask.append(el("p", "lbl", "In the queue"), segOf([[true, "Ask for its tag"], [false, "Don't ask"]], asked, x => { asked = x; }));
+      box.append(el("p", "lbl", "Name"), name, el("p", "lbl", "Tags: a line has one at most"), chips, adder.form, msg,
+        el("p", "lbl", "State"), segOf(Object.entries(STATES), state, x => { state = x; showAsk(); }), ask,
+        button("Save", "primary big", () => {
+          adder.add();
+          const n = name.value.replace(/\s+/g, " ").trim();
+          if (!n) return void (msg.textContent = "Give it a name first.");
+          close({ ...old, name: n, tags, state, asked });
+        }));
+      draw(); showAsk();
+      return box;
+    } });
+    if (!next) return;
+    const both = next.state === "retired" ? [] : unsettled(next, lines, annOf), settled = both.length ? await settle(next, both) : new Map();
+    if (!settled) return toast("Not saved: some lines have two of its tags");
+    const { id = newId(), ...doc } = next;
+    doc.order ??= Math.max(0, ...lenses.map(l => l.order || 0)) + 1;
+    lenses = withStarters([...lenses.filter(l => l.id !== id), { id, ...doc }]);
+    const groups = [...settled].map(([lid, tag]) => { const a = addTag(annOf(lid), tag, lenses); anns.set(lid, a); return [{ set: mine(`annotations/${lid}`), data: a }]; });
+    // The lens goes last: until its lines are settled it isn't saved.
+    Promise.all(pack([...groups, [{ set: mine(`lenses/${id}`), data: doc }]]).map(b => cloud.batch(b))).catch(e => toast("Couldn't save it all: " + failed(e)));
+    render();
+  }
+  // Lines already holding two or more of a lens's tags: one is chosen for each before the lens is saved.
+  // Resolves a map from line to tag, or null.
+  const settle = (lens, both) => ui.sheet({ title: "Settle these first", text: `${count(both.length, "line has", "lines have")} more than one tag of ${lens.name}. Choose the one to keep; the others come off.`, body: close => {
+    const box = el("div", "kj-form"), chosen = new Map(), draws = [], save = button("", "primary big", () => close(chosen));
+    const draw = () => { draws.forEach(f => f()); save.disabled = chosen.size < both.length; save.textContent = save.disabled ? `${group(both.length - chosen.size)} to choose` : "Keep these and save"; };
+    const row = (tags, isOn, pick) => { const c = el("div", "chips"); for (const t of tags){ const b = button(t, "", () => { pick(t); draw(); }); draws.push(() => b.setAttribute("aria-pressed", String(isOn(t)))); c.append(b); } return c; };
+    const sets = new Map();
+    for (const x of both){ const k = JSON.stringify(x.tags); sets.set(k, [...(sets.get(k) || []), x]); }
+    for (const list of sets.values()){
+      if (list.length > 1) box.append(el("p", "lbl", `All ${group(list.length)} with ${list[0].tags.join(" + ")}`), row(list[0].tags, t => list.every(x => chosen.get(x.id) === t), t => list.forEach(x => chosen.set(x.id, t))));
+      for (const x of list){ const l = byId.get(x.id); box.append(el("p", "", `${nameOf(l)}, ${rand(l.cents)}, ${day(l.posted)}`), row(x.tags, t => chosen.get(x.id) === t, t => chosen.set(x.id, t))); }
+    }
+    box.append(save); draw();
+    return box;
+  } });
+
+  // ---- gaps between balances (SPEC.md §7): worked out on reading; only a note about one is kept ----
+  const allGaps = () => gapsKept || (gapsKept = [...accounts.keys()].flatMap(id => gaps(id, lines, balances)));
+  const openGaps = () => allGaps().filter(g => isNew(annOf(gapId(g))));
+  const gapSay = b => b.from === b.to ? `${rand(Math.abs(b.cents))} unexplained on ${day(b.from)}` : `${rand(Math.abs(b.cents))} unexplained between ${day(b.from)} and ${day(b.to)}`;
+  async function settleGap(g){
+    const id = gapId(g), was = annOf(id), note = await ui.sheet({ title: gapSay(g), text: "Say what it was. Both figures stay as the bank gave them, and no line is made up.", body: close => {
+      const box = el("div", "kj-form"), t = el("textarea"), b = button("Settle it", "primary big", () => { const v = t.value.trim(); if (v) close(v); else t.focus(); });
+      t.setAttribute("aria-label", "What it was"); t.maxLength = 2000; t.value = (was || {}).note || "";
+      box.append(t, b);
+      return box;
+    } });
+    if (!note) return;
+    write(id, { ...blank("gap"), note, status: "reviewed", statusBy: "me" });
+    ui.echo($("echoHost"), { who: "Settled", say: gapSay(g), undo: () => write(id, was || null) });
   }
 
   // The tag sheet. Resolves the changed annotation, or null when it was left alone.
   function tagSheet(line){
     let ann = annOf(line.id) || blank("line");
-    const lensTags = new Set(LENSES.flatMap(l => l.tags));
-    // Every tag in use, the most used first, so the list settles into Kenny's own words.
-    const used = new Map();
-    for (const a of anns.values()) for (const t of Object.keys(a.tags)) if (!lensTags.has(t)) used.set(t, (used.get(t) || 0) + 1);
-    const names = [...used].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+    const lensTags = new Set([KIND, ...inForce()].flatMap(l => l.tags)), names = tagsInUse().filter(t => !lensTags.has(t));
     return ui.sheet({ title: nameOf(line), text: `${rand(line.cents)} · ${day(line.posted)}`, body: close => {
-      const box = el("div"), draw = () => {
+      const box = el("div", "kj-form"), draw = () => {
         const seg = el("div", "seg"), kind = kindOf(line, ann);
         for (const t of KIND.tags){
-          const b = button(t[0].toUpperCase() + t.slice(1), "", () => { ann = addTag(ann, t); draw(); });
+          const b = button(cap(t), "", () => { ann = addTag(ann, t, lenses); draw(); });
           b.setAttribute("aria-pressed", String(kind.tag === t));
           seg.append(b);
         }
-        const chips = el("div", "chips");
-        for (const t of [...new Set([...names, ...Object.keys(ann.tags).filter(t => !lensTags.has(t))])]){
-          const b = button(t, "", () => { ann = t in ann.tags ? dropTag(ann, t) : addTag(ann, t); draw(); });
-          b.setAttribute("aria-pressed", String(t in ann.tags));
-          chips.append(b);
-        }
-        const form = el("div", "kj-new"), input = el("input");
-        input.type = "text"; input.placeholder = "A new tag"; input.maxLength = 30; input.autocapitalize = "none"; input.enterKeyHint = "done";
-        input.setAttribute("aria-label", "A new tag");
-        const add = () => { const t = tagName(input.value); if (!t) return false; if (!names.includes(t) && !lensTags.has(t)) names.unshift(t); ann = addTag(ann, t); draw(); return true; };
-        input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); add(); } });
-        form.append(input, button("Add", "", add));
-        // A tag typed and not added is still meant: Done takes it too.
-        const done = button("Done", "primary big", () => { add(); close(ann); });
-        done.style.marginTop = "14px";
-        box.replaceChildren(el("p", "lbl", "Kind"), seg, el("p", "lbl", "Tags"), chips, form, done);
-        box.children[2].style.marginTop = "14px"; if (chips.children.length) form.style.marginTop = "10px";
+        const chips = tags => {
+          const host = el("div", "chips");
+          for (const t of tags){
+            const b = button(t, "", () => { ann = has(ann.tags, t) ? dropTag(ann, t) : addTag(ann, t, lenses); draw(); });
+            b.setAttribute("aria-pressed", String(has(ann.tags, t)));
+            host.append(b);
+          }
+          return host;
+        };
+        const { form, add } = tagAdder(t => { if (!names.includes(t) && !lensTags.has(t)) names.unshift(t); ann = addTag(ann, t, lenses); draw(); });
+        const free = [...new Set([...names, ...Object.keys(ann.tags).filter(t => !lensTags.has(t))])];
+        box.replaceChildren(el("p", "lbl", "Kind"), seg,
+          ...inForce().filter(l => l.tags.length).flatMap(l => [el("p", "lbl", l.name + (l.state === "trial" ? " · on trial" : "")), chips(l.tags)]),
+          el("p", "lbl", "Other tags"), ...(free.length ? [chips(free)] : []), form,
+          button("Done", "primary big", () => { add(); close(ann); }));
       };
       draw();
       return box;
@@ -243,17 +562,16 @@
   }
   function breakCards(list){
     return list.map(b => {
-      const c = el("div", "card kj-card"), p = el("p", "", b.from === b.to ? `${rand(Math.abs(b.cents))} unexplained on ${day(b.from)}` : `${rand(Math.abs(b.cents))} unexplained between ${day(b.from)} and ${day(b.to)}`);
+      const c = el("div", "card kj-card"), p = el("p", "", gapSay(b));
       p.style.fontWeight = "600";
       c.append(p, el("p", "note", `${accountName(b.account)}: the balance doesn't follow from one line to the next. A statement covering those days should settle it.`));
       c.style.marginTop = "12px";
       return c;
     });
   }
-  const breaksNow = () => [...accounts.keys()].flatMap(id => chain(lines.filter(l => l.account === id)).breaks.map(b => ({ ...b, account: id })));
 
   // ---- the screens ----
-  const PAGES = ["today", "queue", "item", "upload"];
+  const PAGES = ["today", "queue", "item", "upload", "rules", "lenses"];
   function go(to, id = null){
     if (to === page && id === itemId) return;
     history.pushState({ page: to, id }, "");
@@ -261,7 +579,7 @@
   }
   function show(to, id = null){
     page = PAGES.includes(to) ? to : "today"; itemId = id;
-    if (page === "queue") shown = PAGE;
+    if (page === "queue") shown = PAGE; else if (page !== "item") offer = null;
     render();
     $("main").scrollTop = 0;
   }
@@ -275,18 +593,27 @@
     for (const p of PAGES) $(p + "Page").classList.toggle("hidden", gated || !!waiting.size || p !== page);
     document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.page === page; b.classList.toggle("sel", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
     if (gated || waiting.size) return;
-    ({ today: renderToday, queue: renderQueue, item: renderItem, upload(){} })[page]();
+    ({ today: renderToday, queue: renderQueue, item: renderItem, rules: renderRules, lenses: renderLenses, upload(){} })[page]();
   }
 
   function renderToday(){
     $("firstRun").classList.toggle("hidden", !!lines.length);
     $("todayBody").classList.toggle("hidden", !lines.length);
     if (!lines.length) return;
-    const n = lines.filter(l => isNew(annOf(l.id))).length;
+    const broken = openGaps(), n = lines.filter(l => isNew(annOf(l.id))).length + broken.length;
     $("count").textContent = group(n);
-    $("countSay").textContent = n === 1 ? "line to look at" : n ? "lines to look at" : "all looked at";
+    $("countSay").textContent = n === 1 ? "thing to look at" : n ? "things to look at" : "all looked at";
     $("clearBtn").classList.toggle("hidden", !n);
-    $("breaks").replaceChildren(...breakCards(breaksNow()));
+    $("breaks").replaceChildren(...breakCards(broken));
+    $("standRows").replaceChildren(...[...accounts.keys()].map(id => {
+      const s = standing(id, lines, balances), li = el("li"), who = el("span", "who");
+      const l2 = el("div", "l2", !s.known ? "No balance has come in yet" : `As of ${day(s.on)}, ${SOURCE[s.source] || s.source}${s.after ? `, and ${count(s.after, "line")} since` : ""}`);
+      l2.style.whiteSpace = "normal";
+      who.append(el("div", "l1", accountName(id)), l2);
+      li.append(who, el("span", "kj-stand" + (s.known ? "" : " off"), s.known ? rand(s.cents, false) : "Not known"));
+      return li;
+    }));
+    renderView();
     const from = yesterday(), since = lines.filter(l => l.posted >= from), t = totals(since, annOf);
     $("outFig").textContent = rand(t.out, false);
     $("inFig").textContent = rand(t.in, false);
@@ -301,20 +628,106 @@
     }));
   }
 
+  // View by (SPEC.md §5): spending in a period by one lens. Lenses on trial come after, and say so.
+  function renderView(){
+    const on = inForce().sort((a, b) => (a.state === "trial") - (b.state === "trial")), lens = on.find(l => l.id === viewLens) || on[0];
+    $("viewLens").replaceChildren(...on.map(l => {
+      const b = button(l.name, "", () => { viewLens = l.id; renderView(); });
+      if (l.state === "trial") b.append(el("small", "", "on trial"));
+      b.setAttribute("aria-pressed", String(l === lens));
+      return b;
+    }));
+    document.querySelectorAll("#viewSpan button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.span === viewSpan)));
+    const now = new Date(), month = isoOf(new Date(now.getFullYear(), now.getMonth() - (viewSpan === "last" ? 1 : 0), 1)).slice(0, 7);
+    const span = viewSpan === "all" ? lines : lines.filter(l => l.posted.startsWith(month));
+    if (!lens){ $("viewRows").replaceChildren(); $("viewSay").textContent = "Every lens is retired. Lenses can bring one back."; return; }
+    const { rows, none, cents } = totalsBy(lens, span, annOf), all = [...rows.filter(r => r.count).sort((a, b) => a.cents - b.cents), ...(none.count ? [{ ...none, tag: "none yet", none: true }] : [])];
+    const most = Math.max(1, ...all.map(r => Math.abs(r.cents)));
+    $("viewRows").replaceChildren(...all.map(r => {
+      const li = el("li", r.none ? "none" : ""), top = el("div", "top"), track = el("div", "track"), bar = el("i");
+      top.append(el("span", "", r.tag), el("b", "", rand(-r.cents, false)));
+      bar.style.width = Math.abs(r.cents) / most * 100 + "%"; track.append(bar);
+      li.append(top, track, el("p", "note", count(r.count, "line") + (r.guessed ? `, ${rand(-r.guessed, false)} of it unsure: a guess` : "")));
+      return li;
+    }));
+    // Today's Out takes refunds off and a lens totals spending alone: say both, so the two agree in sight.
+    const out = totals(span, annOf).out, back = -cents - out;
+    $("viewSay").textContent = !all.length ? "Nothing spent in that time."
+      : `${rand(-cents, false)} spent${back ? `. With ${rand(back, false)} refunded, ${rand(out, false)} went out` : ""}.` + (lens.tags.length ? "" : ` ${lens.name} has no tags yet: add them under Lenses.`);
+  }
+
+  // The queue's question (engine.js picks it) and the buttons that answer it.
+  function asking(l){
+    const q = question(l, annOf(l.id), { lenses, rules, alike: kin.get(likeness(l)) || [], annOf });
+    const sheet = (label, cls) => button(label, cls, async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); });
+    const say = t => button(cap(t), "", () => review(l, addTag(annOf(l.id) || blank("line"), t, lenses), cap(t)));
+    const right = () => button("Looks right", "", () => review(l, annOf(l.id) || blank("line")));
+    if (!q) return { text: "Does this look right?", answers: [sheet("Tag…", "quiet"), right()] };
+    const two = q.lens.tags.length === 2, other = two && q.lens.tags.find(t => t !== q.tag);
+    if (!q.tag) return two ? { text: `${cap(q.lens.tags[0])} or ${q.lens.tags[1]}?`, answers: [sheet("Tag…", "quiet"), ...q.lens.tags.map(say)] }
+      : { text: `No tag from ${q.lens.name} yet.`, answers: [right(), sheet("Tag…", "")] };
+    const why = { guess: "That's a guess.", alike: q.count === 1 ? "One like it was." : `${group(q.count)} like it were.`, rule: q.rule && `The rule for ${q.rule.name} nearly fits.` }[q.because];
+    return { text: `${cap(q.tag)}? ${why}`, answers: [...(two ? [sheet("Tag…", "quiet"), say(other)] : [sheet("Something else…", "quiet")]), say(q.tag)] };
+  }
+  function gapItem(g){
+    const a = annOf(gapId(g)), c = el("div", "card" + (a ? "" : " kj-card")), p = el("p", "", gapSay(g)), row = el("div", "row");
+    p.style.fontWeight = "600";
+    c.append(p, el("p", "note", accountName(g.account) + (a && a.note ? ": " + a.note : ": a statement covering those days should settle it.")));
+    if (isNew(a)) row.append(button("Upload…", "quiet", toUpload), button("Settle with a note…", "", () => settleGap(g)));
+    else row.append(button("Change the note…", "quiet", () => settleGap(g)), button("Back to the queue", "", () => write(gapId(g), null)));
+    c.append(row); c.style.marginTop = "10px";
+    return c;
+  }
   function renderQueue(){
     document.querySelectorAll("#queueSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.q === queueTab)));
-    const list = lines.filter(l => isNew(annOf(l.id)) === (queueTab === "new")), now = list.slice(0, shown);
+    const inTab = id => isNew(annOf(id)) === (queueTab === "new");
+    // Lines are newest first already; a gap goes with the day it showed up on, before that day's lines.
+    const list = [...allGaps().filter(g => inTab(gapId(g))).map(gap => ({ gap, on: gap.to })), ...lines.filter(l => inTab(l.id)).map(line => ({ line, on: line.posted }))]
+      .sort((a, b) => a.on < b.on ? 1 : a.on > b.on ? -1 : 0);
+    $("offerHost").replaceChildren(...offerCard());
     $("moreBtn").classList.toggle("hidden", list.length <= shown);
     if (!list.length) return $("queueList").replaceChildren(el("p", "empty", queueTab === "done" ? "Nothing reviewed yet." : lines.length ? "The queue is clear." : "Nothing here yet. Upload a statement from Today."));
-    $("queueList").replaceChildren(...now.map(l => {
+    $("queueList").replaceChildren(...list.slice(0, shown).map(({ gap, line: l }) => {
+      if (gap) return gapItem(gap);
       const c = el("div", "kj-item"), row = el("div", "row"), tags = tagRow(l, true);
       c.append(openButton(l));
       if (tags.children.length) c.append(tags);
-      row.append(button("Tag…", "quiet", async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); }));
-      if (queueTab === "new") row.append(button("Looks right", "", () => review(l, annOf(l.id) || blank("line"))));
+      if (queueTab === "new"){ const { text, answers } = asking(l); c.append(el("p", "kj-ask", text)); row.append(...answers); }
+      else row.append(button("Tag…", "quiet", async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); }));
       c.append(row);
       return c;
     }));
+  }
+
+  // A row whose whole width opens its sheet.
+  function openRow(title, subs, fn){
+    const li = el("li", "kj-line"), b = button("", "kj-open", fn), who = el("span", "who");
+    who.append(el("div", "full", title), ...subs.filter(Boolean).map(t => { const d = el("div", "l2", t); d.style.whiteSpace = "normal"; return d; }));
+    b.append(who); li.append(b);
+    return li;
+  }
+  const FROM = { tag: "from a line you tagged", hand: "made here", session: "from a session" };
+  function renderRules(){
+    const n = dealtWith(lines, rules, lenses);
+    $("share").textContent = lines.length ? Math.floor(n / lines.length * 100) + "%" : "0%";
+    $("shareSay").textContent = lines.length ? `${group(n)} of ${count(lines.length, "line")}, with no help` : "of the lines, once there are some";
+    $("runBtn").classList.toggle("hidden", !rules.length || !lines.length);
+    $("ruleRows").replaceChildren(...(rules.length ? rules.map(r => {
+      const words = inWords(r, accountName), did = [...anns.values()].filter(a => touchedBy(r.id, a)).length, from = r.from || {};
+      return openRow(cap(words.when), [cap(words.then) + ".", (r.enabled === false ? "Switched off. " : "") + `${did ? "Touched " + count(did, "line") : "No line touched"}, ${FROM[from.how] || "made here"}${from.at ? " on " + day(isoOf(new Date(from.at))) : ""}.`], () => editRule(r));
+    }) : [el("li", "empty", "No rules yet. Tag a line in the queue and one is offered, or make one here.")]));
+  }
+  function renderLenses(){
+    const block = (title, list, extra = []) => {
+      if (!list.length && !extra.length) return [];
+      const ul = el("ul", "rows");
+      ul.append(...extra, ...list.map(l => openRow(l.name, [l.tags.length ? l.tags.join(", ") : "No tags yet", l.state === "kept" && l.asked && "Asked in the queue"], () => editLens(l))));
+      return [el("h2", "lbl sect", title), ul];
+    };
+    const kind = el("li"), who = el("span", "who"), l2 = el("div", "l2", KIND.tags.join(", ") + ". Built in: from the amount, unless a rule or you say.");
+    l2.style.whiteSpace = "normal"; who.append(el("div", "l1", KIND.name), l2); kind.append(who);
+    const of = state => lenses.filter(l => l.state === state);
+    $("lensRows").replaceChildren(...block("Kept", of("kept"), [kind]), ...block("On trial", of("trial")), ...block("Retired", of("retired")));
   }
 
   function renderItem(){
@@ -333,7 +746,8 @@
     fact("From", up && `${up.format.toUpperCase()} uploaded ${when(up.at)}`);
     raw.append(facts);
 
-    const top = el("div", "card"), kind = kindOf(l, a), others = Object.keys(a.tags).filter(t => !KIND.tags.includes(t));
+    const top = el("div", "card"), kind = kindOf(l, a), inLens = inForce().map(n => [n, n.tags.filter(t => has(a.tags, t))]).filter(([, ts]) => ts.length);
+    const others = Object.keys(a.tags).filter(t => !KIND.tags.includes(t) && !inLens.some(([, ts]) => ts.includes(t)));
     const lens = (name, tags) => {
       const box = el("div", "kj-lens"), row = el("div", "tags");
       for (const [t, by] of tags){ const s = el("span", "", t); s.append(el("small", "", byWord(by))); row.append(s); }
@@ -341,6 +755,7 @@
       return box;
     };
     top.append(el("p", "lbl", "On top: yours to change"), lens(KIND.name, [[kind.tag, kind.by]]));
+    for (const [n, ts] of inLens) top.append(lens(n.name + (n.state === "trial" ? " (on trial)" : ""), ts.map(t => [t, a.tags[t]])));
     if (others.length) top.append(lens("Tags", others.map(t => [t, a.tags[t]])));
     const row = el("div", "row"), label = el("label", "", "Note"), note = el("textarea");
     // On a touch screen the note only loses focus after the tap: save it first, or the tap's own
@@ -354,6 +769,8 @@
     let kept = a.note;
     note.addEventListener("blur", () => { const v = note.value.trim(); if (v === kept) return; kept = v; write(l.id, { ...(annOf(l.id) || blank("line")), note: v }); });
     top.append(label, note, el("p", "note", a.status === "reviewed" ? "Reviewed by you." : a.status === "auto" ? "Reviewed by a rule." : "Not reviewed yet."), row);
+    const draft = draftRule(l, Object.keys(a.tags).filter(t => a.tags[t] === "me"));
+    if (draft){ const b = act("Make a rule from this…", "quiet wide", () => editRule(draft, "tag")); b.style.marginTop = "12px"; top.append(b); }
 
     const linked = el("div", "card");
     linked.append(el("p", "lbl", "Linked"), el("p", "note", "Nothing linked to this line."));
@@ -383,10 +800,19 @@
       const all = new Map(lines.filter(l => l.account === account).concat(have.filter(l => l.account === account)).map(l => [l.id, l]));
       for (const l of st.lines) if (!all.has(l.id) || all.get(l.id).balance === null) all.set(l.id, l);
       const { ok, breaks } = chain([...all.values()]), chainOk = st.format === "csv" ? ok : null;
-      const ops = fresh.map(({ id: lid, ...l }) => ({ set: mine(`lines/${lid}`), data: { ...l, upload: id } }));
-      if (st.closing){
-        const b = { account, on: st.closing.on, cents: st.closing.cents, source: "upload" }, bid = await balanceId(b);
-        if (!(await cloud.load(mine(`balances/${bid}`)))) ops.push({ set: mine(`balances/${bid}`), data: { ...b, ref: id } });
+      // The rules run as the lines arrive. A line and what the rules put on it land together: a line
+      // that is here already is never looked at again by an upload.
+      const byRule = new Map(rerun(fresh, annOf, rules, lenses).map(x => [x.id, x.ann])), dealt = [...byRule.values()].filter(a => a.status === "auto").length;
+      const groups = fresh.map(({ id: lid, ...l }) => [{ set: mine(`lines/${lid}`), data: { ...l, upload: id } },
+        ...(byRule.has(lid) ? [{ set: mine(`annotations/${lid}`), data: byRule.get(lid) }] : [])]);
+      // The balance the file ends on, as its own fact: an OFX says it, and a CSV's is needed when its last
+      // line is already here without one (it came from an OFX, and a raw line is never changed).
+      const ops = [], last = st.lines.at(-1), kept = have.find(l => l.id === last.id);
+      const ends = st.closing || (kept && kept.balance === null && last.balance !== null ? { on: last.posted, cents: last.balance } : null);
+      if (ends){
+        const b = { account, on: ends.on, cents: ends.cents, source: "upload" }, bid = await balanceId(b);
+        // `after` only when the balance is of the last line's own day: a later one may cover lines not in the file.
+        if (!(await cloud.load(mine(`balances/${bid}`)))) ops.push({ set: mine(`balances/${bid}`), data: { ...b, ref: id, ...(ends.on === last.posted && { after: last.id }) } });
       }
       if (!(await cloud.load(mine(`accounts/${account}`)))){ const { id: _, ...a } = st.account; ops.push({ set: mine(`accounts/${account}`), data: a }); }
       // An upload is named by its file, so the same file again is the same upload.
@@ -394,9 +820,9 @@
       if (!again) ops.push({ set: mine(`uploads/${id}`), data: { account, at, format: st.format, sha256: st.sha256, lines: st.lines.length,
         from: st.from, to: st.to, added: fresh.length, known: st.lines.length - fresh.length, chainOk } });
       ops.push({ save: mine(`feeds/statement-${account}`), data: { kind: "statement", account, lastTry: at, lastOk: at, lastError: "" } });
-      for (let i = 0; i < ops.length; i += STEP) await cloud.batch(ops.slice(i, i + STEP));
+      for (const b of pack([...groups, ops])) await cloud.batch(b);
       clearTimeout(slow);
-      tell(...result(st, fresh.length, chainOk, breaks.map(b => ({ ...b, account }))));
+      tell(...result(st, fresh.length, dealt, chainOk, breaks.map(b => ({ ...b, account }))));
     } catch (e){
       clearTimeout(slow);
       const msg = e instanceof StatementError ? e.message
@@ -409,11 +835,11 @@
       if (whose && navigator.onLine !== false) cloud.save(mine(`feeds/statement-${whose}`), { kind: "statement", account: whose, lastTry: at, lastError: msg }).catch(() => {});
     } finally { busy = false; $("chooseBtn").disabled = false; }
   }
-  function result(st, added, chainOk, breaks){
-    const tiles = el("div", "tiles"), tile = (n, say, on) => { const t = el("div", "tile" + (on ? " on" : "")); t.append(el("b", "", group(n)), el("span", "lbl", say)); tiles.append(t); };
-    tile(st.lines.length, "In the file"); tile(st.lines.length - added, "Already here"); tile(added, "New", true);
+  function result(st, added, dealt, chainOk, breaks){
+    const tiles = el("div", "tiles kj-two"), tile = (n, say, on) => { const t = el("div", "tile" + (on ? " on" : "")); t.append(el("b", "", group(n)), el("span", "lbl", say)); tiles.append(t); };
+    tile(st.lines.length, "In the file"); tile(st.lines.length - added, "Already here"); tile(added, "New", true); tile(dealt, "Done by rules");
     const say = el("p", "note", `${st.account.name}, ${st.from === st.to ? day(st.from) : day(st.from) + " to " + day(st.to)}.`);
-    const next = added ? button("To the queue", "primary big wide", () => go("queue")) : button("Back to Today", "wide", () => go("today"));
+    const next = added > dealt ? button("To the queue", "primary big wide", () => go("queue")) : button("Back to Today", "wide", () => go("today"));
     next.style.marginTop = "14px";
     const sums = chainOk === true ? [el("p", "note", "The balance adds up, line by line.")]
       : chainOk === null ? [el("p", "note", "An OFX has no running balance, so nothing proves it is whole. The bank's CSV does."), ...breakCards(breaks)]
@@ -469,6 +895,10 @@
   tap($("clearBtn"), () => { queueTab = "new"; go("queue"); });
   tap($("uploadBtn"), toUpload); tap($("firstBtn"), toUpload);
   tap($("chooseBtn"), () => $("stFile").click());
+  tap($("lensesBtn"), () => go("lenses")); tap($("lensesBack"), () => history.back());
+  tap($("newRuleBtn"), () => editRule({ when: {}, then: { review: true } })); tap($("newLensBtn"), () => editLens(null));
+  tap($("runBtn"), () => toast(changedSay(applyRules(rules))));
+  document.querySelectorAll("#viewSpan button").forEach(b => tap(b, () => { viewSpan = b.dataset.span; renderView(); }));
   tap($("itemBack"), () => history.back()); tap($("uploadBack"), () => history.back());
   tap($("moreBtn"), () => { shown += PAGE; render(); });
   document.querySelectorAll("#tabs button").forEach(b => tap(b, () => go(b.dataset.page)));
@@ -501,19 +931,24 @@
     unsubs.forEach(u => { try { u(); } catch {} });
     unsubs = []; run++; me = null;
     lines = []; byId = new Map(); anns = new Map(); accounts = new Map(); uploads = new Map(); feeds = [];
-    waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds"] : []);
+    rules = []; lenses = withStarters([]); balances = []; kin = new Map(); gapsKept = null; offer = null; viewLens = "";
+    waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds", "rules", "lenses", "balances"] : []);
     history.replaceState({ page: "today", id: null }, "");
     page = "today"; itemId = null;
-    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren();
+    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren(); $("offerHost").replaceChildren(); $("ruleRows").replaceChildren(); $("lensRows").replaceChildren();
     mountAccount();
     render();
     if (!user) return;
     const now = run, asMap = rows => new Map(rows.map(({ id, _updatedAt, ...r }) => [id, r]));
     const take = {
       // Newest first, and within a day the last one posted first, as the bank lists them.
-      lines(rows){ lines = rows.sort((a, b) => a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : b.seq - a.seq); byId = new Map(lines.map(l => [l.id, l])); },
+      lines(rows){ lines = rows.sort((a, b) => a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : b.seq - a.seq); byId = new Map(lines.map(l => [l.id, l])); gapsKept = null;
+        kin = new Map(); for (const l of lines){ const k = likeness(l); kin.has(k) ? kin.get(k).push(l) : kin.set(k, [l]); } },
       annotations(rows){ anns = asMap(rows); },
-      accounts(rows){ accounts = asMap(rows); },
+      accounts(rows){ accounts = asMap(rows); gapsKept = null; },
+      balances(rows){ balances = rows; gapsKept = null; },
+      rules(rows){ rules = rows.map(({ _updatedAt, ...r }) => r).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.id < b.id ? -1 : 1)); },
+      lenses(rows){ lenses = withStarters(rows.map(({ _updatedAt, ...r }) => r)); },
       uploads(rows){ uploads = asMap(rows); },
       feeds(rows){ feeds = rows; },
     };

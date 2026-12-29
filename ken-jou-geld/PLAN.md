@@ -1,9 +1,9 @@
 # Ken Jou Geld — working doc for the build sessions
 
-**Status (2026-12-29):** Session 1 is built (0.1.0): the store, the upload, a queue cleared by hand.
-The design session's research, the findings from the first real statement, the reasons behind each
-decision and Session 1's handover are in [`HISTORY.md`](HISTORY.md). **Next: Session 2, on Kenny's
-go-ahead.** A shipped session moves to the history with its handover note
+**Status (2026-12-29):** Sessions 1 and 2 are built (0.2.0): the store and the upload, then rules, lenses,
+the queue's question and balances. The research, the findings from the first real statement, the
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 3,
+on Kenny's go-ahead.** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -44,27 +44,25 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - **The app holds every line and annotation in memory** (`watchList` on the whole collection): fine
   for years of one person's lines, and what running rules over history needs. The connector reads
   on a server and should not copy it: ask by date (`where` takes a range on one field).
-- **An item with no annotation is new.** Nothing writes an annotation on upload.
+- **An item with no annotation is new.** An upload writes one only where a rule did something, in
+  the same batch as its line: a line already here is never looked at again by an upload.
 - **Write an annotation whole** (`cloud.batch` with `set`): a merge leaves a removed tag behind.
 - **A raw item that exists refuses the whole batch it is in.** Ask which ids are here first.
 - **A line from an OFX never gets a balance**, even when a CSV of the same days follows: raw is
-  written once. `chain()` carries its amount instead. Only an OFX writes a `balances/` record;
-  a CSV's balances are on its lines.
+  written once. `chain()` carries its amount instead. An OFX writes a `balances/` record, and
+  so does a CSV whose last line is already here without one; else a CSV's balances are on its lines.
 - **`n` and `seq` count from the oldest line of the day.** The bank's files run newest first.
 - **Try it:** `ken-jou-geld/tools/invent.mjs` makes the `?mock` seed and statement files to upload
-  (`--files <folder outside the repo>`). The proof is `shared/proofs/ken-jou-geld-upload.mjs`.
-- **The first upload puts about two months in the queue.** Until Session 2's rules there is no way
-  to clear it but one at a time.
+  (`--files <folder outside the repo>`). The proofs are `shared/proofs/ken-jou-geld-upload.mjs` and `ken-jou-geld-engine.mjs`.
+- **A changed or deleted rule means a rerun of all of them** (`rerun`, only what changed is written).
+  A changed lens reruns nothing: the next run applies it.
+- **The starting lenses are in `engine.js`** (`withStarters`), stored only once changed: the connector
+  must read lenses through it. The queue's question, a rule in words and a proposed rule are there too.
+- **Gaps and standings are worked out on reading.** Only the note that settles a gap is stored
+  (`gapId`, an annotation `of: "gap"`), so not every annotation belongs to a line.
+- **Saving a rule tries it on every line twice:** 0.25 s on the laptop for 3 600 lines and 80 rules.
 
-## Session 2 — The engine: rules, lenses and the first loop
-
-- [ ] `engine.js` with tests: tags and lenses (one tag per lens; me beats a rule beats a guess;
-      a refused tag stays refused; trial, kept, retired), rules as records (`SPEC.md` §4), run on arrival, run over history.
-- [ ] Rules screen with the share of lines rules deal with; saving a rule says what it would touch.
-- [ ] Lenses screen and View by on Today. The three starting lenses; the `what` tags are drafted
-      with Kenny from his own data, in the app, never in the repo.
-- [ ] Queue: the question per item, from the asked lens and the nearest rule.
-- [ ] Balances (`SPEC.md` §7): where each account stands on Today, and a gap as a queue item.
+## Session 2 — built 2026-12-29, 0.2.0: in the history
 
 ## Session 3 — The connector
 
@@ -94,6 +92,8 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 5 — Expected items and "this week"
 
+- [ ] Settle whose tag `expected` is on a matching line (not Kenny's, a rule's or a guess: a provenance
+      of its own, or a real rule). `matchExpected` only reports; a rule's `then.expected` is kept by its sheet, not offered.
 - [ ] `expected/` records, proposed from history, confirmed in a session; `save_expected`.
 - [ ] This week on Today and in `briefing`; "not gone off yet".
 
@@ -117,11 +117,13 @@ ships, the gap in the app is closed with the version.
 
 ## Parked
 
-Splitting a line; net worth over time from balances; a second bank; sign-in for a second person;
+Reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; a second bank; sign-in for a second person;
 automatic backups; prices and valuations for investments.
 
 ## Owner steps outstanding
 
+- **The `what` tags:** add about a dozen under Today, View by, Lenses, What (a session can draft them with
+  Kenny, never in the repo). Until then the queue has no tag to ask for.
 - **The bank's id test:** download the OFX again on another day. Only the first pair was there for
   Session 1, so any session with both compares the ids. Nothing waits on it: the line id never
   uses the bank's.

@@ -217,3 +217,52 @@ phone or against real Firestore by the session: the rules were proved on the emu
 
 **Colour:** the plan gave this app coral, which Window Runner already has. It ships in coral, and
 `shared/DESIGN.md` now says the ramp is used up and coral is shared.
+
+---
+
+*Moved from the plan on 2026-12-29, when it shipped:*
+
+## Session 2 — The engine: rules, lenses and the first loop
+
+- [x] `engine.js` with tests: tags and lenses (one tag per lens; me beats a rule beats a guess;
+      a refused tag stays refused; trial, kept, retired), rules as records (`SPEC.md` §4), run on arrival, run over history.
+- [x] Rules screen with the share of lines rules deal with; saving a rule says what it would touch.
+- [x] Lenses screen and View by on Today. The three starting lenses; the `what` tags are drafted
+      with Kenny from his own data, in the app, never in the repo. (The place for them is built; the
+      tags themselves are Kenny's step, still open.)
+- [x] Queue: the question per item, from the asked lens and the nearest rule.
+- [x] Balances (`SPEC.md` §7): where each account stands on Today, and a gap as a queue item.
+
+### Session 2 handover (2026-12-29, 0.2.0)
+
+**Built:** `engine.js` came first, in a session of its own (commit `0e12acc`); this one put it to
+work. Rules run on upload and over history, the Rules and Lenses screens, View by, the queue's
+question, a hand tag offered as a rule, where each account stands, and gaps as queue items. No
+security rule changed: Session 1's block already covered every collection. The version bump also
+covers the engine's earlier change, which had shipped without one.
+
+**Decided while building** (in `SPEC.md` where it lasts):
+- The starting lenses live in code until changed, so nothing is written on a first open and two
+  phones cannot both seed them. `what` is kept and asked but empty; the other two start on trial.
+- The share of lines dealt with counts what the rules would review alone. Counting what they did
+  review would never credit a rule for lines Kenny had cleared before it existed.
+- A hand tag is not offered as a rule when lines alike were given different tags by hand: the
+  first statement had a merchant whose name could not say which of two services a line was for.
+- A proposed rule matches on "starts with", with only trailing references dropped. Cutting at the
+  first number would have made one rule out of every line that begins with the same bank wording.
+- View by counts spending and Today's Out takes refunds off, so View by says both figures. The
+  alternative, netting refunds into a lens, would give a tag a total its lines don't add up to.
+- A changed lens does not rerun the rules, since the spec says it changes no item.
+
+**Two mistakes found in the engine by using it:** it trusted `seq` even when two files had each
+brought half a day, both counting from 1, which made a false gap where `chain()` saw none; now the
+balances decide, and a test holds the two to the same answer. And a first OFX taken at midday
+swallowed the lines that came later that day; a balance now names the last line it covers.
+
+**A CSV after an OFX** proved the lines but left no balance behind, because raw lines are never
+changed. The file's closing balance is now kept as its own fact in that case.
+
+**Left out, on purpose:** reordering rules (the order is the order made), renaming a tag, linking an
+expected item from the rule sheet (Session 5), the email filter (Session 7).
+
+**Not done:** not tried on Kenny's phone or against real Firestore. The `what` tags are Kenny's step.

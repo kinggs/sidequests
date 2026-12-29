@@ -28,7 +28,7 @@ async function upload(p, file){
     await p.locator("#uploadBtn:visible, #firstBtn:visible").first().click(); await p.waitForTimeout(150);
   }
   await p.setInputFiles("#stFile", file); await p.waitForTimeout(600);
-  return (await p.locator("#uploadOut .tile b").allInnerTexts()).map(Number);   // in the file, already here, new
+  return (await p.locator("#uploadOut .tile b").allInnerTexts()).slice(0, 3).map(Number);   // in the file, already here, new (then: done by rules)
 }
 const eq = (a, want) => JSON.stringify(a) === JSON.stringify(want);
 // Every button on show is at least 60px tall (the theme's segments: 56 in a 64px trough), and nothing scrolls sideways (DESIGN.md §5).

@@ -15,6 +15,12 @@
 //   standing(account, lines, balances)                 // what an account holds, or not known
 //   gaps(account, lines, balances)                     // balances its lines don't explain
 //   matchExpected(line, ann, expected)                 // ids of the expected items it looks like
+//   withStarters(records)                              // the stored lenses over the starting ones, in order
+//   question(item, ann, { lenses, rules, alike, annOf })  // what the queue asks about it
+//   draftRule(item, tags)                              // a hand tag as a proposed rule
+//   inWords(rule, accountName)                         // { when, then }: every rule can be said
+//   touchedBy(ruleId, ann), dealtWith(items, rules, lenses)   // what rules did; what they'd do alone
+//   likeness(item), gapId(gap)                         // a key for lines alike; a gap's annotation id
 //
 // `annOf` is a function from an item's id to its annotation, or to nothing when it has none.
 //
@@ -22,7 +28,8 @@
 //   line     { id, account, posted, cents, desc, n, merchant, card, bought, balance }, and `seq`,
 //            its place in the day from the oldest, where the parser gives one
 //   email    { id, gmailId, from, subject, date, cents }: having a gmailId is what makes it one
-//   balance  { id, account, on, cents, source: "upload" | "email" | "me" }
+//   balance  { id, account, on, cents, source: "upload" | "email" | "me", after }: `after`, where there
+//            is one, is the last line it covers, which places it inside its day
 //   ann      { of, tags: { <tag>: "me" | "rule:<id>" | "guess" }, not, note, status, statusBy, links,
 //            expected, expectedBy }
 //   lens     { id, tags, state }
@@ -49,6 +56,8 @@
 //     rerun can't tell a rule's link from the person's. A link with none is taken as the person's.
 //   - Status "new" with statusBy "me" is the person putting it back in the queue: rules leave it.
 //   - A balance is as at the end of its day, unless the account held that amount during the day.
+//   - `seq` orders a day only while no two lines share one: two files that each brought half a day
+//     both count from 1, and then the balances give the order.
 //   - The bank's balance (a line's own, or an upload's) is the one that counts. An email's or a
 //     typed one is compared with it, and stands only while the bank has given none.
 
@@ -57,6 +66,16 @@
 // Kind decides what counts in a total, so it always has an answer: a tag, or else the sign.
 export const KIND = { id: "kind", name: "Kind", tags: ["spending", "income", "transfer", "refund"], builtin: true, state: "kept" };
 export const LENSES = [KIND];
+
+// The lenses to start from (§5). They are stored only once changed: a record with the same id takes
+// over. "what" has no tags here on purpose: they come from the person's own data, in the app.
+export const STARTERS = [
+  { id: "what", name: "What", tags: [], asked: true, state: "kept", builtin: false, order: 1 },
+  { id: "expected", name: "Expected", tags: ["expected", "surprise"], asked: false, state: "trial", builtin: false, order: 2 },
+  { id: "rhythm", name: "Rhythm", tags: ["day to day", "recurring", "once off"], asked: false, state: "trial", builtin: false, order: 3 }
+];
+export const withStarters = records => [...STARTERS.filter(s => !records.some(r => r.id === s.id)), ...records.filter(r => r.id !== KIND.id)]
+  .sort((a, b) => cmp(a.order ?? Infinity, b.order ?? Infinity) || cmp(a.id, b.id));
 
 export const blank = (of = "line") => ({ of, tags: {}, not: [], note: "", status: "new", statusBy: "", links: [], expected: null });
 export const isNew = ann => !ann || ann.status === "new";
@@ -232,6 +251,86 @@ export function dryRun(rule, items, annOf, rules, lenses = LENSES){
   return { count: hit.length, examples: newest.slice(0, 3).map(i => i.id) };
 }
 
+// Did this rule leave anything on the item?
+export const touchedBy = (id, ann) => Boolean(ann) && [...Object.values(ann.tags), ann.statusBy, ann.expectedBy].includes("rule:" + id);
+
+// How many items the rules would review with no help: the first loop's score (§8). Worked out as if
+// each had just arrived, so lines the person cleared before there was a rule count for the rule too.
+export const dealtWith = (items, rules, lenses = LENSES) => items.filter(i => annotate(i, null, rules, lenses).status === "auto").length;
+
+// What a line is called, for finding others like it: its merchant, or its description without the
+// references on the end, which change from month to month while the name does not.
+function called(item){
+  if (item.merchant) return { field: "merchant", text: item.merchant.trim() };
+  const words = String(item.desc ?? "").trim().split(/\s+/);
+  while (words.length > 1 && /\d/.test(words[words.length - 1])) words.pop();
+  return { field: "desc", text: words.join(" ") };
+}
+export const likeness = item => { const { field, text } = called(item); return field + ":" + tidy(text); };
+
+// A tag given by hand as a proposed rule: no id and no order until it is saved, or null when there is
+// nothing to propose. It reviews what it tags, or the queue would never shrink. A surprise is
+// never proposed: a rule that expects one is a contradiction.
+export function draftRule(item, tags){
+  const { field, text } = called(item), give = tags.filter(t => t !== "surprise");
+  return text && give.length ? { name: text, on: "line", when: { [field]: { starts: text } }, then: { tags: give, review: true }, enabled: true } : null;
+}
+
+const money = c => `R ${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, " ")}${c % 100 ? "." + String(c % 100).padStart(2, "0") : ""}`;
+const listed = (list, word) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + ` ${word} ` + list[list.length - 1];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const OPS = { is: "is", starts: "starts with", has: "contains" };
+const texts = name => c => listed(given(c).map(([op, t]) => `${name} ${OPS[op] || op} “${t}”`), "and");
+const WORDS = {
+  merchant: texts("the merchant"), desc: texts("the description"), from: texts("the sender"), subject: texts("the subject"),
+  cents: ({ min, max }) => "the amount is " + (min == null ? `at most ${money(max)}` : max == null ? `at least ${money(min)}` : min === max ? money(min) : `${money(min)} to ${money(max)}`),
+  dir: c => `money goes ${c}`,
+  weekday: c => `it is a ${listed([].concat(c).map(d => DAYS[d]), "or")}`,
+  days: c => c.from === c.to ? `it is day ${c.from} of the month` : `it is day ${c.from} to ${c.to} of the month`,
+  account: (c, name) => `the account is ${name(c)}`,
+  card: c => `the card ends ${c}`,
+  tag: c => `it is tagged ${c}`
+};
+// A rule as a sentence in two halves. Each condition it doesn't know is said too: such a rule never matches.
+export function inWords(rule, accountName = id => id){
+  const then = rule.then || {}, tags = then.tags || [];
+  return {
+    when: listed(given(rule.when).map(([k, c]) => Object.hasOwn(WORDS, k) ? WORDS[k](c, accountName) : `“${k}”, which isn't understood`), "and") || "nothing: it never matches",
+    then: listed([tags.length && "tag it " + listed(tags, "and"), then.expected && "link what was expected", then.review && "mark it reviewed"].filter(Boolean), "and") || "do nothing"
+  };
+}
+
+// ---- the queue's question (§2) ----
+
+// The first kept, asked lens this item has no sure tag from, and the likeliest answer:
+//   { lens, tag, because, rule, count }   because: "guess" | "alike" | "rule", or "" with no likely tag
+// or null when there is nothing to ask but whether it looks right. `alike` is the other items with the
+// same likeness; what the person or a rule said of them counts, guesses don't, and a tie is no
+// answer. The nearest rule is one whose words fit when something else about it (the amount, the day) doesn't.
+export function question(item, ann, { lenses, rules = [], alike = [], annOf }){
+  for (const lens of lenses){
+    if (lens.state !== "kept" || !lens.asked || !lens.tags.length) continue;
+    const has = lensTag(lens, ann), no = (ann && ann.not) || [];
+    if (has && has.by !== "guess") continue;
+    const ask = { lens, tag: "", because: "", rule: null, count: 0 };
+    if (has) return { ...ask, tag: has.tag, because: "guess" };
+    const said = new Map();
+    for (const o of alike){
+      const t = o.id !== item.id && lensTag(lens, annOf(o.id));
+      if (t && t.by !== "guess" && !no.includes(t.tag)) said.set(t.tag, (said.get(t.tag) || 0) + 1);
+    }
+    const [top, next] = [...said].sort((a, b) => b[1] - a[1]);
+    if (top && (!next || top[1] > next[1])) return { ...ask, tag: top[0], because: "alike", count: top[1] };
+    for (const rule of inOrder(rules)){
+      const when = rule.when || {}, tag = ((rule.then || {}).tags || []).find(t => lens.tags.includes(t) && !no.includes(t));
+      const words = Object.fromEntries(["merchant", "desc", "from", "subject"].filter(k => when[k]).map(k => [k, when[k]]));
+      if (tag && rule.enabled !== false && (rule.on || "line") === typeOf(item) && matches(words, item, ann)) return { ...ask, tag, because: "rule", rule };
+    }
+    return ask;
+  }
+  return null;
+}
+
 // ---- expected items (§6) ----
 
 // The expected items a line looks like: its `when`, its account and its amount. Not its days: a debit
@@ -248,7 +347,7 @@ export const matchExpected = (line, ann, expected) => expected.filter(e => e.act
 // ending on the chain's end; where they don't, the day's money still counts but its balances
 // can't be placed, so it has none.
 function daySteps(day){
-  if (day.length === 1 || day.every(l => Number.isFinite(l.seq)))
+  if (day.length === 1 || day.every(l => Number.isFinite(l.seq)) && new Set(day.map(l => l.seq)).size === day.length)
     return [...day].sort((a, b) => a.seq - b.seq).map(l => ({ id: l.id, on: l.posted, cents: l.cents, count: 1, balance: l.balance ?? null }));
   const step = { id: day[0].id, on: day[0].posted, cents: day.reduce((s, l) => s + l.cents, 0), count: day.length, balance: null };
   if (day.some(l => l.balance === null || l.balance === undefined)) return [step];
@@ -276,7 +375,12 @@ function daySteps(day){
 function walk(account, lines, balances){
   const days = new Map(), dayOf = on => days.get(on) || days.set(on, { lines: [], said: [] }).get(on);
   for (const l of lines) if (l.account === account) dayOf(l.posted).lines.push(l);
-  for (const b of balances) if (b.account === account) dayOf(b.on).said.push(b);
+  // A balance that names the last line it covers belongs right after it, the rest at the end of their day.
+  const placed = new Map(), here = new Map(lines.filter(l => l.account === account).map(l => [l.id, l]));
+  for (const b of balances) if (b.account === account){
+    if (b.after && here.has(b.after)) placed.set(b.after, [...(placed.get(b.after) || []), b]);
+    else dayOf(b.on).said.push(b);
+  }
   // `run` is the balance so far, null until something gives one; `rest` is the balance it rests on.
   let run = null, rest = null, last = null, after = 0;
   const found = [];
@@ -292,7 +396,10 @@ function walk(account, lines, balances){
       if (run !== null){ run += s.cents; after += s.count; }
       if (s.balance !== null) hold(s, "upload");
       if (run !== null){ held.add(run); last = s; }
+      for (const b of placed.get(s.id) || []){ hold({ id: b.id, on: b.on, balance: b.cents }, b.source); held.add(run); }
+      placed.delete(s.id);
     }
+    for (const l of day.lines) day.said.push(...(placed.get(l.id) || []));   // a day with no order to place them in
     // The bank's first, so an email or a typed balance is held against it and not the reverse.
     const said = day.said.sort((a, b) => cmp(a.source !== "upload", b.source !== "upload") || cmp(a.id, b.id));
     for (const b of said) if (run === null || b.cents === run || !held.has(b.cents)) hold({ id: b.id, on: b.on, balance: b.cents }, b.source);
@@ -312,3 +419,7 @@ export function standing(account, lines, balances){
 // after, before, source }. `cents` is what nobody can explain, negative when money went missing;
 // `after` and `before` are the ids either side; `source` is who gave the later balance.
 export const gaps = (account, lines, balances) => walk(account, lines, balances).found;
+
+// A gap is worked out, never stored, so what the person says about it is kept under this id. The cents
+// are in it: if the difference changes, it is a new question.
+export const gapId = g => `gap-${g.before}-${g.cents}`;

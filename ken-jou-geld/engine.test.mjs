@@ -349,3 +349,99 @@ test("a balance the account held during the day is not a disagreement", () => {
   assert.deepEqual(E.gaps("a1", lines, [bal("mid", "2031-05-14", 900)]), []);
   assert.equal(E.standing("a1", lines, [bal("mid", "2031-05-14", 900)]).cents, 800);
 });
+
+test("a balance that names its last line stands right after it, even with more lines that day", () => {
+  // The bank said 1000 after line a; b came later the same day. With no `after` it would swallow b.
+  const day = [line("a", { cents: -100, seq: 1 }), line("b", { cents: -300, seq: 2 })], next = line("c", { posted: "2031-05-15", cents: -50, balance: 650, seq: 1 });
+  const noon = { ...bal("x", "2031-05-14", 1000), after: "a" };
+  assert.deepEqual(E.standing("a1", day, [noon]), { known: true, cents: 700, on: "2031-05-14", source: "upload", id: "x", after: 1 });
+  assert.deepEqual(E.gaps("a1", [...day, next], [noon]), []);
+  assert.deepEqual(E.gaps("a1", [...day, next], [bal("x", "2031-05-14", 1000)]).map(g => g.cents), [-300]);
+  // A last line that isn't here leaves it at the end of its day.
+  assert.equal(E.standing("a1", day, [{ ...noon, after: "gone" }]).cents, 1000);
+});
+
+test("two files that each brought half a day both count from 1: the balances give the order", () => {
+  // 1000 → 900 → 700 | → 1400 → 1350, the second half stored first.
+  const day = [line("c", { cents: 700, balance: 1400, seq: 1 }), line("d", { cents: -50, balance: 1350, seq: 2 }),
+    line("a", { cents: -100, balance: 900, seq: 1 }), line("b", { cents: -200, balance: 700, seq: 2 })];
+  assert.deepEqual(E.gaps("a1", [line("z", { posted: "2031-05-01", cents: -1, balance: 1000 }), ...day], []), []);
+  assert.equal(E.standing("a1", day, []).cents, 1350);
+});
+
+test("a gap's id holds its cents, so a changed difference is a new question", () => {
+  assert.equal(E.gapId({ before: "b", cents: -250 }), "gap-b--250");
+  assert.notEqual(E.gapId({ before: "b", cents: -250 }), E.gapId({ before: "b", cents: 250 }));
+});
+
+// ---- the starting lenses, the queue's question, a rule in words ----
+
+test("the starting lenses are there until a stored one takes over, in order", () => {
+  assert.deepEqual(E.withStarters([]).map(l => [l.id, l.state, l.asked]), [["what", "kept", true], ["expected", "trial", false], ["rhythm", "trial", false]]);
+  assert.deepEqual(E.withStarters([])[0].tags, []);
+  const mine = E.withStarters([{ id: "who", tags: [], order: 4 }, { id: "expected", tags: ["expected"], state: "retired", order: 2 }, { id: "kind", tags: ["x"], order: 0 }]);
+  assert.deepEqual(mine.map(l => [l.id, l.state]), [["what", "kept"], ["expected", "retired"], ["rhythm", "trial"], ["who", undefined]]);
+});
+
+test("lines alike: the merchant, or the description without the references on its end", () => {
+  const key = (desc, merchant = "") => E.likeness(line("a", { desc, merchant }));
+  assert.equal(key("LANTERN  RENT REF4821"), key("lantern rent ref9 77"));
+  assert.notEqual(key("LANTERN RENT REF1"), key("LANTERN POWER REF1"));
+  assert.equal(key("PAY 12 LANTERN 9"), "desc:pay 12 lantern");
+  assert.equal(key("12345"), "desc:12345");
+  assert.equal(key("anything at all", "Moonbeam"), "merchant:moonbeam");
+});
+
+const asks = { id: "what", name: "What", tags: ["bread", "fuel", "fun"], state: "kept", asked: true };
+const ask = (a, { rules = [], notes = {}, ls = [asks], item = line("x") } = {}) =>
+  E.question(item, a, { lenses: ls, rules, alike: Object.keys(notes).map(id => line(id)), annOf: annOf(notes) });
+
+test("the question: only a kept, asked lens with tags, and only while it has no sure tag", () => {
+  assert.equal(ask(ann()).lens, asks); assert.equal(ask(ann()).tag, "");
+  for (const over of [{ asked: false }, { state: "trial" }, { state: "retired" }, { tags: [] }]) assert.equal(ask(ann(), { ls: [{ ...asks, ...over }] }), null);
+  assert.equal(ask(ann({ tags: { fuel: "me" } })), null); assert.equal(ask(ann({ tags: { fuel: "rule:r" } })), null);
+  assert.equal(ask(undefined).tag, "");
+  const second = { ...asks, id: "two", tags: ["yes", "no"] };
+  assert.equal(ask(ann({ tags: { fuel: "me" } }), { ls: [asks, second] }).lens, second);
+});
+
+test("the likely answer: a guess, then lines alike, then the nearest rule", () => {
+  const notes = { a: ann({ tags: { bread: "me" } }), b: ann({ tags: { bread: "rule:r" } }), c: ann({ tags: { fun: "me" } }), d: ann({ tags: { fun: "guess" } }) };
+  const near = rule("r", { ...moon, cents: { min: 5000 } }, { tags: ["away", "fuel"] });
+  const said = q => [q.tag, q.because, q.count];
+  assert.deepEqual(said(ask(ann({ tags: { fun: "guess" } }), { notes, rules: [near] })), ["fun", "guess", 0]);
+  assert.deepEqual(said(ask(ann(), { notes, rules: [near] })), ["bread", "alike", 2]);
+  assert.deepEqual(said(ask(ann(), { notes: { a: notes.a, c: notes.c }, rules: [near] })), ["fuel", "rule", 0]);   // a tie is no answer
+  assert.equal(ask(ann(), { rules: [near] }).rule, near);
+  assert.equal(ask(ann(), { rules: [{ ...near, enabled: false }] }).tag, "");
+  assert.equal(ask(ann(), { rules: [rule("r", { cents: { min: 5000 } }, { tags: ["fuel"] })] }).tag, "");   // no words to be near by
+  // What was refused is not offered again.
+  assert.deepEqual(said(ask(ann({ not: ["bread"] }), { notes })), ["fun", "alike", 1]);
+});
+
+test("a hand tag as a proposed rule: it fits the lines alike, reviews them, and never expects a surprise", () => {
+  const card = line("a", { merchant: "MOONBEAM", desc: "MOONBEAM 1*2 03 MAY" });
+  assert.deepEqual(E.draftRule(card, ["bread", "surprise"]), { name: "MOONBEAM", on: "line", when: { merchant: { starts: "MOONBEAM" } }, then: { tags: ["bread"], review: true }, enabled: true });
+  assert.equal(E.draftRule(card, ["surprise"]), null); assert.equal(E.draftRule(card, []), null);
+  const rent = E.draftRule(line("b", { desc: "LANTERN  RENT  REF4821" }), ["home"]);
+  assert.ok(E.matches(rent.when, line("c", { desc: "LANTERN RENT REF9" }), null));
+  assert.equal(E.matches(rent.when, line("d", { desc: "LANTERN POWER REF9" }), null), false);
+});
+
+test("a rule in words", () => {
+  const say = (when, then = {}) => E.inWords({ when, then }, id => "Purse " + id);
+  assert.deepEqual(say({ merchant: { starts: "MOON" }, dir: "out", cents: { min: 10000, max: 123450 } }, { tags: ["bread", "away"], review: true }),
+    { when: "the merchant starts with “MOON”, money goes out and the amount is R 100 to R 1 234.50", then: "tag it bread and away and mark it reviewed" });
+  assert.equal(say({ cents: { max: 500 }, weekday: [1, 5], days: { from: 25, to: 3 } }).when, "the amount is at most R 5, it is a Monday or Friday and it is day 25 to 3 of the month");
+  assert.equal(say({ card: "1234", account: "a1", tag: "bread", desc: { has: "x" } }).when, "the card ends 1234, the account is Purse a1, it is tagged bread and the description contains “x”");
+  assert.deepEqual(say({}), { when: "nothing: it never matches", then: "do nothing" });
+  assert.match(say({ colour: "red" }).when, /isn't understood/);
+});
+
+test("what rules did, and what they would deal with alone", () => {
+  assert.ok(E.touchedBy("r", ann({ tags: { bread: "rule:r" } }))); assert.ok(E.touchedBy("r", ann({ status: "auto", statusBy: "rule:r" })));
+  assert.equal(E.touchedBy("r", ann({ tags: { bread: "rule:rr" } })), false); assert.equal(E.touchedBy("r", undefined), false);
+  const items = [line("a"), line("b"), line("c", { desc: "Other" })];
+  assert.equal(E.dealtWith(items, [rule("r", moon, { tags: ["bread"], review: true })]), 2);
+  assert.equal(E.dealtWith(items, [rule("r", moon, { tags: ["bread"] })]), 0);
+});

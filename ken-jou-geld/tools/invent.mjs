@@ -16,7 +16,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chain, readStatement } from "../statement.js";
-import { addTag, blank } from "../engine.js";
+import { addTag, blank, rerun, setTag, withStarters } from "../engine.js";
 
 export const NUMBER = "10000000001", CARD = "123456*7890";
 const END = "2026-12-28", DAY = 86400000;
@@ -92,23 +92,35 @@ export function zip(files){
 }
 
 // A seed in the app's export shape: the statement as if uploaded at `end`, with everything but the
-// last week already reviewed.
+// last week already reviewed: by rules where there is one, else by hand. One lens is on trial, filled
+// with guesses.
 export async function mockSeed({ end = END } = {}){
   const st = await readStatement(Buffer.from(toCsv(invent({ end }))), NUMBER + ".csv");
   const at = Date.parse(end) + 9 * 3600000, upload = st.sha256.slice(0, 32), week = iso(Date.parse(end) - 6 * DAY);
   const TAGS = { "PRETEND GROCER": "groceries", "MADE UP CAFE": "eating out", "TILL*EXAMPLE BAKERY": "eating out", "NOWHERE FUEL STOP": "car" };
-  const annotations = st.lines.filter(l => l.posted < week).map(l => {
-    let a = { ...blank("line"), status: "reviewed", statusBy: "me" };
-    if (TAGS[l.merchant]) a = addTag(a, TAGS[l.merchant]);
-    if (/^TRANSFER/.test(l.desc)) a = addTag(a, "transfer");
-    if (/^REFUND/.test(l.desc)) a = { ...addTag(a, "refund"), note: "An invented note: the book was a duplicate." };
-    return { id: l.id, ...a };
-  });
+  const lens = (id, name, tags, state, asked, order) => ({ id, name, tags, asked, state, builtin: false, order });
+  const lenses = [lens("what", "What", ["groceries", "eating out", "car", "home", "health"], "kept", true, 1), lens("who", "Who", ["ann", "ben"], "trial", false, 4)];
+  const rule = (id, order, when, tags) => ({ id, name: Object.values(Object.values(when)[0])[0], on: "line", when, then: { tags, review: true }, enabled: true, order, from: { how: "tag", at: at - 20 * DAY } });
+  const rules = [rule("cafe", 1, { merchant: { starts: "MADE UP CAFE" } }, ["eating out"]), rule("rent", 2, { desc: { starts: "DEBIT ORDER EXAMPLE LANDLORD" } }, ["home", "recurring"]),
+    rule("card", 3, { desc: { starts: "TRANSFER TO CREDIT CARD" } }, ["transfer"])];
+  const all = withStarters(lenses), noted = new Map();
+  for (const l of st.lines){
+    let a = blank("line");
+    if (l.merchant === "PRETEND GROCER") a = setTag(a, l.cents < -50000 ? "ann" : "ben", "guess", all);
+    if (l.posted < week && !/MADE UP CAFE|LANDLORD|^TRANSFER/.test(l.desc)){
+      a = { ...a, status: "reviewed", statusBy: "me" };
+      if (TAGS[l.merchant]) a = addTag(a, TAGS[l.merchant], all);
+      if (/^REFUND/.test(l.desc)) a = { ...addTag(a, "refund", all), note: "An invented note: the book was a duplicate." };
+    }
+    if (a.status !== "new" || Object.keys(a.tags).length) noted.set(l.id, a);
+  }
+  for (const { id, ann } of rerun(st.lines, id => noted.get(id), rules, all)) noted.set(id, ann);
+  const annotations = [...noted].map(([id, a]) => ({ id, ...a }));
   return { app: "ken-jou-geld", mine: {
     accounts: [st.account],
     uploads: [{ id: upload, account: st.account.id, at, format: st.format, sha256: st.sha256, lines: st.lines.length, from: st.from, to: st.to, added: st.lines.length, known: 0, chainOk: chain(st.lines).ok }],
     lines: st.lines.map(l => ({ ...l, upload })),
-    annotations,
+    annotations, lenses, rules,
     feeds: [{ id: "statement-" + st.account.id, kind: "statement", account: st.account.id, lastTry: at, lastOk: at, lastError: "" }]
   } };
 }

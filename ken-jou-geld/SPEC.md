@@ -1,7 +1,7 @@
 # Ken Jou Geld — spec
 
 "Know your money." A private personal finance tool, for Kenny first. This is the app as it will
-be. `PLAN.md` says what is built (so far Today, Queue, One item and Upload) and what is next,
+be. `PLAN.md` says what is built (so far everything but Notes, email, expected items and the connector) and what is next,
 `HISTORY.md` has the research and reasons, `BRIEF.md` the why. Where they differ, this spec wins
 (§12 says where).
 
@@ -28,10 +28,16 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
 - **Today** (Home). The queue count as the figure the screen is about, with "Clear the queue";
   where things stand (each account's balance, and as of when, §7); since yesterday (out, in);
   this week (expected items and bills due, §6); each feed's last
-  success (§3), in `--warn` when stale (a statement: two days); **View by**, which totals spending by any lens (§5).
+  success (§3), in `--warn` when stale (a statement: two days); **View by**, which totals spending by any lens (§5)
+  for this month, last month or everything, and says what refunds took off, so it agrees with Out.
 - **Queue.** Unreviewed items, bank lines and emails together, newest first, filtered All / Bank /
   Email. A card shows the item, where it came from, and one question with two answers (a likely
   tag or the other; expected or a surprise; same thing or not). **Tag…** opens the tag sheet.
+  The question is for the first asked lens the item has no sure tag from. The likely tag is its
+  guess, else what most lines like it have (same merchant, or same description without the
+  references on its end; a tie is no answer), else what the nearest rule gives: one whose words fit when its amount
+  or day does not. With nothing asked, the question is whether it looks right. A gap between
+  balances (§7) is in the queue too. A tag given by hand is then offered as a rule (§8).
   Answering marks it reviewed. Undo, never a confirm. Its other side, **Reviewed**, lists what has
   been answered, so an answer can be changed later.
 - **One item.** Three blocks, so the layers are visible: **Raw** (the bank's text verbatim, account,
@@ -41,7 +47,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   how many lines, how many were already here, how many are new, how many the rules dealt with,
   and whether the balance adds up (§3).
 - **Rules.** Each rule in words, how many lines it has touched, where it came from, and the
-  share of lines rules now deal with (the first loop's score, §8). **Run the rules over
+  share of lines rules now deal with (the first loop's score, §8): the lines they would review with no help,
+  so one cleared by hand before its rule existed counts. **Run the rules over
   history.** A rule's sheet edits it; delete is in the sheet behind a hold.
 - **Lenses.** The lenses and their tags; make one, change one, retire one (§5).
 - **Notes.** The knowledge base (§8): **What matters now** at the top, the other documents,
@@ -103,9 +110,12 @@ expressions: a rule has to be sayable.
 - **Kenny's decision always beats a rule, and a rule beats a guess.** A tag set by hand stays; a
   tag removed by hand stays removed (the item remembers the refusal); a hand review stays. A
   guess (§5) is the weakest: any rule or decision replaces it.
+- A size in a condition is never negative ("between R 100 and R 200"); in or out says which way. A
+  tag it already has is Kenny's, a rule's or the kind, never a guess. An empty rule matches nothing.
+- Rules run in the order they were made, and within a lens the later one wins. There is no way to reorder them yet.
 - Rules write only to the annotation layer. Running them over history drops every rule-made tag
   and applies the current rules afresh, so changing or deleting a rule cleans up after itself.
-- Saving a rule first says what it would touch ("11 older lines").
+- Saving a rule first says what it would touch ("11 older lines"), then runs all of them over history. So does deleting one.
 
 ## 5. Tags and lenses
 
@@ -119,6 +129,7 @@ several be tried and changed. One mechanism does it.
 - **Changing your mind is free.** Making a lens from existing tags, moving a tag in or out, or
   retiring a lens changes the lens record and no item. Only a lens whose tags already sit
   together on some items lists those items to be settled first.
+  Kind's four tags stay in Kind: no other lens can hold them.
 - A lens may be marked **asked**: the queue asks for its tag when an item has none. A lens
   starts **on trial** (shown apart, never asked) until Kenny keeps it.
 - **A guess.** Claude may tag an item on its own judgement, from the description, a linked email
@@ -126,10 +137,11 @@ several be tried and changed. One mechanism does it.
   unsure. It is how a fuzzy lens gets started: guess widely, check a sample, and turn what holds
   into rules.
 - **One lens is built in: kind** (spending, income, transfer, refund), set from the sign unless
-  a rule or Kenny says otherwise, because totals depend on it (a card payment is not spending).
+  a rule or Kenny says otherwise (a guess does not change it), because totals depend on it (a card payment is not spending).
 - Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
   first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
-  recurring, once off).
+  recurring, once off). "What" starts kept and with no tags, since its tags are private: Kenny adds
+  them in the app. The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
 
 **An example the parts must allow** (Kenny, 2026-12-29; not a feature to build). One morning:
 "can we separate my spending from my wife's?" Claude makes a trial lens `who` (me, her,
@@ -158,12 +170,14 @@ accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency 
 uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
 lines/<id>        { account, posted, cents, desc, n, seq, shape: "card" | "other", merchant, card,
                     bought, balance, bankId, upload }            // RAW: written once
-balances/<id>     { account, on, cents, source: "upload" | "email" | "me", ref }        // RAW
+balances/<id>     { account, on, cents, source: "upload" | "email" | "me", ref, after } // RAW
 emails/<id>       { gmailId, from, subject, date, kind, cents, due, snippet, seenAt }   // RAW
-annotations/<id>  { of: "line" | "email", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag],
-                    note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected }
+annotations/<id>  { of: "line" | "email" | "gap", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag],
+                    note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected,
+                    expectedBy }                                  // "me" | "rule:<id>", only with a link
 lenses/<id>       { name, tags: [tag], asked, state: "trial" | "kept" | "retired", builtin, order }
-rules/<id>        { name, on: "line" | "email", when, then, enabled, order, from }
+rules/<id>        { name, on: "line" | "email", when, then, enabled, order,
+                    from: { how: "tag" | "hand" | "session", at } }   // shapes of when and then: engine.js, top
 expected/<id>     { name, when, every, days: { from, to }, cents: { min, max }, account, active }
 knowledge/<slug>  { title, markdown, updatedAt, changes: [{ at, why, was }] }   // was: the text replaced
 sessions/<id>     { at, reviewed, rules: [id], notes: [slug], gaps: [id], learned, reflection }
@@ -174,6 +188,10 @@ feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastE
 An account's id is a hash of its number, and its name ends in the last four digits: the number
 itself is stored nowhere. An upload's id is its file's hash, so the same file is the same upload. `seq` is
 a line's place in its day, from the oldest, in the file that brought it. `card` is the last four digits.
+
+A balance's `after` is the last line it covers, when it is of that line's own day: a file taken at midday
+is followed by more lines that day. An upload keeps the balance its file ends on when no stored
+line carries it: always for an OFX, and for a CSV that follows one.
 
 An annotation has the id of its item, and an item with none is new. `status` is `auto` when a rule marked it reviewed and
 `reviewed` when Kenny did. Provenance is in the data: which upload or email; rule, me or guess.
@@ -191,7 +209,8 @@ Simplicity first. Two kinds of raw fact, and neither is ever computed and stored
 
 From those, three answers, all worked out on reading and never stored:
 
-- **Where an account stands:** its newest balance plus the lines posted after it. With no
+- **Where an account stands:** the bank's newest balance (another source's only while the bank has
+  given none) plus the lines posted after it. With no
   balance, the app says it does not know; it does not guess from a sum.
 - **A total for a period:** the lines posted in it, by `kind`, so transfers are left out. Always
   by the date posted (the bank's), never the date bought.
@@ -202,7 +221,8 @@ From those, three answers, all worked out on reading and never stored:
 lines in between do not add up ("R 250 unexplained between 3 and 9 Dec"), or an email and its
 line that differ ("the email says R 1 200, the bank took R 1 250"). Nothing is overwritten and
 no line is ever invented to make numbers fit. Kenny settles it with a note, or it settles itself
-when a missing upload arrives. Where one figure must be shown: for what happened, the bank's
+when a missing upload arrives. The gap itself is worked out, never stored: the note's id is `gap-<the item after
+it>-<cents>`, so a difference that changes is asked again. Where one figure must be shown: for what happened, the bank's
 statement; for what an account holds, the bank's newest balance; an email outranks neither.
 
 Not built: adjustment entries, pending lines, available against current balance, prices and
