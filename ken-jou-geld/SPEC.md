@@ -1,0 +1,287 @@
+# Ken Jou Geld — spec
+
+"Know your money." A private personal finance tool, for Kenny first. This is the app as it will
+be; nothing is built yet. `PLAN.md` has the build sessions, `HISTORY.md` the design session's
+research and reasons, `BRIEF.md` the why. Where they differ, this spec wins (§12 says where).
+
+**The point:** a short session with Claude every morning, often by voice on the phone: what
+happened, what is coming, what needs a decision. Everything else exists to make that session
+fast and good. The data comes first, rules do the obvious work, and Kenny meets only what is left.
+
+```
+feeds (statement upload, Gmail) → store (raw, write-once) → rules → queue → session → learnings
+                                                              ↑__________________________|
+```
+
+## 1. Who uses it
+
+One person, signed in with Google. Later perhaps one or two more, each reaching only their own
+data. It is not shared, has no players and does not use Connect.
+
+## 2. Screens
+
+Built from the theme's parts (`shared/DESIGN.md`). A design pass with invented figures is on a
+Claude Design canvas (Kenny has the link); it is a sketch, and this section wins.
+
+- **Today** (Home). The queue count as the figure the screen is about, with "Clear the queue";
+  where things stand (each account's balance, and as of when, §7); since yesterday (out, in);
+  this week (expected items and bills due, §6); each feed's last
+  success (§3), in `--warn` when stale; **View by**, which totals spending by any lens (§5).
+- **Queue.** Unreviewed items, bank lines and emails together, newest first, filtered All / Bank /
+  Email. A card shows the item, where it came from, and one question with two answers (a likely
+  tag or the other; expected or a surprise; same thing or not). **Tag…** opens the tag sheet.
+  Answering marks it reviewed. Undo, never a confirm.
+- **One item.** Three blocks, so the layers are visible: **Raw** (the bank's text verbatim, account,
+  which upload or email it came from), **On top** (tags as chips, grouped by lens, each saying
+  "rule" or "you"; note; status), **Linked** (the email or line it belongs with).
+- **Upload.** Choose the file as the bank gives it (a zip holding a CSV or OFX). The result says
+  how many lines, how many were already here, how many are new, how many the rules dealt with,
+  and whether the balance adds up (§3).
+- **Rules.** Each rule in words, how many lines it has touched, where it came from, and the
+  share of lines rules now deal with (the first loop's score, §8). **Run the rules over
+  history.** A rule's sheet edits it; delete is in the sheet behind a hold.
+- **Lenses.** The lenses and their tags; make one, change one, retire one (§5).
+- **Notes.** The knowledge base (§8): **What matters now** at the top, the other documents,
+  then **What we learned**, the trail of sessions and what each one changed.
+- **The account sheet.** Export, Import, Install, and **Delete all my data** behind a hold.
+
+Tabs: Today, Queue, Rules, Notes. Lenses opens from Today's View by; Upload from Today.
+
+## 3. Feeds
+
+**Statements.** FNB first. The bank's download is a zip with one file named for the account
+number, as CSV or OFX; both carry the same lines in the same order.
+
+| | CSV | OFX |
+|---|---|---|
+| Per line | date posted, amount, running balance, description | date posted, amount, type, memo, the bank's id |
+| Good for | proving nothing is missing (the balance chain) | an id per line, if it proves stable |
+
+CSV is the daily file. The parser takes either. A card purchase's description is the merchant
+(up to 20 characters), the masked card, and the day it was bought, which is 2 to 6 days before
+it posts; the parser splits these out. Other lines (debit orders, transfers, fees) stay whole.
+
+- **Read on the phone.** The zip is opened and parsed in the browser. The file is never stored
+  or sent anywhere; only its lines are written.
+- **The same line twice is stored once.** A line's id is a hash of account, date posted, amount,
+  description (whitespace collapsed) and `n`, where `n` counts identical lines that day in file
+  order. Overlapping daily uploads, and a CSV after an OFX, add only what is new. The bank's id is
+  kept as evidence and is never the key.
+- **The balance adds up.** After a CSV upload every stored line of the account must follow from
+  the one before it. A break is shown on Upload and Today and is never repaired automatically.
+
+**Gmail, read-only** (a later session). A small script in the person's own Google account runs
+on a timer, picks out financial mail, and posts facts to the connector's ingest endpoint. What
+is kept: sender, subject, date, kind (bill, receipt, confirmation, renewal, unsorted), amount,
+due date, a snippet of at most 300 characters, and the Gmail message id so the original opens in
+one tap. The body stays in Gmail. Email is sorted by **rules per sender** (§4): a sender no rule
+knows arrives as unsorted, Claude sorts it once in the session and saves the rule, so no model
+runs on a server. An email is linked to a line when exactly one line matches on amount within
+five days; otherwise the queue asks.
+
+**Heartbeat.** Every feed records its last try and last success. A quiet failure is the email
+feed's main risk, so Today shows it.
+
+## 4. Rules
+
+Rules are data, not code. A rule is a small record: **when** (merchant or description is, starts
+with or contains some text; amount range; in or out; weekday; day of month; account; for email,
+sender and subject) and **then** (add tags, mark reviewed, link an expected item). No regular
+expressions: a rule has to be sayable.
+
+- One deterministic engine (`engine.js`, a pure module with tests) runs every rule, in order, on
+  every new item as it arrives, in the app and in the connector alike.
+- **Kenny's decision always beats a rule.** A tag set by hand stays; a tag removed by hand stays
+  removed (the item remembers the refusal); a hand review stays.
+- Rules write only to the annotation layer. Running them over history drops every rule-made tag
+  and applies the current rules afresh, so changing or deleting a rule cleans up after itself.
+- Saving a rule first says what it would touch ("11 older lines").
+
+## 5. Tags and lenses
+
+Kenny, 2026-12-29: no single categorisation has ever been good enough, so the app must let
+several be tried and changed. One mechanism does it.
+
+- **Everything is a tag.** An item carries any number: `groceries`, `expected`, `away`.
+- **A lens is a named list of tags that exclude each other**: an item holds at most one tag from
+  a lens. Setting one replaces the other. Spending totalled by a lens always adds up, with
+  "none yet" for the rest. `expected` and `surprise` are two tags in one lens.
+- **Changing your mind is free.** Making a lens from existing tags, moving a tag in or out, or
+  retiring a lens changes the lens record and no item. Only a lens whose tags already sit
+  together on some items lists those items to be settled first.
+- A lens may be marked **asked**: the queue asks for its tag when an item has none.
+- **One lens is built in: kind** (spending, income, transfer, refund), set from the sign unless
+  a rule or Kenny says otherwise, because totals depend on it (a card payment is not spending).
+- Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
+  first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
+  recurring, once off).
+
+## 6. Expected items
+
+A record of something that should happen: a name, what its line looks like (as a rule's
+**when**), how often, the days of the month it falls in, and an amount range. They are proposed
+from history (the same thing in two or more months) and confirmed in a session. A matching line
+is tagged `expected`. "This week" on Today and in the session is the expected items falling in
+the next seven days, plus bills from email with a due date. One that has not arrived by the end
+of its days shows as not gone off yet.
+
+## 7. Data
+
+Under `/sidequests/ken-jou-geld/users/<uid>/`. Amounts are integer cents, negative out. Dates
+are `YYYY-MM-DD` strings; times are milliseconds.
+
+```
+accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency }
+uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
+lines/<id>        { account, posted, cents, desc, n, shape: "card" | "other", merchant, bought,
+                    balance, bankId, upload }                    // RAW: written once
+balances/<id>     { account, on, cents, source: "upload" | "email" | "me", ref }        // RAW
+emails/<id>       { gmailId, from, subject, date, kind, cents, due, snippet, seenAt }   // RAW
+annotations/<id>  { of: "line" | "email", tags: { <tag>: "me" | "rule:<id>" }, not: [tag],
+                    note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected }
+lenses/<id>       { name, tags: [tag], asked, builtin, order }
+rules/<id>        { name, on: "line" | "email", when, then, enabled, order, from }
+expected/<id>     { name, when, every, days: { from, to }, cents: { min, max }, account, active }
+knowledge/<slug>  { title, markdown, updatedAt, changes: [{ at, why, was }] }   // was: the text replaced
+sessions/<id>     { at, reviewed, rules: [id], notes: [slug], learned, reflection }
+feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError }
+```
+
+An annotation has the id of its item. `status` is `auto` when a rule marked it reviewed and
+`reviewed` when Kenny did. Provenance is in the data: which upload or email, rule or me.
+
+### Flows, state and disagreement
+
+Simplicity first. Two kinds of raw fact, and neither is ever computed and stored as the other:
+
+- **A line is a flow:** money moved, and the bank posted it. Something is a transaction once it
+  is on a statement, and not before.
+- **A balance is a state:** what an account held on a date, according to someone. It always
+  carries its date and its source, and is shown with its age ("as of 28 Dec"). The CSV gives one
+  on every line; an OFX file gives one for the file; an investment account may have nothing but
+  balances, from an email or typed in.
+
+From those, three answers, all worked out on reading and never stored:
+
+- **Where an account stands:** its newest balance plus the lines posted after it. With no
+  balance, the app says it does not know; it does not guess from a sum.
+- **A total for a period:** the lines posted in it, by `kind`, so transfers are left out. Always
+  by the date posted (the bank's), never the date bought.
+- **An email is a claim, never a line.** It counts in no total. Until its line arrives it is
+  something coming up; when it does, the two are linked.
+
+**When facts disagree, both are kept and the difference is one queue item.** Two balances whose
+lines in between do not add up ("R 250 unexplained between 3 and 9 Dec"), or an email and its
+line that differ ("the email says R 1 200, the bank took R 1 250"). Nothing is overwritten and
+no line is ever invented to make numbers fit. Kenny settles it with a note, or it settles itself
+when a missing upload arrives. Where one figure must be shown: for what happened, the bank's
+statement; for what an account holds, the bank's newest balance; an email outranks neither.
+
+Not built: adjustment entries, pending lines, available against current balance, prices and
+valuations.
+
+**Export** is one JSON file of every collection, in the `?mock&seed=` shape. **Import** adds
+raw items that are missing and replaces the rest by id.
+
+## 8. Knowledge base and the three learning loops
+
+Kenny, 2026-12-29: this is the critical part. The tool has to get better every morning, in three
+ways at once, and each has a place where it lands and a way to see that it is working.
+
+| Loop | What learns | Where it lands | How you see it |
+|---|---|---|---|
+| 1. Rules | the code: the predictable work | `rules/`, lenses, expected items | share of lines dealt with by rules; the queue shrinking |
+| 2. Notes | Claude: how Kenny wants things treated | `knowledge/` | fewer questions; the document's dated changes |
+| 3. Strategy | Kenny: what his money is for | **What matters now** | the same document, changing over time |
+
+**The knowledge base** is markdown documents in `knowledge/` (private, never in git), read and
+edited on Notes and through the connector. Three are there from the start:
+
+- **What matters now.** The current focus in a few lines ("limit what goes out", or later
+  "spend it on the right things"). Claude uses it to decide what to raise, what counts as a
+  decision, and what to leave alone. It is expected to change, and to start nearly empty:
+  Kenny does not know his strategy yet, and finding it is part of the point.
+- **How things are treated.** Conventions: what a transfer is, how a reimbursement counts.
+- **Open questions.** What Kenny has not decided. Claude brings one back when the data speaks
+  to it.
+
+**Every change is dated and kept.** A document remembers each change: when, why, and the text
+it replaced. So the strategy of three months ago can be read back.
+
+**How each loop runs in a session:**
+1. *As you go:* a tag given by hand becomes a proposed rule, with what it would touch.
+2. *At the end:* anything Kenny said about how he thinks is read back as a proposed change to a
+   named document, in words ("Add to How things are treated: …"). Nothing is written without a
+   yes.
+3. *Once a week,* not daily: one reflection question that holds the week's figures against What
+   matters now ("You said limiting what goes out matters; eating out was up. Still the right
+   focus?"). The answer changes the document, becomes an open question, or is noted and left.
+
+Each session leaves a `sessions/` entry: what was reviewed, which rules and documents changed,
+and one line on what was learned. Notes shows them as **What we learned**, so the loop is
+visible and not a promise.
+
+## 9. The connector and the morning session
+
+A remote MCP server: one Cloud Function (2nd gen, Node) in the sidequests Firebase project,
+answering in JSON without sessions. It is the app's only server code.
+
+- **Sign-in:** a long random token per person, sent by Claude as a header. The function holds
+  only its hash, mapped to a uid. Proper sign-in replaces it when a second person joins.
+- **Every path is built from that uid.** No tool takes a uid or a path. The Admin SDK bypasses
+  the security rules, so this scoping is the whole of the access control: it has its own tests,
+  with a second person who must be refused.
+- **It cannot delete, and cannot change a raw item.** Deleting stays in the app, behind a hold.
+- **Tools**, few and at the level of the work. Read: `briefing` (queue size, since yesterday,
+  this week, feed health, lens and note titles), `queue` (the next items, each with its
+  question), `find`, `read_note`. Write: `review` (tags, note, status and links for several
+  items at once), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
+  `save_expected`, `save_note` (with its why), `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
+  structured data.
+- **Visuals:** text first. One small card ("since yesterday") is tried on the real phone, in
+  voice, before anything depends on it. Today is the fallback glance page.
+
+**The ritual** lives in a Claude Project whose instructions are in this folder (`RITUAL.md`):
+1. `briefing`: rules have already run, and What matters now is read. Say what happened and
+   what is coming, briefly, in the light of it.
+2. Walk the queue, interview style, one short question per item, proposing rules as you go.
+3. Close with the learnings (§8): proposed note changes, the weekly reflection when it is due,
+   then `close_session`.
+
+## 10. Privacy
+
+- **Its own block in `shared/firestore.rules`:** `users/<uid>/…` is read and written only by
+  that uid. Raw collections (`lines`, `emails`, `balances`) can be created and deleted by their owner and
+  never updated. The generic owner rule skips this app: the admin sees nobody else's money.
+  Cases first, in `shared/rules-check.mjs`: a stranger, a second person and the admin are each
+  refused, and a raw update is refused.
+- **Nothing real in git, ever:** no statement, line, amount, merchant, email or screenshot with
+  real data, and no test data derived from them. Tests and `?mock` run on invented data from a
+  generator. Real files stay outside the repository; `.gitignore` refuses `ken-jou-geld/data/`
+  and statement files as a backstop.
+- **What leaves the phone:** lines go to Firestore. During a session, what Claude reads passes
+  through Anthropic and stays with the chat. The email script is authorised for the whole
+  mailbox and sends on only the facts above.
+- **The project admin can read any Firestore data in the Firebase console.** Rules cannot stop
+  that. A second person is told before they join.
+
+## 11. Out of scope (for now)
+
+Bank APIs; sending email or any Gmail access beyond read-only; moving money; budgets and
+forecasting beyond "this week"; sharing data between people; splitting one line into parts;
+currencies other than rand; automatic backups (Export is the backup).
+
+## 12. Decisions
+
+| Date | Decision (Kenny unless said) | Instead of |
+|---|---|---|
+| 2026-12-29 | Flat lines with an annotation layer | A double-entry ledger |
+| 2026-12-29 | Several accounts in the model, one to start | One account only |
+| 2026-12-29 | Tags, with lenses of exclusive tags that can be tried and changed (§5) | One fixed category list (the brief's "tags, categories") |
+| 2026-12-29 | Server code stays in sidequests, with a dated exception in `AGENTS.md` when it lands | Graduating the app |
+| 2026-12-29 | Email keeps facts, a snippet and a link | The whole body |
+| 2026-12-29 | Build order: connector, then the credit card, then Gmail | Gmail first |
+| 2026-12-29 | A token per person for the connector now, sign-in when a second person joins | OAuth from the start |
+| 2026-12-29 | Gmail by a script in the person's own account | A stored mailbox token on a server |
+| 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
+| 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |
