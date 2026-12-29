@@ -2,19 +2,20 @@
 // on invented statements made here. Five parts, side by side, each in a browser of its own:
 //   rules     a hand tag becomes a rule, runs over history and on the next upload, and cleans up
 //             after itself when changed or deleted; a decision by hand outlives every run
-//   lenses    a new lens asks for clashes to be settled first; View by adds up; the queue asks
+//   lenses    a new lens asks for clashes to be settled first; Spending adds up; the queue asks
 //   balances  where the account stands; a gap is a queue item, settled by a note or by the missing days;
 //             an OFX taken at midday, then a CSV, invents no gap
-//   tags      the Tags tab; a tag made on a queue card, the first of an empty lens too; View by only switches;
-//             what is typed outlives a redraw, and Done or Save adds it (2026-12-29, first real use)
+//   spending  the Spending tab: every figure worked out again from the store, and compared; a tag's lines;
+//             what is not tagged opens the queue; Today's one line; Kind; the period (2026-12-29, 0.10.0)
+//   tags      a lens's tags looked after there; a tag made on a queue card, the first of an empty lens too; what is typed outlives a redraw, and Done or Save adds it (2026-12-29, first real use)
 //   screens   every new screen and sheet on the committed seed, at normal and large text
 //
 //   node shared/proofs/ken-jou-geld-engine.mjs
 import { ok, summary, serve, browser, tab, text, store, shot, hold, tryC } from "./h.mjs";
 import { NUMBER, invent, toCsv, toOfx, zip } from "../../ken-jou-geld/tools/invent.mjs";
 
-const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-const rows = invent({ end: today }), dates = [...new Set(rows.map(r => r.posted))];
+const now = new Date(), today1 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+const rows = invent({ end: today1 }), dates = [...new Set(rows.map(r => r.posted))];
 const file = (r, ext = "csv") => ({ name: "download.zip", mimeType: "application/zip", buffer: zip({ [`${NUMBER}.${ext}`]: ext === "csv" ? toCsv(r) : toOfx(r) }) });
 const srv = await serve(), K = srv.base + "/ken-jou-geld/", SEED = "&seed=../shared/proofs/seeds/ken-jou-geld-mock.json";
 const docs = async (p, coll) => Object.entries(await store(p)).filter(([k]) => k.startsWith(`sidequests/ken-jou-geld/users/mock-uid/${coll}/`)).map(([k, { _updatedAt, ...v }]) => ({ id: k.split("/").pop(), ...v }));
@@ -45,6 +46,8 @@ async function fits(p, name){
 }
 const inBrowser = async fn => { const { b, ctx } = await browser(); try { await fn(ctx); } catch (e){ ok(false, `stopped: ${e.message.split("\n")[0]}`); } finally { await b.close(); } };
 
+// Spending, by one lens; and that lens's editor.
+const lensOf = (p, name) => press(p, "#viewLens", new RegExp(`^${name}`)), edit = async (p, name) => { await lensOf(p, name); await press(p, "#lensHere", "Edit this lens"); };
 const grocer = r => r.desc.startsWith("PRETEND GROCER"), cafe = r => r.desc.startsWith("MADE UP CAFE");
 const rulesPart = async ctx => {
   const p = await tab(ctx, K + "?mock=reset", "rules"), cut = dates.at(-6), early = rows.filter(r => r.posted <= cut);
@@ -95,10 +98,10 @@ const rulesPart = async ctx => {
 };
 
 const lensesPart = async ctx => {
-  const p = await tab(ctx, K + "?mock=reset" + SEED, "lenses"), spent = async () => { await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(100);
+  const p = await tab(ctx, K + "?mock=reset" + SEED, "lenses"), spent = async () => { await tabTo(p, "spending"); await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(100);
     return { sum: (await p.locator('.kj-view[data-currency="ZAR"] .top b').allInnerTexts()).map(num).reduce((a, b) => a + b, 0), total: num((await p.locator("#viewOut .kj-spent").last().innerText()).split(" spent")[0]), n: await p.locator('.kj-view[data-currency="ZAR"] li').count(), say: await text(p, "#viewOut") }; };
   let v = await spent();
-  ok(v.n > 3 && Math.abs(v.sum - v.total) <= v.n && /none yet/.test(v.say), `View by What adds up, with none yet for the rest: ${v.total}`);
+  ok(v.n > 3 && Math.abs(v.sum - v.total) <= v.n && /not tagged yet/.test(v.say), `Spending by What adds up, with not tagged yet for the rest: ${v.total}`);
   ok(/refunded/.test(await text(p, "#viewOut")), "…and says how refunds make it differ from Out");
   await press(p, "#viewLens", "Who"); v = await spent();
   ok(/unsure: a guess/.test(v.say), "a lens on trial says what rests on guesses");
@@ -109,7 +112,7 @@ const lensesPart = async ctx => {
   await c.locator("button").filter({ hasText: /^Groceries$/ }).click(); await p.waitForTimeout(250);
   ok((await docs(p, "annotations")).some(a => a.tags.groceries === "me" && a.tags.ben === "guess" && a.status === "reviewed"), "one tap answers it and reviews the line, the guess in another lens left alone");
   // A new lens from tags that already sit together on some lines.
-  await tabTo(p, "tags"); await p.click("#newLensBtn"); await p.waitForTimeout(250);
+  await tabTo(p, "spending"); await press(p, "#viewLens", "New lens");
   await p.fill('.sheet input[aria-label="Its name"]', "Mixed");
   await p.fill('.sheet input[aria-label="A new tag"]', "transfer"); await exact(p, ".sheet", "Add");
   ok(/belongs to Kind/.test(await text(p, ".sheet")), "Kind's tags stay in Kind");
@@ -125,11 +128,12 @@ const lensesPart = async ctx => {
   ok((await docs(p, "lenses")).some(l => l.name === "Mixed" && l.state === "trial") && !anns.some(a => a.tags.home && a.tags.recurring) && anns.filter(a => a.tags.home === "me").length === clash, "…then it is, on trial, and each line keeps the one chosen");
   // Retire it: a lens record changes and no line does.
   const before = JSON.stringify(anns);
-  await press(p, "#lensRows", "Mixed"); await exact(p, ".sheet", "Retired"); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
-  ok(JSON.stringify(await docs(p, "annotations")) === before && /Retired/i.test(await text(p, "#lensRows")), "retiring a lens changes no line");
+  ok(await p.locator('#viewLens button[aria-pressed="true"]', { hasText: "Mixed" }).count() === 1 && /home[\s\S]*recurring|recurring[\s\S]*home/.test(await text(p, "#spendingPage")), "…and it is the one shown, with its tags");
+  await edit(p, "Mixed"); await exact(p, ".sheet", "Retired"); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
+  ok(JSON.stringify(await docs(p, "annotations")) === before && /Retired lenses\s+Mixed/i.test(await text(p, "#lensMore")) && !(await p.locator("#viewLens button", { hasText: "Mixed" }).count()), "retiring a lens changes no line, and it stays within reach");
   // A starting lens, kept and asked: two tags, two answers.
-  await press(p, "#lensRows", "Expected"); await exact(p, ".sheet", "Kept"); await exact(p, ".sheet", "Ask for its tag"); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
-  await press(p, "#lensRows", "What"); await exact(p, ".sheet", "Don't ask"); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
+  await edit(p, "Expected"); await exact(p, ".sheet", "Kept"); await exact(p, ".sheet", "Ask for its tag"); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
+  await edit(p, "What"); await exact(p, ".sheet", "Don't ask"); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
   await tabTo(p, "queue");
   ok(/^Expected or surprise\?/.test((await p.locator("#queueList .kj-ask").allInnerTexts())[0]), "a kept, asked lens of two tags asks which");
   await fits(p, "two-answers");
@@ -176,31 +180,29 @@ const elsewhere = (p, i) => patchLens(p, "who", { order: 4 + i });
 const tagsPart = async ctx => {
   const p = await tab(ctx, K + "?mock=reset" + SEED, "tags"), lens = async id => (await docs(p, "lenses")).find(l => l.id === id), anns = () => docs(p, "annotations");
   const box = s => p.locator(`${s} .kj-new input`).first(), typed = s => box(s).inputValue(), focused = s => box(s).evaluate(n => n === document.activeElement);
-  const lensCard = name => p.locator("#lensRows .kj-item").filter({ has: p.locator(".who .full", { hasText: new RegExp(`^${name}$`) }) });
-  // View by only switches.
-  ok(same(await p.locator("#tabs button").allInnerTexts(), ["Today", "Queue", "Tags", "Rules"]), "the tabs: Today, Queue, Tags, Rules");
-  ok(!(await p.locator("#todayPage button", { hasText: "Lenses" }).count()), "Today has no Lenses button");
-  await p.click("#editTagsBtn"); await p.waitForTimeout(200);
-  ok(await p.locator("#tagsPage").isVisible() && await p.locator('#tabs button[data-page="tags"].sel').count() === 1, "…Edit tags beside View by opens the Tags tab");
-  // The Tags tab.
+  // A lens's tags, looked after under what they come to.
   await patchLens(p, "rhythm", { name: "Rhythm", tags: ["day to day", "recurring", "once off"], state: "retired", asked: false, order: 3 });
-  const page = await text(p, "#lensRows"), at = ["KEPT", "Kind", "What", "ON TRIAL", "Expected", "Who", "OTHER TAGS", "RETIRED", "Rhythm"].map(w => page.search(new RegExp(`^${w}$`, "im")));
-  ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1])), "kept lenses, then on trial, then other tags, then retired");
-  ok(/Kept, asked in the queue/.test(await lensCard("What").innerText()) && same(await lensCard("What").locator(".tags span").allInnerTexts(), (await lens("what")).tags), "a card says its state, whether it is asked, and its tags");
-  ok(/OTHER TAGS\s+[\s\S]*recurring[\s\S]*RETIRED/i.test(page), "a tag in use whose lens is retired is under Other tags");
-  ok(!(await lensCard("Kind").locator("button").count()), "Kind is built in: nothing on its card to press");
+  await tabTo(p, "spending"); await lensOf(p, "What"); await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(100);
+  const page = await text(p, "#spendingPage"), all = await text(p, "#lensMore"), shows = (await lens("what")).tags.filter(t => !new RegExp(`^${t}$`, "m").test(page));
+  ok(!shows.length && /Kept, asked in the queue/.test(await text(p, "#lensHere")), "every tag of the lens shows, one with no lines too, with the lens's state and whether it is asked");
+  ok(/^OTHER TAGS\s+[\s\S]*recurring[\s\S]*RETIRED LENSES\s+Rhythm/i.test(all), "a tag in use whose lens is retired is under Other tags, and retired lenses are last");
+  await press(p, "#lensMore", "Rhythm"); ok(await p.locator('.sheet input[aria-label="Its name"]').inputValue() === "Rhythm", "…where each still opens its editor"); await p.keyboard.press("Escape");
+  await lensOf(p, "Kind"); ok(!(await p.locator("#lensHere button").count()) && /built in/.test(await text(p, "#lensHere")), "Kind is built in: nothing to add or edit");
+  await lensOf(p, "What");
   const before = JSON.stringify(await anns());
-  await lensCard("What").locator("button", { hasText: "+ Add a tag" }).click(); await p.waitForTimeout(150);
-  ok(!(await p.locator(".sheet").count()) && await focused("#lensRows"), "+ Add a tag opens a box on the card, not an editor");
-  await box("#lensRows").fill("pretend fu"); await elsewhere(p, 1);
-  ok(await typed("#lensRows") === "pretend fu" && await focused("#lensRows"), "…a redraw leaves what is typed, and the place in it");
-  await box("#lensRows").fill("Transfer"); await exact(p, "#lensRows", "Add");
-  ok(/belongs to Kind/.test(await text(p, "#lensRows")) && await typed("#lensRows") === "Transfer", "…a tag another lens has is refused, and the words stay");
-  await box("#lensRows").fill("Pretend Fuel"); await exact(p, "#lensRows", "Add");
-  ok((await lens("what")).tags.at(-1) === "pretend fuel" && /pretend fuel/.test(await lensCard("What").innerText()) && await typed("#lensRows") === "", "…a new one is in the lens there and then");
+  await press(p, "#lensHere", "+ Add a tag");
+  ok(!(await p.locator(".sheet").count()) && await focused("#lensHere"), "+ Add a tag opens a box there, not an editor");
+  await box("#lensHere").fill("pretend fu"); await elsewhere(p, 1);
+  ok(await typed("#lensHere") === "pretend fu" && await focused("#lensHere"), "…a redraw leaves what is typed, and the place in it");
+  await p.locator('#viewSpan button[data-span="last"]').click(); await lensOf(p, "Expected"); const apart = await p.locator("#lensHere input").count(); await lensOf(p, "What");
+  ok(!apart && await typed("#lensHere") === "pretend fu", "…so do another period, and another lens, which has a box of its own");
+  await box("#lensHere").fill("Transfer"); await exact(p, "#lensHere", "Add");
+  ok(/belongs to Kind/.test(await text(p, "#lensHere")) && await typed("#lensHere") === "Transfer", "…a tag another lens has is refused, and the words stay");
+  await box("#lensHere").fill("Pretend Fuel"); await exact(p, "#lensHere", "Add");
+  ok((await lens("what")).tags.at(-1) === "pretend fuel" && /No lines[\s\S]*pretend fuel/.test(await text(p, "#lensHere")) && await typed("#lensHere") === "", "…a new one is in the lens there and then, and shows");
   ok(JSON.stringify(await anns()) === before, "…and no line changed");
-  await lensCard("What").locator(".kj-open").click(); await p.waitForTimeout(250);
-  ok(await p.locator('.sheet input[aria-label="Its name"]').inputValue() === "What", "a card's heading opens the editor");
+  await press(p, "#lensHere", "Edit this lens");
+  ok(await p.locator('.sheet input[aria-label="Its name"]').inputValue() === "What", "Edit this lens opens the editor on the lens shown");
   await p.fill('.sheet input[aria-label="A new tag"]', "refund"); await exact(p, ".sheet .chips", "car");
   ok(await typed(".sheet") === "refund", "…where tapping a tag leaves what is typed");
   await p.locator(".sheet button.primary").click(); await p.waitForTimeout(200);
@@ -243,23 +245,84 @@ const tagsPart = async ctx => {
   await p.locator(".sheet button.primary").click(); await p.waitForTimeout(300);
   ok((await docs(p, "rules")).some(r => r.then.tags.includes("from a rule") && r.then.tags.includes("surprise")), "…and Save adds it");
   // The asked lens with no tags at all.
-  await patchLens(p, "what", { tags: [] }); await tabTo(p, "today");
-  await p.locator("#viewLens button", { hasText: "What" }).click(); await p.waitForTimeout(100);
-  ok(/What has no tags yet[\s\S]*Edit tags/.test(await text(p, "#viewOut")), "View by says where an empty lens gets its tags");
+  await patchLens(p, "what", { tags: [] }); await tabTo(p, "spending"); await lensOf(p, "What");
+  ok(/What has no tags yet/.test(await text(p, "#lensHere")) && /not tagged yet/.test(await text(p, "#viewOut")), "Spending says that a lens has no tags yet, beside what waits for one");
+  await press(p, "#lensHere", "+ Add the first tag"); await box("#lensHere").fill("the very first"); await exact(p, "#lensHere", "Add");
+  ok(same((await lens("what")).tags, ["the very first"]) && /the very first[\s\S]*\nEdit this lens/.test(await text(p, "#lensHere")) && !/no tags yet/.test(await text(p, "#lensHere")), "…and takes the first there");
+  await patchLens(p, "what", { tags: [] });
   await tabTo(p, "queue"); await cards.first().locator("button", { hasText: "Name what this is" }).click(); await p.waitForTimeout(150);
   await cards.first().locator(".kj-new input").fill("first of many"); await p.keyboard.press("Enter"); await p.waitForTimeout(250);
   ok(same((await lens("what")).tags, ["first of many"]) && (await anns()).some(a => a.tags["first of many"] === "me" && a.status === "reviewed"), "an empty lens: Name what this is gives it its first tag, on the line and reviewed");
   ok(/first of many/.test(await text(p, "#offerHost")) && await p.locator("#queueList button", { hasText: "+ New tag" }).count() > 0, "…the rule is offered, and the next card has + New tag");
 };
 
+// Every figure on Spending worked out again here, from what is stored, in rand alone or in pounds alone.
+const spendingPart = async ctx => {
+  const p = await tab(ctx, K + "?mock=reset" + SEED, "spending"), W = t => t.replace(/[\s\u00a0]+/g, " ").trim(), whole = (c, sign = "R ") => sign + String(Math.floor((Math.abs(c) + 50) / 100)).replace(/\B(?=(\d{3})+$)/g, " ");
+  const today = async () => W(await text(p, "#monthRow .kj-stand")), head = async () => W(await text(p, "#spendFig")), last = new Date(now.getFullYear(), now.getMonth() - 1, 1), lastMonth = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`;
+  const list = async (code = "ZAR") => p.locator(`.kj-view[data-currency="${code}"] li`).evaluateAll(ls => ls.map(l => ({ tag: l.querySelector(".top span").textContent, sum: (l.querySelector(".top b") || {}).textContent || "", bar: l.querySelector(".track i") ? parseFloat(l.querySelector(".track i").style.width) : null, n: Number(l.querySelector(".note").textContent.match(/^\d+/)[0]) })));
+  const period = async s => { await p.locator(`#viewSpan button[data-span="${s}"]`).click(); await p.waitForTimeout(120); };
+  // The seed's newest day can fall in a month gone by: one line is put in this month and one in the last, as an upload would.
+  const accs = await docs(p, "accounts"), rand = accs.find(a => a.currency === "ZAR").id, put = (id, l) => tryC(p, (c, [at, d]) => c.save(at, d), [`users/mock-uid/lines/${id}`, { account: rand, posted: l.posted, bought: null, cents: l.cents, balance: null, desc: "INVENTED " + id, merchant: "INVENTED " + id, card: null, seq: 90, n: 0, upload: "none" }]);
+  await put("now1", { posted: today1, cents: -123400 }); await put("now2", { posted: today1, cents: 5600 }); await put("old1", { posted: lastMonth + "-03", cents: -98700 }); await put("half", { posted: today1, cents: -777700 });
+  const ann = (id, tags) => tryC(p, (c, [at, d]) => c.save(at, d), [`users/mock-uid/annotations/${id}`, { of: "line", tags, not: [], note: "", status: "reviewed", statusBy: "me", links: [], expected: null }]);
+  await ann("now1", { groceries: "me" }); await ann("now2", { refund: "me" }); await ann("half", { transfer: "me" }); await p.waitForTimeout(250);
+  const anns = new Map((await docs(p, "annotations")).map(a => [a.id, a])), what = (await docs(p, "lenses")).find(l => l.id === "what"), code = new Map(accs.map(a => [a.id, a.currency]));
+  const own = (await docs(p, "lines")).filter(l => code.get(l.account) === "ZAR"), tagsOf = l => (anns.get(l.id) || { tags: {} }).tags, kind = l => ["transfer", "refund", "income", "spending"].find(k => tagsOf(l)[k] && tagsOf(l)[k] !== "guess") || (l.cents < 0 ? "spending" : "income"), sum = ls => ls.reduce((n, l) => n + l.cents, 0);
+  const of = { this: own.filter(l => l.posted.startsWith(today1.slice(0, 7))), last: own.filter(l => l.posted.startsWith(lastMonth)), all: own }, out = ls => -sum(ls.filter(l => ["spending", "refund"].includes(kind(l))));
+  // The bar, and Today's one line.
+  ok(same(await p.locator("#tabs button").allInnerTexts(), ["Today", "Queue", "Spending", "Rules"]), "the tabs: Today, Queue, Spending, Rules");
+  ok(!/view by|edit tags/i.test(await text(p, "#todayPage")) && !(await p.locator("#todayPage #viewLens, #todayPage #viewSpan, #todayPage #viewOut").count()), "Today has no View by and no Edit tags");
+  ok((await today()).endsWith(whole(out(of.this))), "PROOF: Today's one line is this month's total out, refunds off and transfers left out: " + await today());
+  const said = await today(); await tabTo(p, "spending"); await period("last"); await tabTo(p, "today"); await p.click("#monthRow button"); await p.waitForTimeout(150);
+  ok(await p.locator("#spendingPage").isVisible() && await p.locator('#viewSpan [data-span="this"][aria-pressed="true"]').count() === 1 && await head() === said, "…it opens Spending on this month, whatever was looked at before, and the two agree: " + await head());
+  const top = await p.evaluate(() => ["spendFig", "viewSpan", "viewLens", "viewOut", "lensHere", "lensMore"].map(id => document.getElementById(id).getBoundingClientRect().top));
+  ok(top.every((y, i) => !i || y >= top[i - 1]), "the total, the period, the lens, its tags, looking after them, then the rest");
+  const chips = (await p.locator("#viewLens button").allInnerTexts()).map(W);
+  ok(same(chips, ["What", "Kind", "Expected on trial", "Rhythm on trial", "Who on trial", "+ New lens"]), "a chip for each lens, kept first, Kind among them, those on trial marked: " + chips.join(", "));
+  // Each period, tag by tag.
+  for (const s of ["this", "last", "all"]){
+    await period(s);
+    const got = await list(), spent = of[s].filter(l => kind(l) === "spending"), held = l => what.tags.find(t => tagsOf(l)[t]) || "not tagged yet", want = [...what.tags, "not tagged yet"].map(tag => ({ tag, ls: spent.filter(l => held(l) === tag) })).filter(x => x.ls.length);
+    ok(got.length === want.length && want.every(({ tag, ls }) => got.some(g => g.tag === tag && W(g.sum) === whole(sum(ls)) && g.n === ls.length)), `${s}: each tag's total and lines are right: ${got.map(g => `${g.tag} ${W(g.sum)}`).join(", ")}`);
+    const tagged = got.filter(g => g.tag !== "not tagged yet"), most = Math.max(...got.map(g => num(g.sum)));
+    ok(got.every((g, i) => i === got.length - 1 || g.tag !== "not tagged yet") && tagged.every((g, i) => !i || num(tagged[i - 1].sum) >= num(g.sum)) && got.every(g => Math.abs(g.bar - num(g.sum) / most * 100) < 1), "…largest first, not tagged yet last, each bar in proportion");
+    ok((await head()).endsWith(whole(out(of[s]))) && (s === "last" || new RegExp(`With ${whole(sum(of[s].filter(l => kind(l) === "refund")))} refunded, ${whole(out(of[s]))} went out`).test(W(await p.locator("#viewOut .kj-spent").last().innerText()))), "…the total beside the heading is Out, and what refunds took off is said: " + await head());
+  }
+  // A tag's lines.
+  const want = of.this.filter(l => kind(l) === "spending" && tagsOf(l).groceries); await period("this");
+  await p.locator('.kj-view[data-currency="ZAR"] button', { hasText: "groceries" }).click(); await p.waitForTimeout(200);
+  while (await p.locator("#taggedMore").isVisible()) await p.click("#taggedMore");
+  ok(await text(p, "#taggedName") === "groceries" && await p.locator("#taggedList li").count() === want.length && new RegExp(`What, this month\\. ${whole(sum(want))} in ${want.length} line`).test(W(await text(p, "#taggedSay"))), "PROOF: a tag opens its lines for the period and no others: " + await text(p, "#taggedSay"));
+  await p.locator("#taggedList .kj-open", { hasText: "INVENTED now1" }).click(); await p.waitForTimeout(200);
+  ok(await p.locator("#itemPage").isVisible(), "…each opens its line"); await p.click("#itemBack"); await p.waitForTimeout(200);
+  ok(await p.locator("#taggedPage").isVisible(), "…and Back comes back to the list"); await p.click("#taggedBack"); await p.waitForTimeout(200);
+  ok(await p.locator("#spendingPage").isVisible(), "…then to Spending");
+  // What waits for a tag.
+  await period("all"); await p.locator("#viewOut .none button").last().click(); await p.waitForTimeout(200);
+  ok(await p.locator("#queuePage").isVisible() && await p.locator('#queueSeg [data-q="new"][aria-pressed="true"]').count() === 1, "not tagged yet opens the queue");
+  await tabTo(p, "spending"); await period("last"); const loose = of.last.filter(l => kind(l) === "spending" && !what.tags.some(t => tagsOf(l)[t]));
+  for (const l of loose) await tryC(p, (c, [at, d]) => c.save(at, d), [`users/mock-uid/annotations/${l.id}`, { ...(anns.get(l.id) || { of: "line", tags: {}, not: [], note: "", links: [], expected: null }), status: "reviewed", statusBy: "me" }].map((x, i) => i ? (({ id, ...rest }) => rest)(x) : x));
+  await p.waitForTimeout(250); await p.locator('.kj-view[data-currency="ZAR"] .none button').click(); await p.waitForTimeout(200);
+  ok(loose.length > 0 && await p.locator('#queueSeg [data-q="done"][aria-pressed="true"]').count() === 1 && await p.locator("#queueList .kj-item").count() > 0, "…on Reviewed when each of them has been looked at, since To review has none of them");
+  // Kind: the engine's totals leave a transfer out, so it has lines and no figure.
+  await tabTo(p, "spending"); await lensOf(p, "Kind"); await period("this");
+  const kinds = Object.fromEntries((await list()).map(g => [g.tag, g])), k = t => of.this.filter(l => kind(l) === t);
+  ok(W(kinds.spending.sum) === whole(sum(k("spending"))) && W(kinds.refund.sum) === whole(sum(k("refund"))) && kinds.refund.n === k("refund").length && (!k("income").length || W(kinds.income.sum) === whole(sum(k("income")))) && kinds.transfer.sum === "" && kinds.transfer.n === k("transfer").length, "Kind: spending, income and refunds each with a total, a transfer with its lines and none: " + Object.values(kinds).map(g => `${g.tag} ${W(g.sum)} (${g.n})`).join(", "));
+  await p.locator('.kj-view[data-currency="ZAR"] button', { hasText: "transfer" }).click(); await p.waitForTimeout(200);
+  ok(await p.locator("#taggedList li").count() === k("transfer").length, "…and it opens those lines");
+};
+
 const screensPart = big => async ctx => {
   const p = await tab(ctx, K + "?mock=reset" + SEED, big ? "large" : "screens"), n = big ? "large-" : "";
   if (big){ await p.setViewportSize({ width: 360, height: 640 }); await p.addStyleTag({ content: "html{font-size:150%}" }); await p.waitForTimeout(150); }
-  await p.locator('#viewSpan button[data-span="all"]').click(); await fits(p, n + "today");
-  await p.locator("#viewOut").scrollIntoViewIfNeeded(); await fits(p, n + "view-by");
-  await p.click("#editTagsBtn"); await p.waitForTimeout(200); await fits(p, n + "tags");
-  await press(p, "#lensRows", "+ Add a tag"); await fits(p, n + "tags-box");
-  await press(p, "#lensRows", "What"); await fits(p, n + "lens-sheet"); await p.keyboard.press("Escape");
+  await fits(p, n + "today"); await p.locator("#monthRow").scrollIntoViewIfNeeded(); await shot(p, `kjg2-${n}today-month`);
+  await p.click("#monthRow button"); await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(150); await fits(p, n + "spending");
+  await p.locator("#lensHere").scrollIntoViewIfNeeded(); await fits(p, n + "spending-tags");
+  await press(p, "#lensHere", "+ Add a tag"); await fits(p, n + "spending-box");
+  await press(p, "#lensHere", "Edit this lens"); await fits(p, n + "lens-sheet"); await p.keyboard.press("Escape");
+  await lensOf(p, "Kind"); await fits(p, n + "spending-kind"); await lensOf(p, "What");
+  await press(p, "#viewOut", "groceries"); await fits(p, n + "tagged"); await p.click("#taggedBack"); await p.waitForTimeout(150);
   await tabTo(p, "queue"); await fits(p, n + "queue");
   await press(p, "#queueList", "+ New tag"); await fits(p, n + "queue-box");
   await patchLens(p, "what", { tags: [] }); await fits(p, n + "queue-name-it"); await patchLens(p, "what", { tags: ["groceries", "eating out", "car", "home", "health"] });
@@ -274,6 +337,6 @@ const screensPart = big => async ctx => {
   await tabTo(p, "rules"); await fits(p, n + "rules");
 };
 
-await Promise.all([rulesPart, lensesPart, balancesPart, tagsPart, screensPart(false), screensPart(true)].map(inBrowser));
+await Promise.all([rulesPart, lensesPart, balancesPart, spendingPart, tagsPart, screensPart(false), screensPart(true)].map(inBrowser));
 srv.close();
 summary();

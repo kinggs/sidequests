@@ -807,3 +807,33 @@ connector being refreshed, how long the quick look adds by voice, and how good C
 in the functions and the engine were taken out one at a time in copies, the last build's among them, and each turned a case red.
 **For the next one who does that:** ten runs on one emulator time out and fail even with nothing taken out. Give each its own emulator, on its own port,
 and look at the run with nothing taken out before believing any other.
+
+---
+
+## One tab for spending and its tags (2026-12-29, 0.10.0)
+
+**What Kenny found** after a day with a Tags tab, and View by at the foot of Today: "I still think there's a UX issue. Either we need to make that
+lens a key thing at the top of our today screen, [or] we have a different lens screen. But it feels like today and Queue is already like quite
+similar." Shown two options on the canvas, Kenny chose the first: "View by and Tags become one Spending tab; Today keeps one line."
+
+**What was built** (`SPEC.md` §2): the Spending tab in place of Tags, with View by on it, each tag opening its lines, and the lens on
+show added to and edited under its totals. View by and Edit tags left Today, which has one line for the month. This undoes the 0.5.0 choice of a tab
+of cards. The engine and the connector didn't change: no tool's text names either screen.
+
+**Found while building:**
+- `totalsBy` counts spending alone, so under Kind it gives income, refunds and transfers no lines at all. That is right for a total and would
+  have been untrue on a screen that lists Kind's tags. Their figures are asked of `totals`, a kind at a time; it leaves transfers out, so they show
+  their lines and no figure.
+- "Not tagged yet" can count lines that were all reviewed without a tag. To review then has none of them, so the queue opens on Reviewed.
+
+**Chosen in the build, all open to change:**
+- A tag with no line in the period is named below the list and has no row: a dozen rows of nothing would push "+ Add a tag" off the screen, and
+  twice over with two currencies.
+- The tab opens on the first kept lens. Kind comes after the kept ones, before those on trial.
+- Today's line sits after what isn't posted yet and before Since yesterday, whose lines can run long. It always opens this month.
+- A new lens is the one shown once it is saved. What a lens is, once a note on the Tags tab, is said in its editor.
+- "Not tagged yet" is in the colour for something unfinished, as on the canvas.
+- The queue opens whole, not on the untagged lines alone: it has no such filter.
+
+**Tested:** the engine proof has a part of its own for this, which works each figure out again from what is stored; the upload proof has the two
+currencies.

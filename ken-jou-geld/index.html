@@ -59,8 +59,6 @@
   .kj-item .row+.kj-new{padding-top:12px}
   .kj-item .row>button.wide{flex-basis:100%}
   .kj-item .row>button.kj-half{padding:10px 14px;text-align:left;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
-  .kj-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
-  .kj-head .sect{margin:0}
   .kj-link{display:inline-flex;align-items:center;min-height:var(--tap);font-weight:600;flex:none;padding:0 4px;background:none;color:var(--text-2);text-decoration:underline;text-underline-offset:4px}
   .kj-off .full{color:var(--dim)}
   /* What an email says, wherever it shows: its amount is a claim and not a line's. */
@@ -75,18 +73,28 @@
   .rows .kj-stand.off{color:var(--dim)}
   #viewLens button{flex:0 1 auto;min-width:0;padding:0 16px}
   #viewLens small{font-size:.8333rem;font-weight:600}
-  #viewSpan{margin-top:10px;flex-wrap:wrap}   /* large text: a second row, not cut words */
+  #viewSpan{flex-wrap:wrap}   /* large text: a second row, not cut words */
   #viewSpan button{flex:1 0 auto}
-  .kj-view{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:14px}
+  .kj-view{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:4px;background:var(--ink-1);border-radius:var(--r-card)}
+  .kj-view button{display:block;width:100%;min-height:76px;padding:12px 14px;text-align:left;background:none;font-weight:600}
   .kj-spent{margin-top:12px}
   #viewOut h3{margin-top:22px}
-  .kj-two .tile b div+div{margin-top:8px}
+  .kj-two .tile b div+div,.kj-stand div+div,.kj-top b div+div{margin-top:8px}
   .kj-view .top{display:flex;gap:12px;font-weight:600}
   .kj-view .top span{flex:1;min-width:0;overflow-wrap:anywhere}
   .kj-view .top b{flex:none;font-family:var(--grot);font-weight:600;color:var(--accent)}
   .kj-view .track{height:10px;margin:6px 0 4px;background:var(--ink-2);border-radius:5px;overflow:hidden}
   .kj-view .track i{display:block;height:100%;background:var(--accent);border-radius:5px}
-  .kj-view .none .track i{background:var(--dim)} .kj-view .none .top b{color:var(--dim)}
+  .kj-view .none .track i{background:var(--dim)} .kj-view .none .top{color:var(--warn)} .kj-view .none .top b{color:var(--warn)}
+  /* Spending's head: its name, and what went out beside it. One under the other when they don't fit. */
+  .kj-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px;margin:4px 0 12px}
+  .kj-top h2{font-family:var(--grot);font-size:1.5556rem;font-weight:600}
+  .kj-top .out{display:flex;align-items:baseline;gap:8px;color:var(--dim)}
+  .kj-top b{font-size:1.5556rem;color:var(--accent);text-align:right}
+  #viewLens{margin-top:10px}
+  #lensMore{margin-top:30px}
+  #lensMore .tags,#lensHere .tags{margin-top:8px}
+  #lensHere{margin-top:14px} #lensHere .row{margin-top:12px} #lensHere .kj-new{margin-top:12px}
   /* The tag sheet: chips and segments keep their own widths inside a sheet. */
   .sheet .seg button,.sheet .chips button{width:auto;justify-content:center;text-align:center}
   .sheet .seg{flex-wrap:wrap}   /* at a large text size the four kinds take two rows, not three letters each */
@@ -134,20 +142,14 @@
         <h2 class="lbl sect">Spent, not yet posted</h2>
         <ul class="rows" id="postingRows"></ul>
       </div>
+      <h2 class="lbl sect">This month</h2>
+      <ul class="rows" id="monthRow"></ul>
       <h2 class="lbl sect">Since yesterday</h2>
       <div class="tiles kj-two">
         <div class="tile"><b id="outFig"></b><span class="lbl">Out</span></div>
         <div class="tile on"><b id="inFig"></b><span class="lbl">In</span></div>
       </div>
       <ul class="rows" id="sinceRows"></ul>
-      <div class="kj-head"><h2 class="lbl sect">View by</h2><button type="button" class="kj-link" id="editTagsBtn">Edit tags</button></div>
-      <div class="chips" id="viewLens"></div>
-      <div class="seg" id="viewSpan">
-        <button type="button" data-span="this">This month</button>
-        <button type="button" data-span="last">Last month</button>
-        <button type="button" data-span="all">All</button>
-      </div>
-      <div id="viewOut"></div>
       <h2 class="lbl sect" id="feedHead">Statements</h2>
       <ul class="rows" id="feedRows"></ul>
       <button class="wide" id="uploadBtn" style="margin-top:12px">Upload a statement</button>
@@ -189,10 +191,24 @@
     <button class="wide" id="runBtn" style="margin-top:12px">Run the rules over history</button>
   </section>
 
-  <section class="hidden" id="tagsPage">
-    <button class="primary big wide" id="newLensBtn">New lens</button>
-    <p class="note" style="margin-top:12px">A lens is a list of tags that exclude each other: a line has one of them at most. Changing a lens changes no line.</p>
-    <div id="lensRows" style="margin-top:24px"></div>
+  <section class="hidden" id="spendingPage">
+    <div class="kj-top"><h2>Spending</h2><div class="out"><b class="fig" id="spendFig"></b><span class="lbl">Out</span></div></div>
+    <div class="seg" id="viewSpan">
+      <button type="button" data-span="this">This month</button>
+      <button type="button" data-span="last">Last month</button>
+      <button type="button" data-span="all">All</button>
+    </div>
+    <div class="chips" id="viewLens"></div>
+    <div id="viewOut"></div>
+    <div id="lensHere"></div>
+    <div id="lensMore"></div>
+  </section>
+
+  <section class="hidden" id="taggedPage">
+    <div class="kj-bar"><button class="back quiet" id="taggedBack">Back</button><h2 id="taggedName"></h2></div>
+    <p class="note" id="taggedSay"></p>
+    <ul class="rows" id="taggedList" style="margin-top:14px"></ul>
+    <button class="quiet wide hidden" id="taggedMore" style="margin-top:12px">Show more</button>
   </section>
 
   <section class="hidden" id="uploadPage">
@@ -210,7 +226,7 @@
 <nav class="tabbar hidden" id="tabs">
   <button type="button" data-page="today">Today</button>
   <button type="button" data-page="queue">Queue</button>
-  <button type="button" data-page="tags">Tags</button>
+  <button type="button" data-page="spending">Spending</button>
   <button type="button" data-page="rules">Rules</button>
 </nav>
 <script type="module">
@@ -222,7 +238,7 @@
     mail, mailFeed, matches, mightBe, money, otherSides, pairUp, partner, question, readSay, refuse, rerun, routeSay, sameSender, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.9.0";
+  const APP_VERSION = "0.10.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -552,10 +568,11 @@
 
   // ---- lenses (SPEC.md §5) ----
   const STATES = { trial: "On trial", kept: "Kept", retired: "Retired" };
+  // Resolves the lens's id once it is saved, or "".
   async function editLens(lens){
-    const old = lens || { name: "", tags: [], asked: false, state: "trial", builtin: false };
+    const old = lens || { id: newId(), name: "", tags: [], asked: false, state: "trial", builtin: false };
     let tags = [...old.tags], state = old.state, asked = old.asked;
-    const next = await ui.sheet({ title: lens ? lens.name : "A new lens", body: close => {
+    const next = await ui.sheet({ title: lens ? lens.name : "A new lens", text: "A lens is a list of tags that exclude each other: a line has one of them at most. Changing a lens changes no line.", body: close => {
       const box = el("div", "kj-form"), name = textInput("Its name", old.name), chips = el("div", "chips"), msg = el("p", "note");
       name.maxLength = 30; name.autocapitalize = "sentences"; msg.setAttribute("aria-live", "polite");
       const elsewhere = new Set(lenses.filter(l => l.id !== old.id && l.state !== "retired").flatMap(l => l.tags)), seen = new Set(tags);
@@ -579,7 +596,7 @@
       draw(); showAsk();
       return box;
     } });
-    if (next) await saveLens(next);
+    return next && await saveLens(next) ? next.id : "";
   }
   // Resolves false when lines have to be settled first and were not. `except` is a line about to be answered,
   // which settles it.
@@ -751,7 +768,7 @@
   }
 
   // ---- the screens ----
-  const PAGES = ["today", "queue", "item", "posting", "upload", "tags", "rules"];
+  const PAGES = ["today", "queue", "item", "posting", "upload", "spending", "tagged", "rules"];
   function go(to, id = null){
     if (to === page && id === itemId) return;
     history.pushState({ page: to, id }, "");
@@ -759,7 +776,8 @@
   }
   function show(to, id = null){
     page = PAGES.includes(to) ? to : "today"; itemId = id;
-    if (page === "queue") shown = PAGE; else if (page !== "item") offer = null;
+    if (page === "queue" || page === "tagged") shown = PAGE;
+    if (page !== "queue" && page !== "item") offer = null;
     for (const [key, box] of boxes) if (!box.input.value.trim()) boxes.delete(key);   // one left empty closes; words wait
     render();
     $("main").scrollTop = 0;
@@ -776,7 +794,7 @@
     document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.page === page; b.classList.toggle("sel", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
     if (gated || waiting.size) return;
     const typing = [...boxes.values()].map(b => b.input).find(i => i === document.activeElement), at = typing && [typing.selectionStart, typing.selectionEnd];
-    ({ today: renderToday, queue: renderQueue, item: renderItem, posting: renderPosting, tags: renderTags, rules: renderRules, upload(){} })[page]();
+    ({ today: renderToday, queue: renderQueue, item: renderItem, posting: renderPosting, spending: renderSpending, tagged: renderTagged, rules: renderRules, upload(){} })[page]();
     if (typing && typing.isConnected){ typing.focus({ preventScroll: true }); typing.setSelectionRange(...at); }
   }
 
@@ -805,7 +823,10 @@
       li.firstChild.append(right); li.classList.add("kj-mail");
       return li;
     }), ...said.apart.map(g => openRow("Which account is this?", [`${count(g.count, "email")} from the bank about one ending ${g.tail.slice(-4)}, the newest of ${day(g.newest.on)}`], () => nameAccount(g))));
-    renderView();
+    const month = openRow("Out", ["See what it went on"], () => { viewSpan = "this"; go("spending"); }), went = el("span", "kj-right kj-stand");
+    figures(went, totals(inSpan("this"), annOf, currencies()).map(x => money(x.out, x.currency, "round")));
+    month.firstChild.append(went);
+    $("monthRow").replaceChildren(month);
     const from = yesterday(), since = lines.filter(l => l.posted >= from), t = totals(since, annOf, currencies());
     figures($("outFig"), t.map(x => money(x.out, x.currency, "round")));
     figures($("inFig"), t.map(x => money(x.in, x.currency, "round")));
@@ -828,39 +849,98 @@
     }));
   }
 
-  // View by (SPEC.md §5): spending in a period by one lens. Lenses on trial come after, and say so.
-  function renderView(){
-    const on = inForce().sort((a, b) => (a.state === "trial") - (b.state === "trial")), lens = on.find(l => l.id === viewLens) || on[0];
+  // ---- Spending (SPEC.md §2 and §5): a period's spending by one lens, and that lens's tags looked after there ----
+  const SPAN = { this: "this month", last: "last month", all: "all time" };
+  function inSpan(which){
+    const now = new Date(), month = isoOf(new Date(now.getFullYear(), now.getMonth() - (which === "last" ? 1 : 0), 1)).slice(0, 7);
+    return which === "all" ? lines : lines.filter(l => l.posted.startsWith(month));
+  }
+  // Kept lenses, Kind with them, then those on trial.
+  const views = () => [...inForce(), KIND].sort((a, b) => (a.state === "trial") - (b.state === "trial"));
+  // Where the engine's totals count a line: a tag, "" for none yet, null when it isn't in this lens's spending.
+  function under(lens, l){
+    const a = annOf(l.id), kind = kindOf(l, a).tag;
+    if (lens.id === KIND.id) return kind;
+    const held = kind === "spending" && lensTag(lens, a);
+    return held ? held.tag : kind === "spending" ? "" : null;
+  }
+  // The lens's rows for each currency, every figure the engine's. totalsBy counts spending alone, so what Kind's
+  // other tags come to is asked of totals, which leaves a transfer out: it has lines and no figure.
+  function blocksOf(lens, its){
+    const went = totals(its, annOf, currencies());
+    return totalsBy(lens, its, annOf, currencies()).map(({ currency, rows, none, cents }, i) => {
+      const own = tag => its.filter(l => (l.currency || "") === currency && under(lens, l) === tag);
+      const all = [...rows, { ...none, tag: "" }].map(r => {
+        const list = own(r.tag), row = { ...r, currency, list, size: -r.cents };
+        if (lens.id !== KIND.id || r.tag === "spending" || !list.length) return row;
+        const [t] = totals(list, annOf, [currency]);
+        return { ...row, count: list.length, size: { income: t.in, refund: -t.out }[r.tag] ?? null };
+      });
+      return { currency, spent: -cents, out: went[i].out, rows: all };
+    });
+  }
+  function renderSpending(){
+    const on = views(), lens = on.find(l => l.id === viewLens) || on[0], its = inSpan(viewSpan), each = blocksOf(lens, its);
+    figures($("spendFig"), each.map(b => money(b.out, b.currency, "round")));
+    document.querySelectorAll("#viewSpan button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.span === viewSpan)));
     $("viewLens").replaceChildren(...on.map(l => {
-      const b = button(l.name, "", () => { viewLens = l.id; renderView(); });
+      const b = button(l.name, "", () => { viewLens = l.id; render(); });
       if (l.state === "trial") b.append(el("small", "", "on trial"));
       b.setAttribute("aria-pressed", String(l === lens));
       return b;
-    }));
-    document.querySelectorAll("#viewSpan button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.span === viewSpan)));
-    const now = new Date(), month = isoOf(new Date(now.getFullYear(), now.getMonth() - (viewSpan === "last" ? 1 : 0), 1)).slice(0, 7);
-    const span = viewSpan === "all" ? lines : lines.filter(l => l.posted.startsWith(month));
-    if (!lens) return $("viewOut").replaceChildren(el("p", "note", "Every lens is retired. Edit tags can bring one back."));
+    }), button("+\u00a0New lens", "quiet", async () => { const id = await editLens(null); if (id){ viewLens = id; render(); } }));
     // One block per currency, each with bars of its own: a length is never compared across two.
-    const each = totalsBy(lens, span, annOf, currencies()), went = totals(span, annOf, currencies());
-    $("viewOut").replaceChildren(...each.flatMap((t, i) => [...(each.length > 1 ? [el("h3", "lbl", t.currency)] : []), ...viewOne(lens, t, went[i].out)]));
+    $("viewOut").replaceChildren(...(lines.length ? each.flatMap(b => [...(each.length > 1 ? [el("h3", "lbl", b.currency)] : []), ...viewOne(lens, b)])
+      : [el("p", "empty", "Nothing here yet. Upload a statement from Today.")]));
+    renderLens(lens, lens.tags.filter(t => !each.some(b => b.rows.some(r => r.tag === t && r.count))));
   }
-  function viewOne(lens, { currency, rows, none, cents }, out){
-    const all = [...rows.filter(r => r.count).sort((a, b) => a.cents - b.cents), ...(none.count ? [{ ...none, tag: "none yet", none: true }] : [])];
-    const most = Math.max(1, ...all.map(r => Math.abs(r.cents))), whole = c => money(c, currency, "round");
-    const list = el("ul", "kj-view");
+  function viewOne(lens, { currency, rows, spent, out }){
+    const all = rows.filter(r => r.count).sort((a, b) => !a.tag - !b.tag || (b.size ?? -Infinity) - (a.size ?? -Infinity));
+    const most = Math.max(1, ...all.map(r => Math.abs(r.size))), whole = c => money(c, currency, "round"), list = el("ul", "kj-view");
     list.dataset.currency = currency;
     list.append(...all.map(r => {
-      const li = el("li", r.none ? "none" : ""), top = el("div", "top"), track = el("div", "track"), bar = el("i");
-      top.append(el("span", "", r.tag), el("b", "", whole(-r.cents)));
-      bar.style.width = Math.abs(r.cents) / most * 100 + "%"; track.append(bar);
-      li.append(top, track, el("p", "note", count(r.count, "line") + (r.guessed ? `, ${whole(-r.guessed)} of it unsure: a guess` : "")));
+      const li = el("li", r.tag ? "" : "none"), top = el("div", "top"), track = el("div", "track"), bar = el("i"), some = count(r.count, "line");
+      const open = button("", "", r.tag ? () => go("tagged", JSON.stringify([lens.id, r.tag, viewSpan, currency])) : () => {
+        // To where they are: once each has been looked at, none of them is left under To review.
+        queueTab = r.list.some(l => isNew(annOf(l.id))) ? "new" : "done"; queueOf = ""; go("queue");
+      });
+      top.append(el("span", "", r.tag || "not tagged yet"), ...(r.size === null ? [] : [el("b", "", whole(r.size))]));
+      bar.style.width = Math.abs(r.size) / most * 100 + "%"; track.append(bar);
+      open.append(top, ...(r.size === null ? [] : [track]), el("p", "note", some + (r.guessed ? `, ${whole(-r.guessed)} of it unsure: a guess` : r.size === null ? ", between your accounts: in no total" : r.tag ? "" : ": tag them in the queue")));
+      li.append(open);
       return li;
     }));
-    // Today's Out takes refunds off and a lens totals spending alone: say both, so the two agree in sight.
-    const back = -cents - out;
-    return [list, el("p", "note kj-spent", !all.length ? "Nothing spent in that time."
-      : `${whole(-cents)} spent${back ? `. With ${whole(back)} refunded, ${whole(out)} went out` : ""}.` + (lens.tags.length ? "" : ` ${lens.name} has no tags yet: name them in the queue, or with Edit tags above.`))];
+    // Out takes refunds off and a lens totals spending alone: say both, so the two agree in sight.
+    const back = spent - out;
+    return [...(all.length ? [list] : []), el("p", "note kj-spent", !all.length ? "Nothing spent in that time." : `${whole(spent)} spent${back ? `. With ${whole(back)} refunded, ${whole(out)} went out` : ""}.`)];
+  }
+  // The chosen lens's tags are added to and changed under what they come to. `idle` are those with no line in the period.
+  function renderLens(lens, idle){
+    const pills = tags => { const box = el("div", "tags"); box.append(...tags.map(t => el("span", "", t))); return box; };
+    const here = [], key = "lens:" + lens.id, row = el("div", "row");
+    if (idle.length) here.push(el("p", "note", `No lines${viewSpan === "all" ? " yet" : " " + SPAN[viewSpan]}:`), pills(idle));
+    if (lens.id === KIND.id) here.push(el("p", "note", "Kind is built in: from the amount, unless a rule or you say."));
+    else {
+      if (!boxes.has(key)) row.append(button(lens.tags.length ? "+ Add a tag" : "+ Add the first tag", "quiet", () => openBox(key, lens)));
+      row.append(button("Edit this lens", "quiet", () => editLens(lens)));
+      const state = `${STATES[lens.state]}${lens.state !== "kept" ? "" : lens.asked ? ", asked in the queue" : ", not asked in the queue"}.`;
+      here.push(...(lens.tags.length ? [] : [el("p", "", `${lens.name} has no tags yet. Give it the first one here, or name a line in the queue.`)]), ...boxOn(key), row, el("p", "note", state));
+      here.at(-1).style.marginTop = "10px";
+    }
+    $("lensHere").replaceChildren(...here);
+    const held = new Set([KIND, ...inForce()].flatMap(l => l.tags)), other = tagsInUse().filter(t => !held.has(t)), gone = el("ul", "rows kj-off"), old = lenses.filter(l => l.state === "retired");
+    gone.append(...old.map(l => openRow(l.name, [l.tags.join(", ") || "No tags"], () => editLens(l))));
+    $("lensMore").replaceChildren(el("h2", "lbl sect", "Other tags"), other.length ? pills(other) : el("p", "note", "None. A tag in use that no lens holds is listed here."),
+      ...(old.length ? [el("h2", "lbl sect", "Retired lenses"), gone] : []));
+  }
+  // One tag's lines in the period: the ones its total counts.
+  function renderTagged(){
+    const [id, tag, which, currency] = JSON.parse(itemId), lens = [KIND, ...lenses].find(l => l.id === id);
+    const block = lens && blocksOf(lens, inSpan(which)).find(b => b.currency === currency), r = block && block.rows.find(r => r.tag === tag), list = r ? r.list : [];
+    $("taggedName").textContent = tag;
+    $("taggedSay").textContent = `${lens ? lens.name : "A lens that is gone"}, ${SPAN[which]}. ` + (list.length ? `${r.size === null ? "" : money(r.size, currency, "round") + " in "}${count(list.length, "line")}.` : "No lines now.");
+    $("taggedList").replaceChildren(...list.slice(0, shown).map(lineRow));
+    $("taggedMore").classList.toggle("hidden", list.length <= shown);
   }
 
   // The queue's question (engine.js picks it) and the buttons that answer it.
@@ -994,28 +1074,6 @@
       return openRow(cap(words.when), [cap(words.then) + ".", (r.enabled === false ? "Switched off. " : "") + `${did ? "Touched " + count(did, one) : `No ${one} touched`}, ${FROM[from.how] || "made here"}${from.at ? " on " + day(isoOf(new Date(from.at))) : ""}.`], () => editRule(r));
     }) : [el("li", "empty", "No rules yet. Tag a line in the queue and one is offered, or make one here.")]));
   }
-  // Tags (SPEC.md §5): a card for each lens, its tags on it. The heading opens the editor; a tag is added in place.
-  function renderTags(){
-    const pills = tags => { const box = el("div", "tags"); box.append(...tags.map(t => el("span", "", t))); return box; };
-    const head = (host, name, say, edit) => { const who = el("span", "who"), l2 = el("div", "l2", say); who.append(el("div", "full", name), l2); host.append(who, ...(edit ? [el("span", "dim", "Edit")] : [])); return host; };
-    const card = l => {
-      const c = el("div", "kj-item"), key = "lens:" + l.id, row = el("div", "row");
-      c.append(head(button("", "kj-open", () => editLens(l)), l.name, STATES[l.state] + (l.state !== "kept" ? "" : l.asked ? ", asked in the queue" : ", not asked in the queue") + (l.tags.length ? "" : ". No tags yet"), true));
-      if (l.tags.length) c.append(pills(l.tags));
-      row.append(button("+ Add a tag", "quiet", () => openBox(key, l)));
-      c.append(...(boxes.has(key) ? boxOn(key) : [row]));
-      return c;
-    };
-    const kind = el("div", "kj-item"), of = state => lenses.filter(l => l.state === state), held = new Set([KIND, ...inForce()].flatMap(l => l.tags));
-    kind.append(head(el("div", "kj-open"), KIND.name, "Built in: from the amount, unless a rule or you say"), pills(KIND.tags));
-    const other = tagsInUse().filter(t => !held.has(t)), gone = el("ul", "rows kj-off");
-    gone.append(...of("retired").map(l => openRow(l.name, [l.tags.join(", ") || "No tags"], () => editLens(l))));
-    const part = (title, ...nodes) => nodes.length ? [el("h2", "lbl sect", title), ...nodes] : [];
-    $("lensRows").replaceChildren(...part("Kept", kind, ...of("kept").map(card)), ...part("On trial", ...of("trial").map(card)),
-      ...part("Other tags", other.length ? pills(other) : el("p", "note", "None. A tag in use that no lens holds is listed here.")),
-      ...part("Retired", ...(gone.children.length ? [gone] : [])));
-  }
-
   // The person's note on an item, with the button that has to wait for it.
   function noteBox(item){
     const of = item.gmailId ? "email" : "line", a = annOf(item.id) || blank(of), label = el("label", "", "Note"), note = el("textarea");
@@ -1345,12 +1403,11 @@
   tap($("clearBtn"), () => { queueTab = "new"; go("queue"); });
   tap($("uploadBtn"), toUpload); tap($("firstBtn"), toUpload);
   tap($("chooseBtn"), () => $("stFile").click());
-  tap($("editTagsBtn"), () => go("tags"));
-  tap($("newRuleBtn"), () => editRule({ when: {}, then: { review: true } })); tap($("newLensBtn"), () => editLens(null));
+  tap($("newRuleBtn"), () => editRule({ when: {}, then: { review: true } }));
   tap($("runBtn"), () => { const n = applyRules(rules), two = matchAll(); render(); toast(changedSay(n) + (two ? "." : "") + matchedSay(two)); });
-  document.querySelectorAll("#viewSpan button").forEach(b => tap(b, () => { viewSpan = b.dataset.span; renderView(); }));
-  tap($("itemBack"), () => history.back()); tap($("uploadBack"), () => history.back()); tap($("postingBack"), () => history.back());
-  tap($("moreBtn"), () => { shown += PAGE; render(); });
+  document.querySelectorAll("#viewSpan button").forEach(b => tap(b, () => { viewSpan = b.dataset.span; render(); }));
+  tap($("itemBack"), () => history.back()); tap($("uploadBack"), () => history.back()); tap($("postingBack"), () => history.back()); tap($("taggedBack"), () => history.back());
+  for (const id of ["moreBtn", "taggedMore"]) tap($(id), () => { shown += PAGE; render(); });
   document.querySelectorAll("#tabs button").forEach(b => tap(b, () => go(b.dataset.page)));
   document.querySelectorAll("#queueSeg button").forEach(b => tap(b, () => { queueTab = b.dataset.q; shown = PAGE; render(); }));
   document.querySelectorAll("#queueOf button").forEach(b => tap(b, () => { queueOf = b.dataset.of; shown = PAGE; render(); }));
@@ -1383,11 +1440,11 @@
     unsubs = []; run++; me = null;
     lines = []; byId = new Map(); anns = new Map(); accounts = new Map(); uploads = new Map(); feeds = [];
     emails = []; letters = new Map(); queueOf = "";
-    rules = []; lenses = withStarters([]); balances = []; kin = new Map(); gapsKept = null; offer = null; viewLens = ""; boxes = new Map();
+    rules = []; lenses = withStarters([]); balances = []; kin = new Map(); gapsKept = null; offer = null; viewLens = ""; viewSpan = "this"; boxes = new Map();
     waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds", "rules", "lenses", "balances", "emails"] : []);
     history.replaceState({ page: "today", id: null }, "");
     page = "today"; itemId = null;
-    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren(); $("offerHost").replaceChildren(); $("ruleRows").replaceChildren(); $("lensRows").replaceChildren(); $("postingList").replaceChildren();
+    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren(); $("offerHost").replaceChildren(); $("ruleRows").replaceChildren(); for (const id of ["viewOut", "lensHere", "lensMore", "taggedList"]) $(id).replaceChildren(); $("postingList").replaceChildren();
     mountAccount();
     render();
     if (!user) return;

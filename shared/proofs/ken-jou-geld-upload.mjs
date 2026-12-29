@@ -232,7 +232,9 @@ await Promise.all([(async () => {
   await upload(p, csvZip(rows), leave);
   ok(!(await p.locator(".sheet").count()), "…and is never asked again");
   await tabTo(p, "today"); const one = [await text(p, "#outFig"), await text(p, "#inFig")];
-  ok(one.every(t => /^R\u00a0[\d\u00a0]+$/.test(t)) && !(await p.locator("#viewOut h3").count()), "one currency: one figure each, as before: " + one.join(", "));
+  ok(one.every(t => /^R\u00a0[\d\u00a0]+$/.test(t)) , "one currency: one figure each, as before: " + one.join(", "));
+  await tabTo(p, "spending");
+  ok(/^R\u00a0[\d\u00a0]+$/.test(await text(p, "#spendFig")) && await p.locator("#viewOut .kj-view").count() === 1 && !(await p.locator("#viewOut h3").count()), "…and one block on Spending: " + await text(p, "#spendFig"));
   ok(eq(await upload(p, gb(), leave), [pounds.length, 0, pounds.length]) && !(await p.locator(".sheet").count()), "PROOF: an OFX in pounds that names its bank asks nothing");
   accs = await docs(p, "mock-uid", "accounts"); const g = accs.find(a => a.currency === "GBP");
   ok(accs.length === 2 && g.name === "Pretend Bank cheque 0002", "…its account is in GBP: " + g.name);
@@ -241,9 +243,20 @@ await Promise.all([(async () => {
   const recent = pounds.filter(r => r.posted >= dates.at(-2) && r.cents < 0).reduce((n, r) => n - r.cents, 0);
   ok((await text(p, "#outFig")).split("\n").filter(Boolean).join() === `£${Math.round(recent / 100)},${one[0]}`, "Out is one figure per currency, the rand one unchanged: " + (await text(p, "#outFig")).replace(/\s*\n\s*/g, " | "));
   ok(new RegExp(`£${Math.round(pounds.at(-1).balance / 100).toLocaleString("en").replace(",", "\u00a0")}`).test(await text(p, "#standRows")), "where it stands is in pounds");
+  const month = pounds.filter(r => r.posted.startsWith(today.slice(0, 7)) && r.cents < 0).reduce((n, r) => n - r.cents, 0), figs = async s => (await text(p, s)).split("\n").filter(Boolean);
+  ok((await figs("#monthRow .kj-stand"))[0] === `£${Math.round(month / 100)}` && (await figs("#monthRow .kj-stand")).length === 2, "PROOF: Today's one line for the month is a figure per currency: " + (await figs("#monthRow .kj-stand")).join(" | "));
+  await p.click("#monthRow button"); await p.waitForTimeout(150);
+  ok(eq(await figs("#spendFig"), (await figs("#spendFig")).filter(t => /^(£|R)/.test(t))) && (await figs("#spendFig")).length === 2, "…and so is Spending's total: " + (await figs("#spendFig")).join(" | "));
   await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(100);
   const spent = Math.round(pounds.filter(r => r.cents < 0).reduce((n, r) => n - r.cents, 0) / 100);
-  ok(eq(await p.locator("#viewOut h3").allInnerTexts(), ["GBP", "ZAR"]) && (await p.locator("#viewOut .kj-spent").first().innerText()).startsWith(`£${spent} spent`), "View by is one block per currency: " + (await p.locator("#viewOut .kj-spent").allInnerTexts()).join(" | "));
+  ok(eq(await p.locator("#viewOut h3").allInnerTexts(), ["GBP", "ZAR"]) && (await p.locator("#viewOut .kj-spent").first().innerText()).startsWith(`£${spent} spent`), "Spending is one block per currency: " + (await p.locator("#viewOut .kj-spent").allInnerTexts()).join(" | "));
+  await fits(p, "currencies-spending");
+  const pence = p.locator('.kj-view[data-currency="GBP"] button', { hasText: "not tagged yet" }), waits = Number((await pence.locator(".note").innerText()).match(/^\d+/)[0]);
+  ok(waits === pounds.filter(r => r.cents < 0).length, `the pounds not tagged yet are counted apart from the rand: ${waits}`);
+  await p.locator("#viewLens button", { hasText: "Kind" }).click(); await p.waitForTimeout(100);
+  await p.locator('.kj-view[data-currency="GBP"] button', { hasText: "spending" }).click(); await p.waitForTimeout(150);
+  ok((await p.locator("#taggedList .amt").allInnerTexts()).every(t => /£/.test(t)) && await p.locator("#taggedList li").count() === waits, "…and a tag's lines are of its block's currency alone");
+  await tabTo(p, "today");
   ok(await p.locator("#sinceRows .amt", { hasText: "£" }).count() > 0 && await p.locator("#sinceRows .amt", { hasText: "R" }).count() > 0, "each line is in its own currency");
   await fits(p, "currencies");
   // A rule's amount, in one of the two.

@@ -50,7 +50,7 @@ const go = async p => { await p.locator(".sheet button.primary").click(); await 
 const tiles = async p => (await p.locator("#uploadOut .tile b").allInnerTexts()).map(Number);   // in the file, already here, new, done by rules
 const asked = async (p, bank, name = "") => { await p.fill('.sheet input[aria-label="The bank\'s name"]', bank); if (name) await p.fill('.sheet input[aria-label="A name for the card"]', name); const r = p.locator(".sheet .chips button", { hasText: "Rand" }); if (await r.count()) await r.click(); await go(p); };
 const everyLine = async p => (await docs(p, "lines")).map(l => JSON.stringify(l)).sort();
-const spent = async p => { await tabTo(p, "today"); await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(150); return num((await p.locator("#viewOut .kj-spent").innerText()).split(" spent")[0]); };
+const spent = async p => { await tabTo(p, "spending"); await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(150); const n = num((await p.locator("#viewOut .kj-spent").innerText()).split(" spent")[0]); await tabTo(p, "today"); return n; };
 const outOf = list => Math.round(-list.filter(r => r.cents < 0 && r.desc !== "TRANSFER TO CREDIT CARD").reduce((n, r) => n + r.cents, 0) / 100);
 const halves = async p => (await docs(p, "annotations")).filter(x => x.tags.transfer);
 const toCard = async (p, words) => { await tabTo(p, "queue"); const at = p.locator("#queueList .kj-item", { hasText: words }); while (!(await at.count()) && await p.locator("#moreBtn").isVisible()) await p.click("#moreBtn"); return at.first(); };

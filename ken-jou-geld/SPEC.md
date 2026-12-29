@@ -32,10 +32,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   success (§3), and a quiet nudge when a statement is three days old ("3 days ago. When there's a moment, a new one confirms
   what the emails say"); the available balance (§7) on its account's row, under its own name;
   **spent, not yet posted** (§7), an account at a time, a tap opening its notices, and with them **Which account is
-  this?** for a number no account has yet (§3); **View by**, which totals spending by any lens (§5)
-  for this month, last month or everything, and says what refunds took off, so it agrees with Out.
-  View by only switches: **Edit tags** beside its heading opens Tags.
-  Accounts in two currencies give one figure, and one block of View by, for each (§7).
+  this?** for a number no account has yet (§3); and one line for **this month**, its total out, which opens
+  Spending on this month. Accounts in two currencies give one figure for each (§7).
 - **Queue.** Unreviewed items, bank lines and emails together, newest first, filtered All / Bank /
   Email. A card shows the item, where it came from, and one question with two answers (a likely
   tag or the other; expected or a surprise; same thing or not). **Tag…** opens the tag sheet.
@@ -69,21 +67,29 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   share of lines rules now deal with (the first loop's score, §8): the lines they would review with no help,
   so one cleared by hand before its rule existed counts. **Run the rules over
   history.** A rule's sheet edits it; delete is in the sheet behind a hold.
-- **Tags.** Where tags live (§5). **New lens** at the top; then a card for each lens, kept ones first and those on
-  trial after: its name, its state, whether the queue asks for it, and its tags. **+ Add a tag**
-  adds one on the card, there and then; the card's heading opens the editor (name, tags, state, asked).
-  Kind has a card with nothing to press. Then **Other tags**, those in use that no lens in force holds, and
-  retired lenses last.
+- **Spending.** What the money went on, by any lens (§5), and where that lens's tags are looked after. From the top:
+  - the period's total **out**, the same figure as Today's, then the period: this month, last month or all;
+  - a chip for each lens, kept ones first with Kind after them, then those marked **on trial**, and **+ New lens** last;
+  - the lens's tags, largest first, each with its total, a bar in proportion and its lines; a tap opens **its lines**
+    for that period. **Not tagged yet** comes last, with how many lines, and opens the queue (on Reviewed, when each of them
+    has been looked at). Under them, what was spent and what refunds took off, so it agrees with Out. Two currencies
+    give a block each, with bars of its own (§7). Tags with no line in the period are named below, with no row;
+  - **+ Add a tag**, which adds to this lens there and then, and **Edit this lens**, the editor (name, tags, state, asked), with
+    the lens's state and whether the queue asks for it. A lens with no tags says so and offers the first. Kind has neither;
+  - **Other tags**, those in use that no lens in force holds, and **Retired lenses**, each opening its editor.
+
+  By Kind, spending, income and refunds each have their total. A transfer is in no total (§7), so it has its lines and no figure.
 - **Notes.** The knowledge base (§8): **What matters now** at the top, the other documents,
   then **What we learned**, the trail of sessions and what each one changed, and the tool's
   gaps, open and shipped.
 - **The account sheet.** Export, Import, Install, and **Delete all my data** behind a hold.
 
 **What is typed is never lost.** A tag half typed in the tag sheet, a rule's sheet, the lens editor or a
-box on a card outlives any redraw, and Done or Save adds it as Add would. A tag that can't go there is
-refused in words and stays in the box. A box on a card keeps its words while other tabs are looked at.
+box on a page outlives any redraw, and Done or Save adds it as Add would. A tag that can't go there is
+refused in words and stays in the box. A box on a card or on Spending keeps its words while other
+tabs, periods or lenses are looked at.
 
-Tabs: Today, Queue, Tags, Rules. Upload opens from Today. Notes has no tab until it is built; where it goes is
+Tabs: Today, Queue, Spending, Rules. Upload opens from Today. Notes has no tab until it is built; where it goes is
 not settled.
 
 ## 3. Feeds
@@ -228,7 +234,7 @@ several be tried and changed. One mechanism does it.
 - **Everything is a tag.** An item carries any number: `groceries`, `expected`, `away`.
 - **A lens is a named list of tags that exclude each other**: an item holds at most one tag from
   a lens. Setting one replaces the other. Spending totalled by a lens always adds up, with
-  "none yet" for the rest. `expected` and `surprise` are two tags in one lens.
+  "not tagged yet" for the rest. `expected` and `surprise` are two tags in one lens.
 - **Changing your mind is free.** Making a lens from existing tags, moving a tag in or out, or
   retiring a lens changes the lens record and no item. Only a lens whose tags already sit
   together on some items lists those items to be settled first, from the editor or from a card.
@@ -237,7 +243,7 @@ several be tried and changed. One mechanism does it.
 - A lens may be marked **asked**: the queue asks for its tag when an item has none. A lens
   starts **on trial** (shown apart, never asked) until Kenny keeps it.
 - **A guess.** Claude may tag an item on its own judgement, from the description, a linked email
-  or a note in the knowledge base. A guess says it is one, counts in View by, and is shown as
+  or a note in the knowledge base. A guess says it is one, counts on Spending, and is shown as
   unsure. It is how a fuzzy lens gets started: guess widely, check a sample, and turn what holds
   into rules.
 - **One lens is built in: kind** (spending, income, transfer, refund), set from the sign unless
@@ -245,14 +251,14 @@ several be tried and changed. One mechanism does it.
 - Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
   first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
   recurring, once off). "What" starts kept and with no tags, since its tags are private: Kenny names
-  them in the queue as lines come up, or on Tags. The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
+  them in the queue as lines come up, or on Spending. The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
 
 **An example the parts must allow** (Kenny, 2026-12-29; not a feature to build). One morning:
 "can we separate my spending from my wife's?" Claude makes a trial lens `who` (me, her,
 together) with `save_lens`; uses `summarise` to look at three months by weekday, merchant and
 card; guesses a tag for every line; asks about the handful it is least sure of; proposes rules
 for what is clear (a card that is only hers, weekday lunches near work); and adds what Kenny
-said about weekends to **How things are treated**. Next week View by shows the split, and the
+said about weekends to **How things are treated**. Next week Spending shows the split, and the
 lens is kept, changed or retired. Nothing about it needed new code.
 
 ## 6. Expected items
@@ -353,7 +359,7 @@ are read, and a line whose account isn't known totals apart. The rest follows fr
 currencies is never added together and never converted.**
 
 - **Shown in its own currency:** an amount carries its account's sign (R, £, $, €, or the code), from one formatter in `engine.js`.
-- **Totals are per currency.** Today, View by, the briefing and `summarise` give one figure per
+- **Totals are per currency.** Today, Spending, the briefing and `summarise` give one figure per
   currency when the accounts differ, in the order of the codes, and one figure when they do not.
 - **A rule's amount is in a currency.** A rule with an amount condition remembers the currency it
   was made in and matches only lines in that currency (one made before currencies is in rand, and an
@@ -606,4 +612,5 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | Every raw fact carries its route, its reader and both times, written once: "Make sure our data format includes details about *where* the transaction came from if we ever need to audit" | A log of every arrival; filling it in on what was stored before, which would be a guess |
 | 2026-12-29 | A light look every morning for mail the feed missed: "the claude one every morning should do a quick light-weight audit" | A longer check once a month |
 | 2026-12-29 | The connector hands Claude the ritual, so there is no Project to set up, for Kenny or a second person | Instructions pasted into a Project and pasted again at each change |
+| 2026-12-29 | "View by and Tags become one Spending tab; Today keeps one line" (0.10.0) | View by at the foot of Today and a Tags tab beside it |
 | 2026-12-29 | A pair with only one way to fit is linked and reviewed by itself, and says so (the same; Kenny can reverse it) | A question for every payment to the card |

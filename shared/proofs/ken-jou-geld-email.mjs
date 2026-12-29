@@ -81,7 +81,7 @@ const inBrowser = async fn => { const { b, ctx } = await browser(); try { await 
 
 const onToday = async ctx => {
   const p = await tab(ctx, NEW, "today"), was = await raw(p), stand = () => p.locator("#standRows .kj-stand").allInnerTexts(), before = await stand();
-  await p.click('#viewSpan button[data-span="all"]'); const spent = await say(p, "#viewOut .kj-spent");
+  const spentAll = async () => { await tabTo(p, "spending"); await p.click('#viewSpan button[data-span="all"]'); await p.waitForTimeout(150); const s = await say(p, "#viewOut .kj-spent"); await tabTo(p, "today"); return s; }, spent = await spentAll();
   let part = await say(p, "#postingRows");
   ok(/8 emails from the bank about one ending 0001/.test(part) && /1 email from the bank about one ending 0777/.test(part) && !/R/.test(part.replace(/Which account is this\?/g, "")), "until an account is named its notices are kept apart, with no figure: " + part);
   ok(await count(p) === 3, "…and only the three emails nobody has sorted wait in the queue");
@@ -95,7 +95,7 @@ const onToday = async ctx => {
   part = await say(p, "#postingRows");
   // The deli and the kiosk; the diner's amount differs, so it still counts until someone says which line it is.
   ok(/FNB cheque 0001 5 emails from the bank, in no total yet R 1 000 moved to another account R 75 coming in R 490/.test(part), "spent, moved and coming in are said apart, less what has its line and what was let go: " + part);
-  ok(/spent/.test(spent) && eq(await stand(), before) && await say(p, "#viewOut .kj-spent") === spent, "no balance and no total has moved: " + before[0] + ", " + spent);
+  ok(/spent/.test(spent) && eq(await stand(), before) && await spentAll() === spent, "no balance and no total has moved: " + before[0] + ", " + spent);
   const row = await say(p, "#standRows li");
   ok(new RegExp(`Available R 4 321, by the bank's email of ${Number(ago(1).slice(8))} \\w+, 09:15`).test(row) && /9 000/.test(row), "the available balance stands under its own name with its day, the newest one, beside the bank's balance: " + row);
   ok(await count(p) === 5, "two notices a week past their statement join the queue");
