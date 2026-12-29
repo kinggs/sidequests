@@ -2,9 +2,12 @@
 //
 // Pure: no page, no cloud, nothing stored. Runs in the browser and under `node --test`.
 //
-//   const st = await readStatement(bytes, "download.zip", { currency, bank });
-//     { format: "csv" | "ofx", sha256, account: { id, name, bank, type, currency },
+//   const st = await readStatement(bytes, "download.zip", { currency, bank, into });
+//     { format: "csv" | "ofx", sha256, key, masked, account: { id, name, bank, type, currency },
 //       from, to, lines, closing }           // closing: { on, cents } from an OFX, else null
+//   `key` is a hash of the number the file gives, and the account's id unless `into` names another.
+//   `masked`: the number has digits hidden, as a card's has, so two cards can share a key and the
+//   app asks where the file goes. sentTo(key, accounts) is where the last one like it went.
 //   A file may not name its bank (`bank` is "") and a CSV never names its currency (`currency` is ""):
 //   the app asks once, for a new account, and reads the file again with the answers. What the
 //   file says itself always wins.
@@ -20,6 +23,9 @@ import { decimals } from "./engine.js";
 
 export class StatementError extends Error {}
 const refuse = msg => { throw new StatementError(msg); };
+
+// What each type of account is called.
+export const TYPES = { cheque: "cheque", credit: "credit card", savings: "savings" };
 
 // ---- the file: a zip as the bank gives it, or the statement itself ----
 
@@ -179,7 +185,17 @@ function oldestFirst(rows){
   return [...rows].reverse();
 }
 
-export async function readStatement(input, name = "", { currency = "", bank = "" } = {}){
+// A number with digits hidden: 123456******0000. Only cards are written so, whatever the file says it is.
+const MASK = /\*|x{3,}|_{3,}/i;
+
+// Which account a file with this key goes to: the one the last such file was sent to (an account keeps
+// `files`, a time for each key), else the one the key itself named, else none yet ("").
+export function sentTo(key, accounts){
+  const sent = [...accounts].filter(([, a]) => a.files && a.files[key]).sort((a, b) => b[1].files[key] - a[1].files[key]);
+  return sent.length ? sent[0][0] : accounts.has(key) ? key : "";
+}
+
+export async function readStatement(input, name = "", { currency = "", bank = "", into = "" } = {}){
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   let file = { name, bytes };
   if (isZip(bytes)){
@@ -195,12 +211,13 @@ export async function readStatement(input, name = "", { currency = "", bank = ""
 
   // The account's id is a hash of its number, so the number itself is stored nowhere: only the
   // last four digits, in its name. The number is in both formats, and is the file's name.
-  const number = (st.number || (file.name.match(/\d{6,}/) || [""])[0]).replace(/\D/g, "").replace(/^0+/, "");
+  const given = st.number || (file.name.match(/\d{6,}(?:[*_x]{3,}\d{4})?/i) || [""])[0], number = given.replace(/\D/g, "").replace(/^0+/, "");
   if (!number) refuse("That statement doesn't say which account it is for.");
   // "fnb" is only salt now, the same for any bank: every stored account and line hangs on this id.
-  const itsBank = st.bank || bank;
-  const account = { id: (await shortHash(["account", "fnb", number])).slice(0, 16),
-    name: `${itsBank} ${st.type === "credit" ? "credit card" : st.type} ${number.slice(-4)}`.trim(), bank: itsBank, type: st.type, currency: st.currency || currency };
+  const key = (await shortHash(["account", "fnb", number])).slice(0, 16), masked = MASK.test(given);
+  const itsBank = st.bank || bank, type = masked ? "credit" : st.type, end = number.slice(-4);
+  // A masked number may hide its last four as well, and then they say nothing.
+  const account = { id: into || key, name: [itsBank, TYPES[type], masked && end === "0000" ? "" : end].filter(Boolean).join(" "), bank: itsBank, type, currency: st.currency || currency };
 
   // `n` counts identical lines in a day and `seq` a line's place in it, both from the oldest, so a
   // later download that adds to a day leaves the lines already stored with the ids they had.
@@ -213,7 +230,7 @@ export async function readStatement(input, name = "", { currency = "", bank = ""
     lines.push({ id: await lineId(l), ...l });
   }
   const dates = lines.map(l => l.posted).sort();
-  return { format: ofx ? "ofx" : "csv", sha256: await sha256(file.bytes), account, from: dates[0], to: dates[dates.length - 1], lines, closing: st.closing };
+  return { format: ofx ? "ofx" : "csv", sha256: await sha256(file.bytes), key, masked, account, from: dates[0], to: dates[dates.length - 1], lines, closing: st.closing };
 }
 
 // ---- the balance chain (SPEC.md §3) ----

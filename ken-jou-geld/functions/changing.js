@@ -5,8 +5,8 @@
 // a rule can touch years of lines, and the person says yes to that and not to the idea.
 
 import * as logger from "firebase-functions/logger";
-import { KIND, addTag, blank, currencyIn, dropTag, dryRun, gapId, gaps, inWords, matchExpected, matches, money, rerun, setTag, tagName, unsettled } from "./engine.js";
-import { accountName, answer, currenciesOf, everything, inForce, lensesOf, named, oneAccount, stop } from "./common.js";
+import { KIND, addTag, blank, currencyIn, dropTag, dryRun, edited, gapId, gaps, inWords, matchExpected, matches, money, pairUp, partner, refuse, rerun, setTag, tagName, unpair, unsettled } from "./engine.js";
+import { accountName, accountsOf, answer, currenciesOf, everything, inForce, lensesOf, named, oneAccount, stop } from "./common.js";
 import { AT_ONCE } from "./store.js";
 import { count, day, describe, flat, say } from "./words.js";
 
@@ -27,16 +27,19 @@ export async function review(store, { items }){
   const ids = items.map(i => i.id);
   if (new Set(ids).size < ids.length) stop("The same item is there twice. Nothing was saved.");
   for (const i of items){
-    const tagged = i.tags.length || i.untag.length;
-    if (!tagged && i.note === undefined && !i.status && !i.links) stop(`There is nothing to do for ${i.id}. Nothing was saved.`);
+    const tagged = i.tags.length || i.untag.length, halved = i.other_half || i.not_other_half.length;
+    if (halved && i.by !== "person") stop("Only the person can say that two lines are one transfer, or that they aren't: by is person. Nothing was saved.");
+    if (halved && (i.links || i.status || i.other_half && (tagged || i.not_other_half.length))) stop("Say the other half of a transfer on its own: it links both lines, makes them a transfer and reviews them. Nothing was saved.");
+    if (!tagged && i.note === undefined && !i.status && !i.links && !halved) stop(`There is nothing to do for ${i.id}. Nothing was saved.`);
     if ((tagged || i.status) && !i.by) stop("Say who decided: by is person, or guess when it is your own judgement. Nothing was saved.");
     if (i.by === "guess" && i.status) stop("A guess doesn't review anything: only the person does. Leave status out. Nothing was saved.");
     i.tags = cleanTags(i.tags); i.untag = cleanTags(i.untag);
     if (i.tags.some(t => i.untag.includes(t))) stop("The same tag is put on and taken off. Nothing was saved.");
     if (i.by === "guess" && i.tags.some(t => KIND.tags.includes(t))) stop("Spending, income, transfer and refund decide the totals, so they are never guessed. Ask. Nothing was saved.");
   }
-  const linked = [...new Set(items.flatMap(i => i.links || []))], wanted = [...ids, ...linked];
-  const [lines, emails, before, lenses] = await Promise.all([store.loadMany("lines", wanted), store.loadMany("emails", wanted), store.loadMany("annotations", ids), lensesOf(store)]);
+  const halves = i => [i.other_half, ...i.not_other_half].filter(Boolean);
+  const linked = [...new Set(items.flatMap(i => [...(i.links || []), ...halves(i)]))], wanted = [...ids, ...linked];
+  const [lines, emails, before, lenses, accounts] = await Promise.all([store.loadMany("lines", wanted), store.loadMany("emails", wanted), store.loadMany("annotations", wanted), lensesOf(store), accountsOf(store)]);
   const kindOfItem = id => lines.has(id) ? "line" : emails.has(id) ? "email" : null, itemOf = id => lines.get(id) || emails.get(id);
   for (const i of items) noRivals(i.tags, lenses);
   const odd = wanted.filter(id => !kindOfItem(id)), open = new Map();
@@ -46,15 +49,29 @@ export async function review(store, { items }){
     const unknown = odd.filter(id => !ids.includes(id) || !open.has(id));
     if (unknown.length) stop(`There is no item ${unknown.map(flat).join(", ")}. Use the ids the other tools gave. Nothing was saved.`);
   }
+  // A transfer is known by both its halves, so what each item is linked to is looked at too.
+  const held = await store.loadMany("annotations", [...before.values()].flatMap(a => a.links || [])), seen = id => before.get(id) || held.get(id);
+  const currencyAt = l => accounts.get(l.account)?.currency || "", taken = new Map();
+  for (const i of items){
+    if (halves(i).some(id => id === i.id || !lines.has(id)) || halves(i).length && !lines.has(i.id)) stop("Both halves of a transfer are bank lines, and two different ones. Nothing was saved.");
+    if (!i.other_half) continue;
+    const a = lines.get(i.id), b = lines.get(i.other_half);
+    if (a.account === b.account || a.cents !== -b.cents || !a.cents || !currencyAt(a) || currencyAt(a) !== currencyAt(b)) stop("The two halves of a transfer are the same amount in the same currency, out of one account and into another. These aren't. To keep two other things together, use links. Nothing was saved.");
+    for (const [x, y] of [[i.id, i.other_half], [i.other_half, i.id]]){
+      const has = partner(x, seen);
+      if (has && has !== y || taken.has(x) && taken.get(x) !== y) stop(`${nameOf(lines.get(x))} is already half of another transfer. Undo that one first, with not_other_half. Nothing was saved.`);
+      taken.set(x, y);
+    }
+  }
   for (const i of items){
     if ((i.links || []).includes(i.id)) stop("An item can't be linked to itself. Nothing was saved.");
     if (!open.has(i.id)) continue;
-    if (i.tags.length || i.untag.length || i.links || i.by === "guess") stop("A difference between balances takes a note saying what it was, from the person, and nothing else. Nothing was saved.");
+    if (i.tags.length || i.untag.length || i.links || i.not_other_half.length || i.by === "guess") stop("A difference between balances takes a note saying what it was, from the person, and nothing else. Nothing was saved.");
     if (i.status !== "new" && !flat(i.note)) stop("A difference between balances is settled by a note saying what it was. Nothing was saved.");
   }
 
   // Links are kept on both items, so what an item was linked to before may have to let go of it.
-  const touched = [...new Set([...ids, ...items.flatMap(i => i.links ? [...i.links, ...((before.get(i.id) || {}).links || [])] : [])])];
+  const touched = [...new Set([...ids, ...linked, ...ids.flatMap(id => partner(id, seen) || []), ...items.flatMap(i => i.links ? (before.get(i.id) || {}).links || [] : [])])];
   if (touched.length > AT_ONCE) stop("That is too much at once. Send fewer items. Nothing was saved.");
   let results = [];
   await store.changeAll("annotations", touched, was => {
@@ -67,6 +84,11 @@ export async function review(store, { items }){
         results.push({ id: i.id, kind: "gap", reviewed: settled, kept: [] });
         continue;
       }
+      const annAt = id => next.get(id) || was.get(id), put = list => { for (const x of list) next.set(x.id, x.ann); };
+      if (i.other_half) put(pairUp(i.id, i.other_half, annAt, "me:link"));
+      for (const id of i.not_other_half) put(partner(i.id, annAt) === id ? unpair(i.id, id, annAt) : [refuse(i.id, [id], annAt)]);
+      const half = partner(i.id, annAt);
+      if (half && i.links && !i.links.includes(half)) put(unpair(i.id, half, annAt));
       let a = { ...blank(kindOfItem(i.id)), ...at(i.id) };
       const kept = [], guess = i.by === "guess";
       for (const t of i.untag){
@@ -84,15 +106,17 @@ export async function review(store, { items }){
         for (const to of i.links){ const o = { ...blank(kindOfItem(to)), ...at(to) }; next.set(to, { ...o, links: [...new Set([...o.links, i.id])] }); }
         a = { ...a, links: [...new Set(i.links)] };
       }
-      next.set(i.id, a);
-      results.push({ id: i.id, kind: kindOfItem(i.id), reviewed: status === "reviewed", kept, tags: a.tags });
+      put(edited(i.id, a, annAt));
+      const now = next.get(i.id);
+      results.push({ id: i.id, kind: kindOfItem(i.id), reviewed: status === "reviewed" || Boolean(i.other_half), kept, tags: now.tags, ...(i.other_half && { otherHalf: i.other_half }) });
     }
     return next;
   });
   const reviewed = results.filter(r => r.reviewed).length, line = r => {
     if (r.kind === "gap") return `- The difference ${r.reviewed ? "is settled with that note" : "is back in the queue"}.`;
     const i = items.find(x => x.id === r.id), x = itemOf(r.id), tags = Object.entries(r.tags).map(([t, by]) => by === "guess" ? `${t} (a guess)` : t);
-    return `- ${nameOf(x)}, ${day(x.posted || x.date)}: ${tags.length ? tags.join(", ") : "no tags"}${r.reviewed ? "; reviewed" : i.status === "new" ? "; back in the queue" : ""}${r.kept.length ? `; left as it was for ${r.kept.join(", ")}, since a decision or a rule beats a guess` : ""}.`;
+    if (r.otherHalf) return `- ${nameOf(x)}, ${day(x.posted)}, and ${nameOf(lines.get(r.otherHalf))}, ${day(lines.get(r.otherHalf).posted)}: one transfer, and both are reviewed.`;
+    return `- ${nameOf(x)}, ${day(x.posted || x.date)}: ${i.not_other_half.length ? "not the same money as what was asked about; " : ""}${tags.length ? tags.join(", ") : "no tags"}${r.reviewed ? "; reviewed" : i.status === "new" ? "; back in the queue" : ""}${r.kept.length ? `; left as it was for ${r.kept.join(", ")}, since a decision or a rule beats a guess` : ""}.`;
   };
   return answer([`Saved. ${count(reviewed, "item")} reviewed.${newTags([...new Set(items.flatMap(i => i.tags))], lenses)}`, ...results.map(line)].join("\n"), { reviewed, items: results });
 }

@@ -631,3 +631,45 @@ a balance of its own kind and never mixed with the other.
 
 **The first card file** (structure only). It calls itself a cheque account, and names the card by a masked
 number that may be the same for every card of its kind: Session 6 has both. The bank's screen shows the same mask.
+
+---
+
+*Moved from the plan on 2026-12-29, when it was built:*
+
+## Session 6 — The credit card as a second account
+
+- [x] Ask Kenny for one card export; parse it; settle how a payment to the card and the card's
+      own line are linked as one transfer.
+
+### Session 6 handover (2026-12-29, 0.6.0, connector 0.3.0)
+
+**What the first real card file showed** (structure only; Kenny gave leave to read it). An OFX in a zip that
+calls itself a bank statement of a cheque account, with no word that it is a card. Its number is masked, and what
+shows of it can be the same for every card of its kind. No bank name, no available balance; what is owed is a balance
+below zero. No line has the cheque account's card shape. The words can't be relied on to tell a payment to the card, so
+the matching doesn't look at them.
+The new reader gives that file the account and the line ids 0.5.0 gave it, so uploading it again adds nothing.
+
+**What was built:** a masked number is a card; an account's name, type and bank can be put right from Today; Upload
+says where a file goes, and asks for a card's; a payment to the card is one transfer (`SPEC.md` §3 and §7).
+
+**Found while building:**
+- A second card's file was first offered the first card's account, already chosen: one quick tap from being poured in for
+  good. Where the account has other lines from the same days and none of the file's, nothing is chosen now.
+- The connector let a line that was half of one transfer be made half of another, because it looked only at the items
+  named in the call. A test caught it: `review` reads what each item is linked to as well.
+- A link had to beat a rule. The other way round, a rule made later would give one half another kind and leave the other a
+  transfer, so a total would be out by the whole amount.
+
+**Chosen in the build, all open to change:**
+- Five days, the number the spec had for an email and its line. A match also reviews both lines.
+- Money out of a credit account is never matched or asked about, or every purchase that happens to equal some money in
+  would be a question. Cash drawn on a card into another account is linked by hand.
+- Currency still can't be corrected: rules' amounts and links rest on it.
+- The connector asks and never matches by itself: lines only arrive in the app.
+
+**For Session 7:** an email's amount is a claim, so `transfers` takes lines only. A notice of a payment to the card
+may come for both accounts; the lines settle it when they post.
+
+**Tested:** `shared/proofs/ken-jou-geld-card.mjs`, 56 checks. Fifteen breakages were each made in a copy, and it caught every
+one. The connector's own tests have six more, for its half.

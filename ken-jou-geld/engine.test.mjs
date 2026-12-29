@@ -494,3 +494,114 @@ test("what rules did, and what they would deal with alone", () => {
   assert.equal(E.dealtWith(items, [rule("r", moon, { tags: ["bread"], review: true })]), 2);
   assert.equal(E.dealtWith(items, [rule("r", moon, { tags: ["bread"] })]), 0);
 });
+
+// ---- one transfer, two lines ----
+
+const TYPE = { bank: "cheque", save: "savings", visa: "credit", amex: "credit" }, typeOf = id => TYPE[id];
+const paid = (over = {}) => line("paid", { account: "bank", posted: "2031-05-14", cents: -50000, desc: "MOVE 1", ...over });
+const got = (over = {}) => line("got", { account: "visa", posted: "2031-05-15", cents: 50000, desc: "THANKS", ...over });
+const matched = (lines, at = annOf()) => E.transfers(lines, at, typeOf);
+const PAIR = [{ out: "paid", into: "got" }];
+
+test("a payment to the card and the card's own line are one pair", () => {
+  assert.deepEqual(matched([paid(), got()]).pairs, PAIR);
+  assert.deepEqual(matched([got(), line("other"), paid()]).pairs, PAIR);
+  assert.deepEqual(matched([paid(), got({ account: "save" })]).pairs, PAIR);
+});
+
+test("not a pair: another amount, currency, sign or account, or too many days apart", () => {
+  for (const o of [{ cents: 50001 }, { currency: "GBP" }, { cents: -50000 }, { account: "bank" }, { posted: "2031-05-20" }, { posted: "2031-05-08" }]){
+    const { pairs, sides } = matched([paid(), got(o)]);
+    assert.deepEqual([pairs, sides.size], [[], 0], JSON.stringify(o));
+  }
+  for (const posted of ["2031-05-19", "2031-05-09"]) assert.deepEqual(matched([paid(), got({ posted })]).pairs, PAIR, posted);
+  assert.deepEqual(matched([paid({ posted: "2031-02-27" }), got({ posted: "2031-03-03" })]).pairs, PAIR);
+  assert.deepEqual(matched([paid({ currency: "" }), got({ currency: "" })]).pairs, []);
+  assert.deepEqual(matched([paid({ cents: 0 }), got({ cents: 0 })]).pairs, []);
+});
+
+test("a purchase is never half of a transfer: a card line, or money out of a credit account", () => {
+  assert.deepEqual(matched([paid({ shape: "card" }), got()]).pairs, []);
+  assert.deepEqual(matched([paid({ account: "amex" }), got()]).sides.size, 0);
+  assert.deepEqual(matched([paid({ account: "visa" }), got({ account: "bank" })]).sides.size, 0);
+});
+
+test("where two fit nothing is linked, and each says what it could be", () => {
+  const { pairs, sides } = matched([paid(), got(), got({ id: "far", posted: "2031-05-17", account: "amex" })]);
+  assert.deepEqual(pairs, []);
+  assert.deepEqual(sides.get("paid").map(l => l.id), ["got", "far"]);
+  assert.deepEqual([...sides.keys()].sort(), ["far", "got", "paid"]);
+  assert.deepEqual(matched([paid(), paid({ id: "twin", n: 2 }), got()]).pairs, []);
+  // One fits only one, but that one fits two: still a question.
+  assert.deepEqual(matched([paid(), got(), paid({ id: "late", posted: "2031-05-20" })]).pairs, []);
+});
+
+test("linked, both are a transfer, say so honestly, and no total counts them", () => {
+  const at = Object.fromEntries(E.pairUp("paid", "got", annOf()).map(x => [x.id, x.ann])), lines = [paid(), got()];
+  assert.deepEqual(at.paid, ann({ tags: { transfer: "link" }, links: ["got"], status: "auto", statusBy: "link" }));
+  assert.deepEqual(at.got.links, ["paid"]);
+  for (const l of lines) assert.deepEqual(E.kindOf(l, at[l.id]), { tag: "transfer", by: "link" });
+  assert.deepEqual(E.totals(lines, annOf()), [{ currency: "ZAR", out: 50000, in: 50000 }]);
+  assert.deepEqual(E.totals(lines, annOf(at)), [{ currency: "ZAR", out: 0, in: 0 }]);
+  assert.equal(E.partner("paid", annOf(at)), "got"); assert.equal(E.partner("got", annOf(at)), "paid");
+  assert.deepEqual(matched(lines, annOf(at)), { pairs: [], sides: new Map() });
+  assert.deepEqual(matched([...lines, got({ id: "new" })], annOf(at)).pairs, [], "a linked line is taken");
+});
+
+test("a match leaves what the person did, and a line they gave another kind is no candidate", () => {
+  const mine = freeze(ann({ tags: { transfer: "me", away: "me" }, note: "n", status: "reviewed", statusBy: "me" }));
+  assert.deepEqual(E.pairUp("paid", "got", annOf({ paid: mine }))[0].ann, { ...mine, links: ["got"] });
+  assert.equal(E.pairUp("paid", "got", annOf({ paid: ann({ status: "new", statusBy: "me" }) }))[0].ann.status, "new");
+  assert.deepEqual(matched([paid(), got()], annOf({ paid: mine })).pairs, PAIR);
+  assert.deepEqual(matched([paid(), got()], annOf({ paid: ann({ status: "reviewed", statusBy: "me" }) })).pairs, PAIR);
+  for (const a of [{ tags: { spending: "me" } }, { tags: { spending: "rule:r" } }, { not: ["transfer"] }]) assert.equal(matched([paid(), got()], annOf({ paid: ann(a) })).sides.size, 0);
+  assert.deepEqual(matched([paid(), got()], annOf({ got: ann({ tags: { transfer: "rule:r" }, status: "auto", statusBy: "rule:r" }) })).pairs, PAIR);
+});
+
+test("a link outlives the rules running again, and beats what they say", () => {
+  const at = Object.fromEntries(E.pairUp("paid", "got", annOf({ paid: ann({ tags: { transfer: "rule:r" }, status: "auto", statusBy: "rule:r" }) })).map(x => [x.id, x.ann]));
+  assert.deepEqual([at.paid.tags, at.paid.statusBy], [{ transfer: "link" }, "link"]);
+  assert.deepEqual(E.rerun([paid(), got()], annOf(at), []), []);
+  const [x] = E.rerun([paid(), got()], annOf(at), [rule("r", { desc: { is: "MOVE 1" } }, { tags: ["spending", "bread"], review: true })], lenses);
+  assert.deepEqual([x.id, x.ann.tags, x.ann.statusBy], ["paid", { transfer: "link", bread: "rule:r" }, "link"]);
+});
+
+test("undone, both let go, go back to the queue and are never matched again; by hand they can be", () => {
+  const start = freeze({ paid: ann({ note: "n", tags: { bread: "me" } }) }), one = Object.fromEntries(E.pairUp("paid", "got", annOf(start)).map(x => [x.id, x.ann]));
+  const two = Object.fromEntries(E.unpair("got", "paid", annOf(freeze(one))).map(x => [x.id, x.ann])), lines = [paid(), got()];
+  assert.deepEqual(two.paid, { ...start.paid, not: ["link:got"] });
+  assert.deepEqual(two.got, ann({ not: ["link:paid"] }));
+  assert.deepEqual(matched(lines, annOf(two)), { pairs: [], sides: new Map() });
+  assert.deepEqual(matched([...lines, got({ id: "real" })], annOf(two)).pairs, [{ out: "paid", into: "real" }], "a refusal is of one line, not of all");
+  assert.deepEqual(E.otherSides(lines[0], lines, annOf(two), typeOf, true).map(l => l.id), ["got"]);
+  const three = Object.fromEntries(E.pairUp("paid", "got", annOf(two), "me:link").map(x => [x.id, x.ann]));
+  assert.deepEqual(three.got, ann({ tags: { transfer: "me:link" }, links: ["paid"], status: "reviewed", statusBy: "me" }));
+  assert.deepEqual(three.paid.not, []);
+  const four = Object.fromEntries(E.unpair("paid", "got", annOf({ ...three, paid: ann({ tags: { transfer: "me" }, links: ["got"], status: "reviewed", statusBy: "me" }) })).map(x => [x.id, x.ann]));
+  assert.deepEqual([four.paid.tags, four.paid.status, four.got.tags, four.got.status], [{ transfer: "me" }, "reviewed", {}, "new"]);
+});
+
+test("none of these: remembered from one side, and it settles both", () => {
+  const { id, ann: a } = E.refuse("got", ["paid", "far"], annOf());
+  assert.deepEqual([id, a], ["got", ann({ not: ["link:paid", "link:far"] })]);
+  assert.equal(matched([paid(), got()], annOf({ got: a })).sides.size, 0);
+});
+
+test("half a transfer given another kind by hand undoes the other half, and no other edit does", () => {
+  const at = Object.fromEntries(E.pairUp("paid", "got", annOf()).map(x => [x.id, x.ann]));
+  const spent = { ...E.addTag(at.paid, "spending"), status: "reviewed", statusBy: "me" }, out = E.edited("paid", spent, annOf(at));
+  assert.deepEqual(out.map(x => x.id), ["paid", "got"]);
+  assert.deepEqual([out[0].ann.tags, out[0].ann.links, out[0].ann.status], [{ spending: "me" }, [], "reviewed"]);
+  assert.deepEqual(out[1].ann, ann({ not: ["link:paid"] }));
+  assert.equal(E.edited("paid", E.addTag(at.paid, "bread", lenses), annOf(at)).length, 1);
+  assert.equal(E.edited("paid", E.addTag(at.paid, "transfer"), annOf(at)).length, 1);
+  assert.equal(E.edited("paid", { ...at.paid, links: [] }, annOf(at)).length, 2);
+  assert.deepEqual(E.edited("x", ann(), annOf()), [{ id: "x", ann: ann() }]);
+});
+
+test("a card's balance is said as what is owed; any other account's as it is", () => {
+  assert.deepEqual(E.holds("credit", -90000), { cents: 90000, word: "owed" });
+  assert.deepEqual(E.holds("credit", 500), { cents: 500, word: "in credit" });
+  assert.deepEqual(E.holds("credit", 0), { cents: 0, word: "nothing owed" });
+  assert.deepEqual(E.holds("cheque", -90000), { cents: -90000, word: "" });
+});

@@ -138,10 +138,10 @@ const lensesPart = async ctx => {
 };
 
 const balancesPart = async ctx => {
-  const p = await tab(ctx, K + "?mock=reset", "balances"), stands = async () => { await tabTo(p, "today"); return text(p, "#standRows"); };
+  const p = await tab(ctx, K + "?mock=reset", "balances"), stands = async () => { await tabTo(p, "today"); return text(p, "#standRows"); }, figure = async () => { await tabTo(p, "today"); return text(p, "#standRows .kj-stand"); };
   await upload(p, file(rows.filter(r => r.posted <= dates[10]))); await upload(p, file(rows.filter(r => r.posted >= dates[20])));
   const end = Math.round(rows.at(-1).balance / 100);
-  ok(num((await stands()).split("\n").at(-1)) === end && /As of .*from the bank/.test(await stands()), "Today says where the account stands, and as of when: " + (await stands()).replace(/\n/g, " | "));
+  ok(num(await figure()) === end && /As of .*from the bank/.test(await stands()), "Today says where the account stands, and as of when: " + (await stands()).replace(/\n/g, " | "));
   const lines = (await docs(p, "lines")).length;
   ok(num(await text(p, "#count")) === lines + 1, "a gap is one thing in the queue");
   await tabTo(p, "queue"); while (!(await p.locator("#queueList", { hasText: "unexplained" }).count())) await p.click("#moreBtn");
@@ -158,16 +158,16 @@ const balancesPart = async ctx => {
   await p.goto(K + "?mock=reset"); await p.waitForTimeout(700);
   const at = rows.findIndex((r, i) => i > 60 && r.posted === rows[i - 1].posted), noon = rows.slice(0, at);
   await upload(p, file(noon, "ofx"));
-  ok(num((await stands()).split("\n").at(-1)) === Math.round(noon.at(-1).balance / 100), "an OFX's closing balance is where the account stands");
+  ok(num(await figure()) === Math.round(noon.at(-1).balance / 100), "an OFX's closing balance is where the account stands");
   await upload(p, file(rows, "ofx"));
-  ok(!(await p.locator("#breaks .card").count()) && num((await stands()).split("\n").at(-1)) === end, "the rest of that day arrives, and nothing is called unexplained");
+  ok(!(await p.locator("#breaks .card").count()) && num(await figure()) === end, "the rest of that day arrives, and nothing is called unexplained");
   await p.goto(K + "?mock=reset"); await p.waitForTimeout(700);
   // An OFX that gives no balance: the CSV after it can't change its lines, so its own is kept apart.
   const bare = toOfx(rows).replace(/<LEDGERBAL>[\s\S]*<\/LEDGERBAL>\n/, "");
   await upload(p, { name: "x.zip", mimeType: "application/zip", buffer: zip({ [NUMBER + ".ofx"]: bare }) });
   ok(/Not known/.test(await stands()), "with no balance at all it says it does not know");
   await upload(p, file(rows));
-  ok(num((await stands()).split("\n").at(-1)) === end && (await docs(p, "balances")).length === 1 && (await docs(p, "lines")).every(l => l.balance === null), "a CSV after it gives the balance as its own fact, the lines untouched");
+  ok(num(await figure()) === end && (await docs(p, "balances")).length === 1 && (await docs(p, "lines")).every(l => l.balance === null), "a CSV after it gives the balance as its own fact, the lines untouched");
 };
 
 // A write from somewhere else, such as the connector: whatever page is open is drawn again.

@@ -24,6 +24,7 @@ export async function everything(store){
   const lines = priced(rawLines, accounts), on = mapOf(anns);
   return { accounts, lines, emails, balances, rules, lenses, items: [...lines, ...emails], annOf: id => on.get(id) };
 }
+export const typesOf = accounts => id => accounts.get(id)?.type || "";
 export const accountName = accounts => id => flat(accounts.get(id)?.name) || "an account";
 
 // The accounts a few words could mean.

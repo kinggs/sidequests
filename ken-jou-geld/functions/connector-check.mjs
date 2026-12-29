@@ -588,6 +588,71 @@ describe("review", () => {
   });
 });
 
+describe("a transfer between two accounts", () => {
+  // A card paid from the cheque account, l3's day, and the card's own line for it a day later.
+  const paid = (extra = {}) => put("ann", "lines/p1", line(recent(2), -70000, "ANNSECRET MOVE", extra)), card = (id, extra = {}) => put("ann", "lines/" + id, line(recent(1), 70000, "ANNSECRET THANKS", { account: "card", seq: 9, ...extra }));
+  beforeEach(async () => { await put("ann", "accounts/card", { name: "ANNSECRET BANK credit card", bank: "ANNSECRET", type: "credit", currency: "ZAR" }); await paid(); await card("p2"); });
+  const kinds = async () => (await ok(ANN, "summarise", { by: ["kind"], kind: "all" })).facts.currencies.find(c => c.currency === "ZAR").rows.reduce((o, r) => ({ ...o, [r.groups[0]]: r.cents }), {});
+
+  test("the queue asks whether two lines are the same money, and yes makes them one: reviewed, and in no total", async () => {
+    const q = Object.fromEntries((await ok(ANN, "queue")).facts.items.map(i => [i.id, i.question]));
+    assert.deepEqual([q.p1.because, q.p1.halves, q.p2.halves], ["transfer", ["p2"], ["p1"]]);
+    assert.match(q.p1.ask, /^Is it the same money as ANNSECRET THANKS on ANNSECRET BANK credit card, .*id p2\?/);
+    assert.equal(q.l1.because, "");
+    const was = await kinds(), { text, facts } = await ok(ANN, "review", { items: [{ id: "p2", by: "person", other_half: "p1", note: "card" }] });
+    assert.match(text, /one transfer, and both are reviewed/); assert.equal(facts.reviewed, 1);
+    const half = other => ann({ tags: { transfer: "me:link" }, links: [other], status: "reviewed", statusBy: "me" });
+    assert.deepEqual(await got("ann", "annotations/p1"), half("p2")); assert.deepEqual(await got("ann", "annotations/p2"), { ...half("p1"), note: "card" });
+    assert.deepEqual([(await kinds()).spending - was.spending, was.income - (await kinds()).income, (await kinds()).transfer], [70000, 70000, 0]);
+    assert.ok(!(await ok(ANN, "queue")).facts.items.some(i => /^p/.test(i.id)));
+    assert.match((await ok(ANN, "find", { text: "move" })).text, /transfer \(decided, with its other half\); linked to p2/);
+  });
+  test("where two fit, both are named; none of these is remembered and the usual question follows", async () => {
+    await card("p3");
+    const ask = async id => (await ok(ANN, "queue")).facts.items.find(i => i.id === id).question;
+    assert.deepEqual((await ask("p1")).halves.sort(), ["p2", "p3"]);
+    assert.match((await ok(ANN, "review", { items: [{ id: "p1", by: "person", not_other_half: ["p2", "p3"] }] })).text, /not the same money/);
+    assert.deepEqual(await got("ann", "annotations/p1"), ann({ not: ["link:p2", "link:p3"] }));
+    assert.equal((await ask("p1")).because, ""); assert.equal((await ask("p2")).because, "");
+  });
+  test("undone, or half of it given another kind or other links, both let go", async () => {
+    const pair = () => ok(ANN, "review", { items: [{ id: "p1", by: "person", other_half: "p2" }, { id: "p2", by: "person", other_half: "p1" }] });
+    for (const undo of [{ by: "person", not_other_half: ["p2"] }, { by: "person", tags: ["spending"] }, { links: [] }, { links: ["e1"] }]){
+      await pair(); await ok(ANN, "review", { items: [{ id: "p1", ...undo }] });
+      const [a, b] = [await got("ann", "annotations/p1"), await got("ann", "annotations/p2")];
+      assert.ok(!("transfer" in a.tags) && !a.links.includes("p2"), JSON.stringify([undo, a]));
+      assert.deepEqual(b, ann({ not: ["link:p1"] }), JSON.stringify(undo));
+    }
+    await pair(); await ok(ANN, "review", { items: [{ id: "p1", by: "person", tags: ["away"] }] });
+    assert.deepEqual((await got("ann", "annotations/p1")).tags, { transfer: "me:link", away: "me" });
+    assert.deepEqual((await got("ann", "annotations/p2")).links, ["p1"]);
+  });
+  test("refused: a guess, two amounts, one account, an email, half of another; and nothing is saved", async () => {
+    await Promise.all([card("p3"), card("p4", { cents: 69999 }), card("p5", { account: "acc1" }), card("p6", { account: "acc2" })]);
+    await ok(ANN, "review", { items: [{ id: "p1", by: "person", other_half: "p2" }] });
+    const was = await everything("ann");
+    for (const [id, other_half, by = "person"] of [["p1", "p3"], ["p3", "p1"], ["p3", "p3"], ["p3", "e1"], ["p3", "nope"], ["l1", "p4"], ["p1", "p5"], ["p1", "p6"], ["p1", "p2", "guess"]]) await refused(ANN, "review", { items: [{ id, by, other_half }] });
+    await refused(ANN, "review", { items: [{ id: "p1", by: "person", other_half: "p2", tags: ["away"] }] });
+    assert.deepEqual(await everything("ann"), was);
+  });
+  test("one the app matched is said as that and not as a rule, and outlives the rules", async () => {
+    for (const [id, o] of [["p1", "p2"], ["p2", "p1"]]) await put("ann", "annotations/" + id, ann({ tags: { transfer: "link" }, links: [o], status: "auto", statusBy: "link" }));
+    const { text, facts } = await ok(ANN, "briefing");
+    assert.deepEqual([facts.since.byRule, facts.since.matched], [0, 1]);
+    assert.match(text, /0 dealt with by rules, 1 matched as transfers between accounts\./);
+    assert.match((await ok(ANN, "find", { text: "thanks" })).text, /transfer \(matched with its other half\); linked to p1; dealt with: matched as a transfer/);
+    await ok(ANN, "save_rule", { when: { desc: { has: "MOVE" } }, then: { tags: ["spending"] }, save: true });
+    assert.deepEqual((await got("ann", "annotations/p1")).tags, { transfer: "link" });
+  });
+  test("a card's balance is said as what is owed", async () => {
+    const say = async cents => { await put("ann", "balances/c", { account: "card", on: recent(1), cents, source: "upload", ref: "up1" }); return ok(ANN, "briefing"); };
+    const { text, facts } = await say(-123400);
+    assert.match(spaces(text), /R 1 234\.00 is owed on ANNSECRET BANK credit card, as of/); assert.equal(facts.accounts.find(a => a.type === "credit").cents, -123400);
+    assert.match(spaces((await say(5000)).text), /ANNSECRET BANK credit card is R 50\.00 in credit, as of/);
+    assert.match((await say(0)).text, /Nothing is owed on ANNSECRET BANK credit card, as of/);
+  });
+});
+
 describe("rules", () => {
   const food = { when: { merchant: { has: "grocer" } }, then: { tags: ["food"] } };
   test("says what it would do and writes nothing, then does it, over history too", async () => {

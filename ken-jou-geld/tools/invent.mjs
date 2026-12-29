@@ -5,8 +5,8 @@
 //
 //   node ken-jou-geld/tools/invent.mjs                  → shared/proofs/seeds/ken-jou-geld-mock.json
 //   node ken-jou-geld/tools/invent.mjs --today          the same, ending today: for trying the app
-//   node ken-jou-geld/tools/invent.mjs --files <dir>    a CSV zip and two OFX zips (rand, pounds) to upload,
-//                                                       ending today, into a folder outside the repo
+//   node ken-jou-geld/tools/invent.mjs --files <dir>    a CSV zip and three OFX zips (rand, pounds, a card) to
+//                                                       upload, ending today, into a folder outside the repo
 //
 // Open the seed with: ken-jou-geld/?mock&seed=../shared/proofs/seeds/ken-jou-geld-mock.json
 // (`--today` rewrites the committed seed; put it back with git before a commit: a test compares it.)
@@ -19,6 +19,7 @@ import { chain, readStatement } from "../statement.js";
 import { addTag, blank, rerun, setTag, withCurrency, withStarters } from "../engine.js";
 
 export const NUMBER = "10000000001", ABROAD = "20000002", CARD = "123456*7890";
+export const MASKED = "123456******0000";   // a card's own number as its file gives it: the end is hidden too
 const END = "2026-12-28", DAY = 86400000;
 const SHOPS = [["PRETEND GROCER", 9000, 90000], ["MADE UP CAFE", 3500, 16000], ["NOWHERE FUEL STOP", 40000, 95000],
   ["FICTION BOOKS", 12000, 45000], ["IMAGINARY PHARMACY", 5000, 38000], ["TILL*EXAMPLE BAKERY", 2500, 9000], ["SAMPLE HARDWARE", 8000, 120000]];
@@ -65,6 +66,21 @@ export function inventPounds({ end = END, days = 24, seed = 2, opening = 90000 }
     const posted = iso(Date.parse(end) - i * DAY), add = (cents, desc) => { balance += cents; rows.push({ posted, cents, balance, desc }); };
     if (i === 0 || roll(0, 1)){ const [name, lo, hi] = SHOPS_GBP[roll(0, SHOPS_GBP.length - 1)]; add(-roll(lo, hi), name); }
     if (i === 12) add(45000, "PAYMENT FROM MADE UP CLIENT");
+  }
+  return rows;
+}
+
+// The credit card, as its bank writes one: a statement like any other but for its masked number, with plain
+// descriptions and a balance below zero. `paid` is the other account's rows: each transfer to the card in
+// them arrives here a day later.
+export function inventCard(paid, { end = END, days = 9, seed = 3, opening = -650000 } = {}){
+  const roll = dice(seed), rows = [];
+  let balance = opening;
+  const add = (posted, cents, desc) => { balance += cents; rows.push({ posted, cents, balance, desc }); };
+  for (let i = days - 1; i >= 0; i--){
+    const at = Date.parse(end) - i * DAY, posted = iso(at);
+    for (const r of paid) if (r.desc === "TRANSFER TO CREDIT CARD" && Date.parse(r.posted) === at - DAY) add(posted, -r.cents, "THANK YOU MADE UP BANK");
+    for (let k = roll(1, 3); k > 0; k--){ const [name, lo, hi] = SHOPS[roll(0, SHOPS.length - 1)]; add(posted, -roll(lo, hi), name + " SOMEWHERE"); }
   }
   return rows;
 }
@@ -156,7 +172,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href){
     fs.writeFileSync(path.join(dir, "invented-csv.zip"), zip({ [NUMBER + ".csv"]: toCsv(rows) }));
     fs.writeFileSync(path.join(dir, "invented-ofx.zip"), zip({ [NUMBER + ".ofx"]: toOfx(rows) }));
     fs.writeFileSync(path.join(dir, "invented-pounds.zip"), zip({ [ABROAD + ".ofx"]: toOfx(inventPounds({ end: today }), ABROAD, POUNDS) }));
-    console.log("Wrote invented-csv.zip, invented-ofx.zip and invented-pounds.zip to " + dir);
+    fs.writeFileSync(path.join(dir, "invented-card.zip"), zip({ [MASKED.replace(/\*/g, "_") + ".ofx"]: toOfx(inventCard(rows, { end: today, days: 40 }), MASKED) }));
+    console.log("Wrote invented-csv.zip, invented-ofx.zip, invented-pounds.zip and invented-card.zip to " + dir);
   } else {
     fs.writeFileSync(SEED, seedText(await mockSeed(process.argv.includes("--today") ? { end: today } : {})));
     console.log("Wrote " + SEED);

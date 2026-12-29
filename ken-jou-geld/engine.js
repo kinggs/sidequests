@@ -16,6 +16,11 @@
 //   lensTag(lens, ann), unsettled(lens, items, annOf)  // its one tag; items holding two or more
 //   totalsBy(lens, lines, annOf, currencies)           // spending by a lens, with `none` yet, per currency
 //   standing(account, lines, balances)                 // what an account holds, or not known
+//   holds(type, cents)                                 // the same as it is said: a card's is what is owed
+//   transfers(lines, annOf, typeOf)                    // two lines that are one transfer: { pairs, sides }
+//   pairUp(a, b, annOf, by), unpair(a, b, annOf), refuse(id, ids, annOf)   // link two; undo it; none of these
+//   partner(id, annOf), otherSides(line, lines, annOf, typeOf)   // its other half; what could be
+//   edited(id, ann, annOf)                             // a hand edit, and what it undoes on the other half
 //   gaps(account, lines, balances)                     // balances its lines don't explain
 //   matchExpected(line, ann, expected)                 // ids of the expected items it looks like
 //   withStarters(records)                              // the stored lenses over the starting ones, in order
@@ -39,7 +44,8 @@
 //   balance  { id, account, on, cents, source: "upload" | "email" | "me", after }: `after`, where there
 //            is one, is the last line it covers, which places it inside its day
 //   ann      { of, tags: { <tag>: "me" | "rule:<id>" | "guess" }, not, note, status, statusBy, links,
-//            expected, expectedBy }
+//            expected, expectedBy }. On the two halves of a transfer, `transfer` is by "link" (it was
+//            matched) or "me:link" (the person said they are one), and `not` can hold "link:<id>"
 //   lens     { id, tags, state }
 //   rule     { id, on: "line" | "email", when, then, enabled, order }
 //   when     { merchant, desc, from, subject: each { is | starts | has: text },
@@ -68,6 +74,11 @@
 //   - A balance is as at the end of its day, unless the account held that amount during the day.
 //   - `seq` orders a day only while no two lines share one: two files that each brought half a day
 //     both count from 1, and then the balances give the order.
+//   - A transfer's two halves are matched on the amount and the days alone: a bank's words for one
+//     differ from bank to bank. So three kinds of line are never matched: a card purchase, money out
+//     of a credit account (a purchase too, whatever its words), and one a rule or the person has
+//     given another kind.
+//   - A match outranks a rule, or a rule changed later would leave half a transfer behind.
 //   - The bank's balance (a line's own, or an upload's) is the one that counts. An email's or a
 //     typed one is compared with it, and stands only while the bank has given none.
 
@@ -128,15 +139,15 @@ export const tagName = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}&' -]/g
 const typeOf = item => item.gmailId ? "email" : "line";
 const whole = (item, ann) => ({ ...blank(typeOf(item)), ...ann });
 const isRule = by => String(by).startsWith("rule:");
-const rank = by => by === "me" ? 3 : isRule(by) ? 2 : 1;
+const rank = by => by === "me" || by === "me:link" ? 3 : by === "link" ? 2.5 : isRule(by) ? 2 : 1;
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 // The lenses that exclude: whatever is not retired, and always kind.
 const inForce = lenses => [...lenses.filter(l => l.id !== KIND.id && l.state !== "retired"), KIND];
 
-// One tag, set by "me", "rule:<id>" or "guess". It replaces any other tag of the same lens, unless
+// One tag, set by "me", "rule:<id>", "guess" or a link (pairUp). It replaces any other tag of the same lens, unless
 // the item refused it or holds something stronger there: then the annotation comes back as it was.
 export function setTag(ann, tag, by, lenses = LENSES){
-  const mine = by === "me", rivals = new Set(inForce(lenses).filter(l => l.tags.includes(tag)).flatMap(l => l.tags));
+  const mine = rank(by) === 3, rivals = new Set(inForce(lenses).filter(l => l.tags.includes(tag)).flatMap(l => l.tags));
   rivals.delete(tag);
   if (!mine){
     if (ann.not.includes(tag)) return ann;
@@ -154,7 +165,7 @@ export function dropTag(ann, tag){
   return { ...ann, tags, not: ann.not.includes(tag) ? ann.not : [...ann.not, tag] };
 }
 
-// The item's kind and who says so: "me", a rule, or "sign" when neither has.
+// The item's kind and who says so: "me", a rule, a link to its other half, or "sign" when none has.
 export function kindOf(line, ann){
   const held = ann ? KIND.tags.filter(t => Object.hasOwn(ann.tags, t) && rank(ann.tags[t]) > 1) : [];
   const tag = held.sort((a, b) => rank(ann.tags[b]) - rank(ann.tags[a]))[0];
@@ -268,7 +279,7 @@ export function annotate(item, ann, rules, lenses = LENSES){
 // An annotation with everything any rule did taken off it.
 function withoutRules(ann){
   const out = { ...ann, tags: Object.fromEntries(Object.entries(ann.tags).filter(([, by]) => !isRule(by))) };
-  if (out.status === "auto") Object.assign(out, { status: "new", statusBy: "" });
+  if (out.status === "auto" && out.statusBy !== "link") Object.assign(out, { status: "new", statusBy: "" });
   if (isRule(out.expectedBy)){ out.expected = null; delete out.expectedBy; }   // out is a copy
   return out;
 }
@@ -395,6 +406,87 @@ export const matchExpected = (line, ann, expected) => expected.filter(e => e.act
   && (!given(e.cents).length || (e.account || line.currency === currencyIn(e.cents)) && sized(e.cents, line.cents))
   && matches(e.when, line, ann)).map(e => e.id);
 
+// ---- one transfer, two lines (§7) ----
+
+// Money moved between two of the person's own accounts is a line on each. Linked, both are of kind
+// transfer and no total counts them. The two differ in nothing but the sign, and post within:
+export const NEAR = 5;   // days
+
+const noted = (id, annOf) => whole({}, annOf(id));
+const isTransfer = ann => Boolean(ann) && ann.of !== "email" && Object.hasOwn(ann.tags, "transfer") && rank(ann.tags.transfer) > 1;
+const apart = (a, b) => Math.abs(Date.parse(a.posted) - Date.parse(b.posted)) / 86400000;
+
+// The other half of a transfer, or "". Both must hold the link and the kind.
+export function partner(id, annOf){
+  const ann = annOf(id);
+  return isTransfer(ann) && (ann.links || []).find(o => { const b = annOf(o); return isTransfer(b) && (b.links || []).includes(id); }) || "";
+}
+
+// Could this line be half of a transfer nobody has linked yet?
+function isFree(line, annOf, typeOf){
+  if (typeOf(line.account) === "credit" && line.cents < 0 || line.shape === "card" || !line.cents || !line.currency) return false;
+  const ann = annOf(line.id), kind = kindOf(line, ann);
+  return (kind.by === "sign" || kind.tag === "transfer") && !((ann && ann.not) || []).includes("transfer") && !partner(line.id, annOf);
+}
+const refused = (a, b, annOf) => noted(a, annOf).not.includes("link:" + b) || noted(b, annOf).not.includes("link:" + a);
+
+// The lines that could be this one's other half, the nearest day first. `again` gives those refused too.
+export function otherSides(line, lines, annOf, typeOf, again = false){
+  if (!isFree(line, annOf, typeOf)) return [];
+  return lines.filter(o => o.cents === -line.cents && o.account !== line.account && o.currency === line.currency && apart(o, line) <= NEAR
+    && isFree(o, annOf, typeOf) && (again || !refused(line.id, o.id, annOf))).sort((a, b) => apart(a, line) - apart(b, line) || cmp(a.id, b.id));
+}
+
+// Over all the lines: `sides` is a Map from a line's id to the lines that could be its other half, where
+// there are any; `pairs`, [{ out, into }] by id, is where each fits the other and nothing else fits
+// either. Those may be linked with no question. Where two fit, only the person can say.
+export function transfers(lines, annOf, typeOf){
+  const piles = new Map(), sides = new Map(), pairs = [];
+  for (const l of lines){ const k = Math.abs(l.cents); piles.has(k) ? piles.get(k).push(l) : piles.set(k, [l]); }
+  for (const pile of piles.values()) if (pile.length > 1)
+    for (const l of pile){ const fit = otherSides(l, pile, annOf, typeOf); if (fit.length) sides.set(l.id, fit); }
+  for (const l of lines){
+    const fit = l.cents < 0 && sides.get(l.id);
+    if (fit && fit.length === 1 && sides.get(fit[0].id).length === 1) pairs.push({ out: l.id, into: fit[0].id });
+  }
+  return { pairs, sides };
+}
+
+// Two lines become one transfer: both annotations, as [{ id, ann }]. By "link" when it was matched, which
+// leaves a review or a tag by hand as it is; by "me:link" when the person said so, which reviews both.
+export function pairUp(a, b, annOf, by = "link"){
+  const half = (id, other) => {
+    const was = noted(id, annOf), ann = { ...was, links: [...new Set([...was.links, other])], not: was.not.filter(x => x !== "link:" + other) };
+    const out = ann.tags.transfer === "me" ? ann : setTag(ann, "transfer", by);
+    if (by !== "link") return { id, ann: { ...out, status: "reviewed", statusBy: "me" } };
+    return { id, ann: out.status === "auto" || out.status === "new" && out.statusBy !== "me" ? { ...out, status: "auto", statusBy: "link" } : out };
+  };
+  return [half(a, b), half(b, a)];
+}
+
+// And undone: both let go, remember it, and go back to the queue unless they are there or are a transfer on
+// other grounds (a tag by hand or a rule's stays). They are never matched with each other again.
+export function unpair(a, b, annOf){
+  const half = (id, other) => {
+    const was = noted(id, annOf), { transfer, ...tags } = was.tags, linked = transfer === "link" || transfer === "me:link";
+    return { id, ann: { ...was, tags: linked ? tags : was.tags, links: was.links.filter(x => x !== other), not: [...new Set([...was.not, "link:" + other])],
+      ...((linked || was.statusBy === "link") && { status: "new", statusBy: "" }) } };
+  };
+  return [half(a, b), half(b, a)];
+}
+
+// None of these is its other half.
+export const refuse = (id, others, annOf) => { const ann = noted(id, annOf); return { id, ann: { ...ann, not: [...new Set([...ann.not, ...others.map(o => "link:" + o)])] } }; };
+
+// One item changed by hand: everything to write, as [{ id, ann }]. Half a transfer given another kind, or
+// cut loose, is no transfer, so its other half lets go too.
+export function edited(id, ann, annOf){
+  const other = partner(id, annOf);
+  if (!other || isTransfer(ann) && ann.links.includes(other)) return [{ id, ann }];
+  const [own, its] = unpair(id, other, x => x === id ? ann : annOf(x));
+  return [ann.status === "reviewed" ? { id, ann: { ...own.ann, status: ann.status, statusBy: ann.statusBy } } : own, its];
+}
+
 // ---- flows and state (§7) ----
 
 // One day's lines as steps, oldest first: { id, on, cents, count, balance }. With `seq` each line is
@@ -469,6 +561,10 @@ export function standing(account, lines, balances){
   const { run, rest, after } = walk(account, lines, balances);
   return rest ? { known: true, cents: run, ...rest, after } : { known: false };
 }
+
+// A balance as it is said: { cents, word }. A credit account's is below zero when money is owed on it, and
+// "minus R 900" is not how anyone says that: it is R 900 owed. `word` is "" for any other account.
+export const holds = (type, cents) => type !== "credit" ? { cents, word: "" } : { cents: Math.abs(cents), word: cents < 0 ? "owed" : cents > 0 ? "in credit" : "nothing owed" };
 
 // Balances that don't follow from the one before and the lines between: { account, from, to, cents,
 // after, before, source }. `cents` is what nobody can explain, negative when money went missing;

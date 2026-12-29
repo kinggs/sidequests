@@ -1,9 +1,9 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab (history). The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 6 (the card, building),
-then Session 7 (Gmail, moved up by Kenny); Session 4 once he has added the connector (Owner steps).** A shipped session moves to the history with its handover note
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card (history). The research, the findings from the first real statement, the
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 7
+(Gmail, moved up by Kenny); Session 4 once he has added the connector (Owner steps).** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -60,6 +60,7 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
   must read lenses through it. The queue's question, a rule in words and a proposed rule are there too.
 - **Gaps and standings are worked out on reading.** Only the note that settles a gap is stored
   (`gapId`, an annotation `of: "gap"`), so not every annotation belongs to a line.
+- **Half a transfer is never changed alone:** write what `edited`, `pairUp` or `unpair` returns, all of it.
 - **Lines go into the engine through `withCurrency`** (the app's and the connector's alike): without
   it no amount condition fits. `totals` and `totalsBy` give a row per currency; name the accounts'
   currencies to get a zero for one where nothing moved. Every amount shown or spoken is `money()`.
@@ -92,12 +93,9 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
       already (`every`: week, month, quarter or year); nothing reads them yet.
 - [ ] This week on Today and in `briefing`; "not gone off yet".
 
-## Session 6 — The credit card as a second account
+## Session 6 — built 2026-12-29, 0.6.0, connector 0.3.0: in the history
 
-- [ ] Ask Kenny for one card export; parse it; settle how a payment to the card and the card's
-      own line are linked as one transfer.
-
-## Session 7 — Gmail (next after the card; history, "The Gmail trial")
+## Session 7 — Gmail (next; history, "The Gmail trial")
 
 - [ ] The script in the person's own Google account, read-only scope and nothing else, with `SPEC.md` §3's
       three steps and no model. `ingest`: its own token, able only to add an email. The heartbeat.
@@ -118,7 +116,7 @@ ships, the gap in the app is closed with the version.
 
 ## Parked
 
-Correcting an account's bank or currency chosen by mistake; reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; another bank's own CSV reader (OFX works from any bank); sign-in for a second person;
+Correcting an account's currency; undoing an upload sent to the wrong account; reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; another bank's own CSV reader (OFX works from any bank); sign-in for a second person;
 automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices and valuations for investments.
 
 ## Owner steps outstanding

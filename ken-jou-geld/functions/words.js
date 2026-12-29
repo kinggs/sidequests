@@ -16,8 +16,9 @@ export const daysBefore = (iso, n) => new Date(Date.parse(iso) - n * 86400000).t
 export const flat = s => String(s ?? "").replace(/\s+/g, " ").trim();
 export const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-const BY = by => by === "me" ? "decided" : by === "guess" ? "a guess" : `by rule ${String(by).replace(/^rule:/, "")}`;
+const BY = by => by === "me" ? "decided" : by === "guess" ? "a guess" : by === "link" ? "matched with its other half" : by === "me:link" ? "decided, with its other half" : `by rule ${String(by).replace(/^rule:/, "")}`;
 const STATUS = { new: "not reviewed", auto: "dealt with by a rule", reviewed: "reviewed" };
+export const byMatch = ann => Boolean(ann) && ann.status === "auto" && ann.statusBy === "link";
 
 // One line or email as the tools hand it over: the raw facts, then what sits on top.
 export function describe(kind, item, ann, accounts){
@@ -29,7 +30,7 @@ export function describe(kind, item, ann, accounts){
   } else {
     Object.assign(out, { name: flat(item.subject) || "No subject", from: flat(item.from), snippet: flat(item.snippet), due: item.due || null, sort: item.kind || "" });
   }
-  return { ...out, tags, note: flat(ann && ann.note), status: (ann && ann.status) || "new" };
+  return { ...out, tags, links: (ann && ann.links) || [], note: flat(ann && ann.note), status: byMatch(ann) ? "matched" : (ann && ann.status) || "new" };
 }
 export function say(x){
   const parts = [`${day(x.on)}: ${x.name}`];
@@ -46,8 +47,9 @@ export function say(x){
   }
   const tags = Object.entries(x.tags).map(([t, by]) => `${t} (${BY(by)})`);
   parts.push(tags.length ? "tags: " + tags.join(", ") : "no tags");
+  if (x.links.length) parts.push(`linked to ${x.links.join(", ")}`);
   if (x.note) parts.push(`note: ${x.note}`);
-  parts.push(STATUS[x.status] || x.status, `id ${x.id}`);
+  parts.push(x.status === "matched" ? "dealt with: matched as a transfer" : STATUS[x.status] || x.status, `id ${x.id}`);
   return "- " + parts.join("; ");
 }
 

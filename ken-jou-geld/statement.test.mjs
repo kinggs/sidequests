@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, test } from "node:test";
-import { StatementError, chain, decode, readStatement, splitCard, toCents, toDate, unzip } from "./statement.js";
+import { StatementError, chain, decode, readStatement, sentTo, splitCard, toCents, toDate, unzip } from "./statement.js";
 import { gaps } from "./engine.js";
-import { ABROAD, NUMBER, POUNDS, SEED, invent, inventPounds, mockSeed, seedText, toCsv, toOfx, zip } from "./tools/invent.mjs";
+import { ABROAD, MASKED, NUMBER, POUNDS, SEED, invent, inventCard, inventPounds, mockSeed, seedText, toCsv, toOfx, zip } from "./tools/invent.mjs";
 
 const rows = invent();
 const csv = (r = rows, n) => readStatement(Buffer.from(toCsv(r, n), "latin1"), "x.csv");
@@ -130,6 +130,52 @@ describe("bank and currency: from the file, or asked", () => {
     await refused(read(gbp.replace("</STMTTRN>", "<CURRENCY>\n<CURRATE>1\n<CURSYM>EUR\n</CURRENCY>\n</STMTTRN>")), /is in EUR/);
     assert.ok(await read(gbp.replace("</STMTTRN>", "<ORIGCURRENCY>\n<CURRATE>1\n<CURSYM>EUR\n</ORIGCURRENCY>\n</STMTTRN>")));
     await refused(read(gbp.replace("</STMTRS>", "</STMTRS>\n<STMTRS>\n</STMTRS>")), /holds 2 accounts/);
+  });
+});
+
+describe("a card's file: a masked number", () => {
+  const card = inventCard(rows, { end: "2026-12-28" }), text = toOfx(card, MASKED), read = (t = text, o) => readStatement(Buffer.from(t), "x.ofx", o);
+  test("is a credit card, whatever the file says it is, and named without the zeros", async () => {
+    assert.match(text, /<ACCTTYPE>CHECKING/); assert.doesNotMatch(text, /CCSTMTRS/);
+    const st = await read();
+    assert.deepEqual([st.masked, st.account.type, st.account.name], [true, "credit", "credit card"]);
+    assert.equal((await read(text, { bank: "FNB" })).account.name, "FNB credit card");
+    assert.equal((await read(toOfx(card, "123456******4321"))).account.name, "credit card 4321");
+    assert.equal((await readStatement(Buffer.from(toCsv(card, MASKED)), "x.csv")).account.type, "credit");
+    assert.ok(st.closing.cents < 0);
+  });
+  test("a full number is not masked, and is typed as before", async () => {
+    const st = await ofx();
+    assert.deepEqual([st.masked, st.account.type, st.account.id], [false, "cheque", st.key]);
+    assert.equal((await readStatement(Buffer.from(text.replace("CHECKING", "SAVINGS").replace(MASKED, NUMBER)), "x.ofx")).account.type, "savings");
+  });
+  test("keeps the id it had before cards were known: a stored card's lines hang on it", async () => {
+    const st = await read();
+    assert.equal(st.account.id, "09f936b6f68d351d"); assert.equal(st.lines[0].id, "7581111768255a565ebc4e174d685296");
+  });
+  test("a number only in the file's name counts as masked too, and a date after a full one doesn't", async () => {
+    const bare = toCsv(card).replace(/^Account:.*$/m, "");
+    const st = await readStatement(zip({ [MASKED.replace(/\*/g, "_") + ".csv"]: bare }), "x.zip");
+    assert.deepEqual([st.masked, st.key], [true, (await read()).key]);
+    const full = await readStatement(zip({ [NUMBER + "_2026.csv"]: bare }), "x.zip");
+    assert.deepEqual([full.masked, full.key], [false, (await csv()).key]);
+  });
+  test("sent to another account, its lines are that account's: the same there every time, and never the first one's", async () => {
+    const a = await read(), b = await read(text, { into: "second-card" });
+    assert.equal(b.key, a.key); assert.equal(b.account.id, "second-card");
+    assert.ok(b.lines.every(l => l.account === "second-card") && ids(b).every(i => !ids(a).includes(i)));
+    assert.deepEqual(ids(await read(text, { into: "second-card" })), ids(b));
+    assert.deepEqual(ids(await read(text, { into: a.key })), ids(a));
+    const later = await read(toOfx(card.slice(4), MASKED), { into: "second-card" });
+    assert.equal(adds(b.lines, later).length, 0);
+  });
+  test("goes where the last one like it was sent, else to its own, else nowhere yet", () => {
+    const at = o => sentTo("k", new Map(Object.entries(o)));
+    assert.equal(at({}), ""); assert.equal(at({ other: {} }), "");
+    assert.equal(at({ k: {}, other: {} }), "k");
+    assert.equal(at({ k: {}, b: { files: { k: 5 } } }), "b");
+    assert.equal(at({ k: { files: { k: 9 } }, b: { files: { k: 5 } } }), "k");
+    assert.equal(at({ b: { files: { another: 9 } } }), "");
   });
 });
 

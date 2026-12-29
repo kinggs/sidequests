@@ -62,7 +62,7 @@ export function addTools(server, store){
     {}, briefing);
 
   add("queue", "The queue", READ,
-    "what still waits to be reviewed, newest first, with how many are left: bank lines, emails, and differences between balances. Each line and email comes with the question to ask about it.",
+    "what still waits to be reviewed, newest first, with how many are left: bank lines, emails, and differences between balances. Each line and email comes with the question to ask about it. One question is whether two lines are the same money moving between the person's own accounts.",
     { limit: limit(50, 10) }, queue);
 
   add("find", "Find lines and emails", READ,
@@ -88,7 +88,7 @@ export function addTools(server, store){
   // ---- write ----
 
   add("review", "Review items", CHANGES,
-    "save what was decided about one or more items from the queue or a search: tags, a note, a link, or that it looks right. All of them are saved or none. Say by person only for what the person said; your own judgement is by guess, which is shown as unsure and reviews nothing.",
+    "save what was decided about one or more items from the queue or a search: tags, a note, a link, the other half of a transfer, or that it looks right. All of them are saved or none. Say by person only for what the person said; your own judgement is by guess, which is shown as unsure and reviews nothing.",
     { items: z.array(z.strictObject({
       id: words(200, "The item's id, as another tool gave it"),
       by: z.enum(["person", "guess"]).optional().describe("Who decided. Needed with tags, untag or status"),
@@ -96,7 +96,9 @@ export function addTools(server, store){
       untag: z.array(tag).max(20).default([]).describe("Tags to take off. One the person takes off stays off"),
       note: z.string().trim().max(2000).optional().describe("The whole note on this item, replacing the one there. A difference between balances is settled by one"),
       status: z.enum(["reviewed", "new"]).optional().describe("reviewed: it looks right. new: back in the queue. Left out, tags from the person mark it reviewed"),
-      links: z.array(z.string().min(1).max(200)).max(10).optional().describe("Ids of everything it belongs with, such as the other half of a transfer. Replaces the links there; an empty list takes them off")
+      links: z.array(z.string().min(1).max(200)).max(10).optional().describe("Ids of everything it belongs with, such as its email. Replaces the links there; an empty list takes them off"),
+      other_half: words(200, "Id of the line that is the same money in another of the person's accounts. Both become one transfer, which no total counts, and both are reviewed").optional(),
+      not_other_half: z.array(z.string().min(1).max(200)).max(50).default([]).describe("Ids the queue asked about that are not the same money. It is not asked again, and two that were linked are let go")
     })).min(1).max(50) }, review);
 
   add("save_rule", "Save a rule", CHANGES,

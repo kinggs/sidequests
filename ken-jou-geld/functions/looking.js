@@ -1,9 +1,9 @@
 // The tools that only read: briefing, queue, find, summarise (SPEC.md §9).
 
-import { KIND, gapId, gaps, isNew, kindOf, lensTag, likeness, money, question, standing, tagName, totals } from "./engine.js";
-import { accountName, accountsOf, answer, currenciesOf, everything, inForce, lensesOf, mapOf, named, pickAccounts, priced, stop } from "./common.js";
+import { KIND, gapId, gaps, holds, isNew, kindOf, lensTag, likeness, money, question, standing, tagName, totals, transfers } from "./engine.js";
+import { accountName, accountsOf, answer, currenciesOf, everything, inForce, lensesOf, mapOf, named, pickAccounts, priced, stop, typesOf } from "./common.js";
 import { notesOf, starting } from "./notes.js";
-import { count, day, dayOf, daysBefore, describe, describeGap, flat, say, sayGap } from "./words.js";
+import { byMatch, count, day, dayOf, daysBefore, describe, describeGap, flat, say, sayGap } from "./words.js";
 
 const PAGE = 200;            // documents asked for at a time when walking back through the days
 const LOOK_BACK = 365;       // days a search goes back when it isn't told how far
@@ -54,7 +54,10 @@ function waiting(all){
 const waitingSay = w => [count(w.lines, "bank line"), w.emails && count(w.emails, "email"), w.gaps && count(w.gaps, "difference") + " between balances"].filter(Boolean).join(", ");
 
 // The question the app would ask of it, and the same words where there is one.
-function asking(item, { lenses, rules, annOf }, alike){
+function asking(item, { lenses, rules, annOf, accounts }, alike, halves){
+  // As in the app, what could be half of a transfer is asked about that first.
+  if (halves) return { ask: `Is it the same money as ${halves.map(o => `${flat(o.merchant || o.desc) || "no description"} on ${accountName(accounts)(o.account)}, ${day(o.posted)}, id ${o.id}`).join("; or as ")}? Then it is a transfer between the person's own accounts`,
+    lens: "", likely: "", because: "transfer", tags: [], halves: halves.map(o => o.id) };
   const q = question(item, annOf(item.id), { lenses, rules, alike, annOf });
   if (!q) return { ask: "Does it look right?", lens: "", likely: "", because: "", tags: [] };
   const why = { guess: "that is a guess", alike: q.count === 1 ? "one like it was" : `${q.count} like it were`, rule: q.rule && `the rule for ${flat(q.rule.name)} nearly fits` }[q.because];
@@ -64,10 +67,10 @@ function asking(item, { lenses, rules, annOf }, alike){
 }
 
 export async function queue(store, { limit }){
-  const all = await everything(store), { list, ...left } = waiting(all), kin = new Map();
+  const all = await everything(store), { list, ...left } = waiting(all), kin = new Map(), { sides } = transfers(all.lines, all.annOf, typesOf(all.accounts));
   for (const l of all.lines){ const k = likeness(l); kin.has(k) ? kin.get(k).push(l) : kin.set(k, [l]); }
   const items = list.slice(0, limit).map(({ gap, line, email }) => gap ? describeGap(gap, gapId(gap), all.annOf(gapId(gap)), all.accounts)
-    : { ...describe(line ? "line" : "email", line || email, all.annOf((line || email).id), all.accounts), question: asking(line || email, all, line ? kin.get(likeness(line)) : []) });
+    : { ...describe(line ? "line" : "email", line || email, all.annOf((line || email).id), all.accounts), question: asking(line || email, all, line ? kin.get(likeness(line)) : [], line && sides.get(line.id)) });
   const facts = { ...left, items };
   if (!items.length) return answer("The queue is clear: nothing is waiting.", facts);
   const asked = [...new Set(items.map(x => x.question?.lens).filter(Boolean))].map(id => all.lenses.find(l => l.id === id));
@@ -189,13 +192,14 @@ export async function summarise(store, { by, kind, tag, limit, ...rest }){
 export async function briefing(store){
   const [all, feeds, notes, sessions] = await Promise.all([everything(store), store.list("feeds"), notesOf(store), store.list("sessions", { orderBy: "at", limit: 60 })]);
   const { accounts, lines, balances, annOf, lenses, rules } = all, { list: _, ...left } = waiting(all), name = accountName(accounts), now = Date.now();
-  const from = daysBefore(dayOf(now), 1), since = lines.filter(l => l.posted >= from).sort(newer("line")), byRule = since.filter(l => annOf(l.id)?.status === "auto").length;
+  const from = daysBefore(dayOf(now), 1), since = lines.filter(l => l.posted >= from).sort(newer("line")), byMatched = since.filter(l => byMatch(annOf(l.id))).length, byRule = since.filter(l => annOf(l.id)?.status === "auto").length - byMatched;
   const moved = totals(since, annOf, currenciesOf(accounts)), last = lines.reduce((d, l) => l.posted > d ? l.posted : d, "");
-  const stands = [...accounts.keys()].map(id => ({ account: name(id), currency: accounts.get(id).currency || "", ...standing(id, lines, balances) }));
+  const stands = [...accounts.keys()].map(id => ({ account: name(id), type: typesOf(accounts)(id), currency: accounts.get(id).currency || "", ...standing(id, lines, balances) }));
+  const standSay = s => { const { cents, word } = holds(s.type, s.cents), sum = money(cents, s.currency); return word === "owed" ? `${sum} is owed on ${s.account}` : word === "in credit" ? `${s.account} is ${sum} in credit` : word ? `Nothing is owed on ${s.account}` : `${s.account} stands at ${sum}`; };
   const health = feeds.map(f => ({ feed: f.kind, account: f.account ? name(f.account) : "", lastOk: f.lastOk || null, stale: !f.lastOk || now - f.lastOk > STALE * 86400000, error: flat(f.lastError) }));
   const matters = notes.find(n => n.id === "what-matters-now"), on = inForce(lenses).map(l => ({ lens: l.id, name: flat(l.name), state: l.state, asked: Boolean(l.asked), tags: l.tags }));
   const met = sessions[0] ? dayOf(sessions[0].at) : null, reflected = sessions.find(s => flat(s.reflection)), thought = reflected ? dayOf(reflected.at) : null;
-  const facts = { today: dayOf(now), queue: left, since: { from, lines: since.length, byRule, moved, newestLine: last || null }, accounts: stands, feeds: health,
+  const facts = { today: dayOf(now), queue: left, since: { from, lines: since.length, byRule, matched: byMatched, moved, newestLine: last || null }, accounts: stands, feeds: health,
     whatMattersNow: matters?.markdown || "", notes: notes.map(n => ({ note: n.id, title: flat(n.title) })), notWritten: starting(notes), lenses: on, rules: rules.length, lastSession: met, lastReflection: thought };
 
   const old = health.filter(f => f.stale || f.error);
@@ -203,10 +207,10 @@ export async function briefing(store){
     ...(lines.length ? [] : ["No statement has been uploaded yet: that is done in the app."]),
     ...old.map(f => `${f.feed === "statement" ? "The statement" : "The feed"} for ${f.account || f.feed} ${f.lastOk ? `was last brought in on ${day(dayOf(f.lastOk))}${f.stale ? ", so this may be old" : ""}` : "has never come in"}.${f.error ? ` The last try failed: ${f.error}` : ""}`),
     `The queue: ${left.left ? `${count(left.left, "thing")} to look at: ${waitingSay(left)}.` : "clear."}`,
-    ...(!lines.length ? [] : since.length ? [`Since ${day(from)}: ${count(since.length, "line")}, ${byRule} dealt with by rules. ${each(moved, t => `${money(t.out, t.currency)} out and ${money(t.in, t.currency)} in`)}.`,
+    ...(!lines.length ? [] : since.length ? [`Since ${day(from)}: ${count(since.length, "line")}, ${byRule} dealt with by rules${byMatched ? `, ${byMatched} matched as transfers between accounts` : ""}. ${each(moved, t => `${money(t.out, t.currency)} out and ${money(t.in, t.currency)} in`)}.`,
       ...since.slice(0, 8).map(l => say(describe("line", l, annOf(l.id), accounts))), ...(since.length > 8 ? [`- and ${since.length - 8} more`] : [])]
       : [`No line has been posted since ${day(from)}. The newest is of ${day(last)}.`]),
-    ...stands.map(s => s.known ? `${s.account} stands at ${money(s.cents, s.currency)}, as of ${day(s.on)}${s.after ? ` and ${count(s.after, "line")} since` : ""}${s.source === "upload" ? "" : ", not from the bank"}.` : `${s.account}: no balance has come in yet.`),
+    ...stands.map(s => s.known ? `${standSay(s)}, as of ${day(s.on)}${s.after ? ` and ${count(s.after, "line")} since` : ""}${s.source === "upload" ? "" : ", not from the bank"}.` : `${s.account}: no balance has come in yet.`),
     matters?.markdown ? `What matters now says:\n${matters.markdown}` : "What matters now is not written yet.",
     `Other notes: ${facts.notes.filter(n => n.note !== "what-matters-now").map(n => n.title).join(", ") || "none yet"}.`,
     `Lenses: ${on.map(l => `${l.name}${l.state === "trial" ? " (on trial)" : ""}`).join(", ")}. ${count(rules.length, "rule")}.`,

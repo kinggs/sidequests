@@ -26,7 +26,8 @@ Built from the theme's parts (`shared/DESIGN.md`). A design pass with invented f
 Claude Design canvas (Kenny has the link); it is a sketch, and this section wins.
 
 - **Today** (Home). The queue count as the figure the screen is about, with "Clear the queue";
-  where things stand (each account's balance, and as of when, §7); since yesterday (out, in);
+  where things stand (each account's balance, and as of when, §7; a tap opens the account, to put its name,
+  type or bank right); since yesterday (out, in);
   this week (expected items and bills due, §6); each feed's last
   success (§3), and a quiet nudge when a statement is three days old ("3 days since a statement");
   **spent, not yet posted** (§7), an account at a time; **View by**, which totals spending by any lens (§5)
@@ -40,7 +41,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   guess, else what most lines like it have (same merchant, or same description without the
   references on its end; a tie is no answer), else what the nearest rule gives: one whose words fit when its amount
   or day does not. With nothing asked, the question is whether it looks right. A gap between
-  balances (§7) is in the queue too. A tag given by hand is then offered as a rule (§8).
+  balances (§7) is in the queue too. A line that could be half of a transfer (§7) is asked about that
+  first: which line is the same money, or none of these. A tag given by hand is then offered as a rule (§8).
   **A tag is made where it is used:** a question about a lens ends with **+ New tag**, which opens a
   box on the card. Add puts the tag in that lens, tags the line and reviews it, as any answer does; Undo
   takes back both. When the asked lens has no tags yet, the card offers **Name what this is** instead, the same
@@ -49,9 +51,13 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   been answered, so an answer can be changed later.
 - **One item.** Three blocks, so the layers are visible: **Raw** (the bank's text verbatim, account,
   which upload or email it came from), **On top** (tags as chips, grouped by lens, each saying
-  "rule" or "you"; note; status), **Linked** (the email or line it belongs with).
-- **Upload.** Choose the file as the bank gives it (a zip holding a CSV or OFX). The result says
-  how many lines, how many were already here, how many are new, how many the rules dealt with,
+  "rule", "you" or "matched"; note; status), **Linked** (the email or line it belongs with; for a transfer,
+  its other half and **Not the same money**, which undoes it; for a line that could be half of one, the lines
+  that fit and **The same money**).
+- **Upload.** Choose the file as the bank gives it (a zip holding a CSV or OFX). Before a line is stored
+  it says which account the file is for, how many lines and which days; for a card's file it asks (§3). The result says
+  how many lines, how many were already here, how many are new, how many the rules dealt with, how many
+  transfers were matched,
   and whether the balance adds up (§3). The first file of a new account asks what it doesn't say:
   the bank, and for a CSV the currency (§7). Leaving the question stores nothing.
 - **Rules.** Each rule in words, how many lines it has touched, where it came from, and the
@@ -88,6 +94,21 @@ number, as CSV or OFX; both carry the same lines in the same order.
 CSV is the daily file. The parser takes either. A card purchase's description is the merchant
 (up to 20 characters), the masked card, and the day it was bought, which is 2 to 6 days before
 it posts; the parser splits these out. Other lines (debit orders, transfers, fees) stay whole.
+
+**Which account a file is for.** The account's number is in the file, and a full one settles it: the upload goes
+straight on. A **card's file** can't say. FNB's calls itself a cheque account and gives the number masked, six
+digits and four with the rest hidden, and the four can be zeros: the same for every card of that kind. So:
+
+- A masked number means a credit card, whatever the file calls itself. Its account is named by the bank and
+  "credit card", with the last four digits only when they aren't zeros.
+- Upload asks where it goes: to one of the accounts in its currency, or to a new one. For each it says how many of the
+  file's lines are there already. Where none is, though the account has others from the same days, it asks
+  whether this is another card and chooses nothing beforehand: raw lines can't be moved afterwards.
+- **The choice is remembered.** The account keeps `files`: for each hashed number, when a file with it last
+  came here. The newest is offered next time, and before any choice the account the number itself made.
+- **A line's id hashes the account it is stored in,** never the number in its file. So a file sent to the same
+  account again adds nothing, and two cards' lines stay apart even when they are alike to the cent. The first account
+  made from a number has that number's hash as its id, as every account has; a second gets a random one.
 
 - **Read on the phone.** The zip is opened and parsed in the browser. The file is never stored
   or sent anywhere; only its lines are written.
@@ -144,6 +165,8 @@ expressions: a rule has to be sayable.
 - A size in a condition is never negative ("between R 100 and R 200"); in or out says which way. A
   tag it already has is Kenny's, a rule's or the kind, never a guess. An empty rule matches nothing.
 - Rules run in the order they were made, and within a lens the later one wins. There is no way to reorder them yet.
+- A transfer's link (§7) is not a rule and outlives every run. It beats a rule's kind, or a rule changed later
+  would leave half a transfer; a kind given by hand beats it, and undoes it.
 - Rules write only to the annotation layer. Running them over history drops every rule-made tag
   and applies the current rules afresh, so changing or deleting a rule cleans up after itself.
 - Saving a rule first says what it would touch ("11 older lines"), then runs all of them over history. So does deleting one.
@@ -169,7 +192,7 @@ several be tried and changed. One mechanism does it.
   unsure. It is how a fuzzy lens gets started: guess widely, check a sample, and turn what holds
   into rules.
 - **One lens is built in: kind** (spending, income, transfer, refund), set from the sign unless
-  a rule or Kenny says otherwise (a guess does not change it), because totals depend on it (a card payment is not spending).
+  a rule, Kenny or a link to its other half (§7) says otherwise (a guess does not change it), because totals depend on it (a card payment is not spending).
 - Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
   first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
   recurring, once off). "What" starts kept and with no tags, since its tags are private: Kenny names
@@ -198,13 +221,14 @@ Under `/sidequests/ken-jou-geld/users/<uid>/`. Amounts are integer cents, negati
 are `YYYY-MM-DD` strings; times are milliseconds.
 
 ```
-accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency }
+accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency,
+                    files: { <hashed number>: <time> } }          // only where a masked number was sent here (§3)
 uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
 lines/<id>        { account, posted, cents, desc, n, seq, shape: "card" | "other", merchant, card,
                     bought, balance, bankId, upload }            // RAW: written once
 balances/<id>     { account, on, cents, what: "ledger" | "available", source: "upload" | "email" | "me", ref, after } // RAW
 emails/<id>       { gmailId, from, subject, date, kind, cents, currency, account, due, snippet, seenAt }   // RAW
-annotations/<id>  { of: "line" | "email" | "gap", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag],
+annotations/<id>  { of: "line" | "email" | "gap", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag | "link:<id>"],
                     note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected,
                     expectedBy }                                  // "me" | "rule:<id>", only with a link
 lenses/<id>       { name, tags: [tag], asked, state: "trial" | "kept" | "retired", builtin, order }
@@ -219,8 +243,13 @@ feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastE
 ```
 
 An account's id is a hash of its number, and its name ends in the last four digits: the number
-itself is stored nowhere. An upload's id is the first 32 characters of its file's hash, so the same file is the
-same upload. A statement feed's id is `statement-<account>`. `seq` is
+itself is stored nowhere (a second card with one masked number: §3). An upload's id is the first 32 characters of its file's hash, so the same file is the
+same upload; sent to a second account, it is hashed with that account and is an upload of its own.
+
+**An account can be put right** by its owner, from Today. No stored line changes, since a line hangs on the account's id:
+its **name** is only what it is called (two can't share one); its **bank** is only a word on it; its **type** decides how
+its balance is said and which of its lines could be half of a transfer, so saving it looks for transfers again.
+Its **currency** can't be changed: every amount stored, every rule with an amount and every link rests on it. A statement feed's id is `statement-<account>`. `seq` is
 a line's place in its day, from the oldest, in the file that brought it. `card` is the last four digits.
 Every document also carries `_updatedAt`, the server's time of its last write; Export leaves it out.
 
@@ -234,8 +263,10 @@ A balance's `after` is the last line it covers, when it is of that line's own da
 is followed by more lines that day. An upload keeps the balance its file ends on when no stored
 line carries it: always for an OFX, and for a CSV that follows one.
 
-An annotation has the id of its item, and an item with none is new. `status` is `auto` when a rule marked it reviewed and
-`reviewed` when Kenny did. Provenance is in the data: which upload or email; rule, me or guess.
+An annotation has the id of its item, and an item with none is new. `status` is `auto` when a rule marked it reviewed
+(`statusBy` names it, and is `link` for a matched transfer) and
+`reviewed` when Kenny did. Provenance is in the data: which upload or email; rule, me or guess; and for a transfer
+`link` when it was matched, `me:link` when Kenny said so. `not` holds what was refused: a tag, or an other half.
 
 ### Currencies
 
@@ -254,8 +285,8 @@ currencies is never added together and never converted.**
   was made in and matches only lines in that currency (one made before currencies is in rand, and an
   item with no currency, as an email is so far, fits no amount). Expected items take theirs from the
   account; one with no account names it, as a rule does.
-- **Moving money between currencies** is two lines, one on each account, linked by hand or by a
-  rule. No gain, loss or rate is worked out.
+- **Moving money between currencies** is two lines, one on each account, linked in a session and tagged as
+  transfers: the amounts differ, so nothing matches them. No gain, loss or rate is worked out.
 - **No exchange rates,** so no feed to keep alive and no figure that looks more exact than it is.
 
 A second bank is a separate matter from a second currency. OFX is the same from any bank, so it
@@ -290,6 +321,27 @@ From those, three answers, all worked out on reading and never stored:
   what can still be spent, after reservations and with any overdraft or limit. The bank shows both and they
   can be far apart. Statement files give only the ledger balance; a notice gives only the available one. Each
   is shown under its own name with its age, and one is never compared with, or made from, the other.
+
+**What a card holds is what is owed.** Its balance is below zero when money is owed, and is stored so. It is said
+as "R 900 owed", "in credit" or "nothing owed", in the app and by the connector (`holds` in `engine.js`).
+
+### One transfer, two lines
+
+Money moved between two of Kenny's accounts, a payment to the card above all, is a line on each: out of one, into
+the other. Counted as they stand they would be spending and income that never happened. So the two are linked,
+both are of kind `transfer`, and no total counts either.
+
+- **What fits:** the same amount, opposite signs, the same currency, two accounts, posted within five days of each other.
+  The words are not looked at: the bank's text for a payment received need not say it is one.
+- **What never fits:** a card purchase; money out of a credit account (a purchase too, whatever its words);
+  a line that Kenny or a rule gave another kind; one already linked. So a card kept as a cheque account is put right first.
+- **Matched by itself** only when each is the only line that fits the other. Then both are marked reviewed, by
+  the match, and say "matched". This happens when an upload brings either half, when an account is put right,
+  and on Run the rules over history. The connector never matches by itself.
+- **Where two fit, the queue asks,** in the app and in a session: which is the same money, or none of these. An
+  answer links and reviews both. A pair nobody has matched yet is asked about in the same way.
+- **It can be undone,** on either line. Both let go and are back in the queue, and those two are never matched by
+  themselves again; by hand they still can be. Giving one half another kind undoes it too.
 
 **When facts disagree, both are kept and the difference is one queue item.** Two balances whose
 lines in between do not add up ("R 250 unexplained between 3 and 9 Dec"), or an email and its
@@ -389,6 +441,9 @@ keeps it everywhere else.
 - **`review` saves all its items or none.** A person's tag marks its item reviewed, as in the app; a guess
   never does, and a kind (§5) is never guessed. A link is kept on both items. A difference between balances
   takes a note and nothing else.
+- **A transfer in a session** (§7): `queue` names the lines that could be the other half; `review` takes `other_half`
+  (links the two, makes both transfers, reviews both) or `not_other_half` (remembered, and undoes a link), and
+  only the person's word will do. `briefing` says what is owed on a card, and counts matched transfers apart from what rules dealt with.
 - **Flags are true ones:** what replaces something (`review`, `save_rule`, `save_lens`, `save_expected`) is
   marked as changing what is there; `save_note`, `note_gap` and `close_session` as only adding.
 - **Chosen in the build** (2026-12-29): `find` and `summarise` look back one year unless given a first day
@@ -455,3 +510,6 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | Email is the near-real-time feed and a statement the top-up every few days, with a nudge at three days; Gmail is built straight after the card, ahead of expected items | A statement every day: the bank's app exports no data, and "I'll just be too lazy to drop the full files every day" |
 | 2026-12-29 | A bank's notice is a claim shown as spent, not yet posted; it is never in the queue unless no line comes | Pending lines; a queue item for each notice |
 | 2026-12-29 | A balance is the ledger or the available one, each under its own name | One figure called the balance |
+| 2026-12-29 | A card's file asks where it goes, every time, in one tap (Session 6's build, from Kenny's doubt that "they'll automatically go to the right account") | Trusting a masked number that a second card shares |
+| 2026-12-29 | A line's id hashes the account it is stored in (the same) | The number in its file, which would make two cards' lines one |
+| 2026-12-29 | A pair with only one way to fit is linked and reviewed by itself, and says so (the same; Kenny can reverse it) | A question for every payment to the card |
