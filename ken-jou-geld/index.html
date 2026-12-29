@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0D0B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Ken Jou Geld</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  /* Coral marks what the app has to say (the queue's count, an amount); sky is for what came from an
+     email, from Session 7 on. SPEC.md §2; everything shared is theme.css. */
+  :root{ --accent:var(--coral); --accent-ink:var(--coral-ink); --accent-soft:var(--coral-soft);
+         --accent-2:var(--sky);  --accent-2-ink:var(--sky-ink);  --accent-2-soft:var(--sky-soft) }
+  .kj-count{display:flex;align-items:baseline;gap:14px;margin:6px 0 16px}
+  .kj-count .fig-xl{color:var(--accent)}
+  .kj-two{grid-template-columns:1fr 1fr}
+  .kj-two .tile b{font-size:1.7778rem;overflow-wrap:anywhere}
+  .kj-wait{color:var(--warn)}
+  .kj-card{color:var(--warn);background:var(--ink-1)}
+  /* A line's row, and the head of a queue card: the whole of it opens the item. */
+  .rows>li.kj-line{padding:0}
+  .kj-open{flex:1;min-width:0;width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:none;padding:10px 14px;min-height:76px;font-weight:600}
+  .kj-open .amt{flex:none;font-family:var(--grot);font-weight:600;font-size:1.1111rem;color:var(--accent)}
+  .kj-open .who{flex:1;min-width:0;line-height:1.3}
+  .kj-open .l1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kj-open .l2{font-size:.8889rem;color:var(--dim)}
+  .kj-item{background:var(--ink-1);border-radius:var(--r-card);padding:0 0 12px;margin-top:10px}
+  .kj-item .row{margin:0;padding:0 12px}
+  .kj-item .tags{padding:0 14px 12px}
+  .tags{display:flex;flex-wrap:wrap;gap:8px}
+  .tags span{background:var(--ink-2);border-radius:var(--r-chip);padding:5px 12px;font-size:.8889rem;font-weight:600;color:var(--text-2)}
+  .tags small{font-size:.8333rem;color:var(--dim);font-weight:600;margin-left:6px}
+  #echoHost{margin-top:10px}
+  #echoHost button{min-height:var(--tap)}
+  /* One item: what the bank said, word for word. */
+  .kj-raw{white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;font-weight:600}
+  .kj-facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin-top:12px;font-size:.9444rem}
+  .kj-facts dt{color:var(--dim)} .kj-facts dd{text-align:right;overflow-wrap:anywhere}
+  .kj-lens+.kj-lens{margin-top:12px}
+  .kj-lens p{color:var(--dim);font-size:.8889rem;font-weight:600;margin-bottom:6px}
+  .kj-bar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .kj-bar h2{font-family:var(--grot);font-size:1.3333rem;font-weight:600}
+  .card .row{margin-top:14px}
+  /* The tag sheet: chips and segments keep their own widths inside a sheet. */
+  .sheet .seg button,.sheet .chips button{width:auto;justify-content:center;text-align:center}
+  .sheet .seg{flex-wrap:wrap}   /* at a large text size the four kinds take two rows, not three letters each */
+  .sheet .seg button{display:block;flex:1 0 auto;min-height:var(--tap);padding:0 7px}
+  .sheet .lbl{margin:4px 0 8px}
+  .sheet .chips button{flex:0 1 auto;min-width:0;padding:0 16px;background:var(--ink-2)}
+  .sheet .chips button[aria-pressed="true"]{background:var(--text)}
+  .sheet .kj-new{display:flex;gap:10px}
+  .sheet .kj-new input{flex:1;min-width:0}
+  .sheet .kj-new button{width:auto;flex:none}
+</style>
+</head>
+<body>
+
+<header class="apphead">
+  <h1>Ken Jou Geld</h1>
+  <div class="me-host" id="meHost"></div>
+</header>
+
+<main class="page" id="main">
+  <p class="empty" id="opening">Opening…</p>
+
+  <section class="gate hidden" id="gate">
+    <p id="gateMsg">Know your money. Sign in, and only you ever see what you put here.</p>
+    <button class="primary" id="signInBig">Sign in with Google</button>
+  </section>
+
+  <section class="hidden" id="todayPage">
+    <div id="firstRun" class="hidden">
+      <p class="empty">Nothing here yet. Download a statement from your bank and choose it here as it comes: a zip, a CSV or an OFX.</p>
+      <button class="primary big wide" id="firstBtn">Upload a statement</button>
+    </div>
+    <div id="todayBody">
+      <h2 class="lbl sect">To review</h2>
+      <div class="kj-count"><span class="fig-xl" id="count"></span><span class="dim" id="countSay"></span></div>
+      <button class="primary big wide" id="clearBtn">Clear the queue</button>
+      <div id="breaks"></div>
+      <h2 class="lbl sect">Since yesterday</h2>
+      <div class="tiles kj-two">
+        <div class="tile"><b id="outFig"></b><span class="lbl">Out</span></div>
+        <div class="tile on"><b id="inFig"></b><span class="lbl">In</span></div>
+      </div>
+      <ul class="rows" id="sinceRows"></ul>
+      <h2 class="lbl sect">Statements</h2>
+      <ul class="rows" id="feedRows"></ul>
+      <button class="wide" id="uploadBtn" style="margin-top:12px">Upload a statement</button>
+    </div>
+  </section>
+
+  <section class="hidden" id="queuePage">
+    <div class="seg" id="queueSeg">
+      <button type="button" data-q="new">To review</button>
+      <button type="button" data-q="done">Reviewed</button>
+    </div>
+    <div class="echo hidden" id="echoHost" role="status"></div>
+    <div id="queueList"></div>
+    <button class="quiet wide hidden" id="moreBtn" style="margin-top:12px">Show more</button>
+  </section>
+
+  <section class="hidden" id="itemPage">
+    <div class="kj-bar"><button class="back quiet" id="itemBack">Back</button></div>
+    <div id="itemBody"></div>
+  </section>
+
+  <section class="hidden" id="uploadPage">
+    <div class="kj-bar"><button class="back quiet" id="uploadBack">Back</button><h2>Upload</h2></div>
+    <p class="note">Choose the file as the bank gives it. It is opened on this phone and sent nowhere. Its lines are kept, for you alone.</p>
+    <button class="primary big wide" id="chooseBtn" style="margin-top:14px">Choose the file</button>
+    <div id="uploadOut" aria-live="polite" style="margin-top:14px"></div>
+  </section>
+
+  <input type="file" id="stFile" class="hidden">
+  <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+  <footer class="foot">Ken Jou Geld <span id="version"></span></footer>
+</main>
+
+<nav class="tabbar hidden" id="tabs">
+  <button type="button" data-page="today">Today</button>
+  <button type="button" data-page="queue">Queue</button>
+</nav>
+<script type="module">
+  import { cloud } from "../shared/cloud.js";
+  import { phone } from "../shared/phone.js";
+  import { ui } from "../shared/ui.js";
+  import { StatementError, balanceId, chain, readStatement } from "./statement.js";
+  import { KIND, LENSES, addTag, blank, dropTag, isNew, kindOf, tagName, totals } from "./engine.js";
+
+  // Bump on every change. The deploy skill checks this against the live site.
+  const APP_VERSION = "0.1.0";
+  const APP_ID = "ken-jou-geld";
+  document.getElementById("version").textContent = "v" + APP_VERSION;
+
+  const $ = id => document.getElementById(id);
+  const tap = ui.tap, toast = ui.toast;
+
+  // ---- the store: a corner per person (SPEC.md §7 and §10) ----
+  // Raw collections are written once: the rules refuse an update, and nothing here tries one.
+  const RAW = ["lines", "balances", "emails"];
+  const ALL = ["accounts", "uploads", ...RAW, "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
+  const mine = path => `users/${cloud.user.uid}/${path}`;
+  const STEP = 400;          // writes in one batch; Firestore's own limit has been 500
+  const STALE = 2 * 86400000;   // a statement older than two days is a feed gone quiet
+  const PAGE = 30;
+
+  // ---- state (declared up here: start() runs before the code below it) ----
+  let lines = [], byId = new Map(), anns = new Map(), accounts = new Map(), uploads = new Map(), feeds = [];
+  let waiting = new Set();   // collections not heard from yet: until then the count would be a guess
+  let page = "today", itemId = null, queueTab = "new", shown = PAGE, busy = false;
+  let unsubs = [], run = 0, me = null;
+
+  // ---- words ----
+  const el = (tag, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const button = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; tap(b, fn); return b; };
+  const group = n => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
+  const rand = (c, cents = true) => `${c < 0 ? "−" : ""}R\u00a0${group(Math.floor((Math.abs(c) + (cents ? 0 : 50)) / 100))}${cents ? "." + String(Math.abs(c) % 100).padStart(2, "0") : ""}`;
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoOf(d); };
+  const day = iso => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MON[m - 1]}${y === new Date().getFullYear() ? "" : " " + y}`; };
+  const when = ms => { const d = new Date(ms); return `${day(isoOf(d))}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const nameOf = l => l.merchant || l.desc.replace(/\s+/g, " ").trim() || "No description";
+  const accountName = id => (accounts.get(id) || {}).name || "An account";
+  const BY = { me: "you", guess: "a guess", sign: "from the amount" };
+  const byWord = by => BY[by] || (String(by).startsWith("rule:") ? "rule" : by);
+  const failed = e => e && e.code === "permission-denied" ? "it was refused" : (e && (e.code || e.message)) || "something went wrong";
+
+  // ---- annotations: the only thing a review writes ----
+  const annOf = id => anns.get(id);
+  function write(id, ann){
+    // Known here at once, so the next tap builds on it and not on what the cloud last said.
+    ann ? anns.set(id, ann) : anns.delete(id);
+    // `set` replaces the whole annotation: a merge would leave a removed tag behind.
+    cloud.batch([ann ? { set: mine(`annotations/${id}`), data: ann } : { delete: mine(`annotations/${id}`) }])
+      .catch(e => toast("Couldn't save: " + failed(e)));
+  }
+  function review(line, ann, say = "Reviewed"){
+    const was = annOf(line.id);
+    write(line.id, { ...ann, status: "reviewed", statusBy: "me" });
+    ui.echo($("echoHost"), { who: say, say: nameOf(line), undo: () => write(line.id, was || null) });
+  }
+
+  // The tag sheet. Resolves the changed annotation, or null when it was left alone.
+  function tagSheet(line){
+    let ann = annOf(line.id) || blank("line");
+    const lensTags = new Set(LENSES.flatMap(l => l.tags));
+    // Every tag in use, the most used first, so the list settles into Kenny's own words.
+    const used = new Map();
+    for (const a of anns.values()) for (const t of Object.keys(a.tags)) if (!lensTags.has(t)) used.set(t, (used.get(t) || 0) + 1);
+    const names = [...used].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+    return ui.sheet({ title: nameOf(line), text: `${rand(line.cents)} · ${day(line.posted)}`, body: close => {
+      const box = el("div"), draw = () => {
+        const seg = el("div", "seg"), kind = kindOf(line, ann);
+        for (const t of KIND.tags){
+          const b = button(t[0].toUpperCase() + t.slice(1), "", () => { ann = addTag(ann, t); draw(); });
+          b.setAttribute("aria-pressed", String(kind.tag === t));
+          seg.append(b);
+        }
+        const chips = el("div", "chips");
+        for (const t of [...new Set([...names, ...Object.keys(ann.tags).filter(t => !lensTags.has(t))])]){
+          const b = button(t, "", () => { ann = t in ann.tags ? dropTag(ann, t) : addTag(ann, t); draw(); });
+          b.setAttribute("aria-pressed", String(t in ann.tags));
+          chips.append(b);
+        }
+        const form = el("div", "kj-new"), input = el("input");
+        input.type = "text"; input.placeholder = "A new tag"; input.maxLength = 30; input.autocapitalize = "none"; input.enterKeyHint = "done";
+        input.setAttribute("aria-label", "A new tag");
+        const add = () => { const t = tagName(input.value); if (!t) return false; if (!names.includes(t) && !lensTags.has(t)) names.unshift(t); ann = addTag(ann, t); draw(); return true; };
+        input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); add(); } });
+        form.append(input, button("Add", "", add));
+        // A tag typed and not added is still meant: Done takes it too.
+        const done = button("Done", "primary big", () => { add(); close(ann); });
+        done.style.marginTop = "14px";
+        box.replaceChildren(el("p", "lbl", "Kind"), seg, el("p", "lbl", "Tags"), chips, form, done);
+        box.children[2].style.marginTop = "14px"; if (chips.children.length) form.style.marginTop = "10px";
+      };
+      draw();
+      return box;
+    } });
+  }
+
+  // ---- pieces ----
+  function openButton(l){
+    const b = button("", "kj-open", () => go("item", l.id)), who = el("span", "who");
+    const sub = [day(l.posted), l.card && "card " + l.card, accounts.size > 1 && accountName(l.account)].filter(Boolean).join(" · ");
+    who.append(el("div", "l1", nameOf(l)), el("div", "l2", sub));
+    b.append(who, el("span", "amt", rand(l.cents)));
+    return b;
+  }
+  const lineRow = l => { const li = el("li", "kj-line"); li.append(openButton(l)); return li; };
+  function tagRow(l, withKind){
+    const a = annOf(l.id), box = el("div", "tags");
+    for (const t of Object.keys((a && a.tags) || {})) if (withKind || !KIND.tags.includes(t)) box.append(el("span", "", t));
+    return box;
+  }
+  function breakCards(list){
+    return list.map(b => {
+      const c = el("div", "card kj-card"), p = el("p", "", b.from === b.to ? `${rand(Math.abs(b.cents))} unexplained on ${day(b.from)}` : `${rand(Math.abs(b.cents))} unexplained between ${day(b.from)} and ${day(b.to)}`);
+      p.style.fontWeight = "600";
+      c.append(p, el("p", "note", `${accountName(b.account)}: the balance doesn't follow from one line to the next. A statement covering those days should settle it.`));
+      c.style.marginTop = "12px";
+      return c;
+    });
+  }
+  const breaksNow = () => [...accounts.keys()].flatMap(id => chain(lines.filter(l => l.account === id)).breaks.map(b => ({ ...b, account: id })));
+
+  // ---- the screens ----
+  const PAGES = ["today", "queue", "item", "upload"];
+  function go(to, id = null){
+    if (to === page && id === itemId) return;
+    history.pushState({ page: to, id }, "");
+    show(to, id);
+  }
+  function show(to, id = null){
+    page = PAGES.includes(to) ? to : "today"; itemId = id;
+    if (page === "queue") shown = PAGE;
+    render();
+    $("main").scrollTop = 0;
+  }
+  window.addEventListener("popstate", e => show((e.state || {}).page, (e.state || {}).id));
+
+  function render(){
+    const user = cloud.user, gated = !user;
+    $("gate").classList.toggle("hidden", !gated);
+    $("opening").classList.toggle("hidden", gated || !waiting.size);
+    $("tabs").classList.toggle("hidden", gated);
+    for (const p of PAGES) $(p + "Page").classList.toggle("hidden", gated || !!waiting.size || p !== page);
+    document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.page === page; b.classList.toggle("sel", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
+    if (gated || waiting.size) return;
+    ({ today: renderToday, queue: renderQueue, item: renderItem, upload(){} })[page]();
+  }
+
+  function renderToday(){
+    $("firstRun").classList.toggle("hidden", !!lines.length);
+    $("todayBody").classList.toggle("hidden", !lines.length);
+    if (!lines.length) return;
+    const n = lines.filter(l => isNew(annOf(l.id))).length;
+    $("count").textContent = group(n);
+    $("countSay").textContent = n === 1 ? "line to look at" : n ? "lines to look at" : "all looked at";
+    $("clearBtn").classList.toggle("hidden", !n);
+    $("breaks").replaceChildren(...breakCards(breaksNow()));
+    const from = yesterday(), since = lines.filter(l => l.posted >= from), t = totals(since, annOf);
+    $("outFig").textContent = rand(t.out, false);
+    $("inFig").textContent = rand(t.in, false);
+    $("sinceRows").replaceChildren(...(since.length ? since.map(lineRow) : [el("li", "empty", "No lines posted since yesterday.")]));
+    $("feedRows").replaceChildren(...feeds.filter(f => f.kind === "statement").map(f => {
+      const li = el("li"), who = el("span", "who"), stale = !f.lastOk || Date.now() - f.lastOk > STALE;
+      const l2 = el("div", "l2" + (stale ? " kj-wait" : ""), f.lastOk ? `${stale ? "Getting old: last" : "Last"} upload ${when(f.lastOk)}` : "No upload yet");
+      who.append(el("div", "l1", accountName(f.account)), l2);
+      if (f.lastError){ const e = el("div", "l2 kj-wait", "The last try failed: " + f.lastError); e.style.whiteSpace = "normal"; who.append(e); }
+      li.append(who);
+      return li;
+    }));
+  }
+
+  function renderQueue(){
+    document.querySelectorAll("#queueSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.q === queueTab)));
+    const list = lines.filter(l => isNew(annOf(l.id)) === (queueTab === "new")), now = list.slice(0, shown);
+    $("moreBtn").classList.toggle("hidden", list.length <= shown);
+    if (!list.length) return $("queueList").replaceChildren(el("p", "empty", queueTab === "done" ? "Nothing reviewed yet." : lines.length ? "The queue is clear." : "Nothing here yet. Upload a statement from Today."));
+    $("queueList").replaceChildren(...now.map(l => {
+      const c = el("div", "kj-item"), row = el("div", "row"), tags = tagRow(l, true);
+      c.append(openButton(l));
+      if (tags.children.length) c.append(tags);
+      row.append(button("Tag…", "quiet", async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); }));
+      if (queueTab === "new") row.append(button("Looks right", "", () => review(l, annOf(l.id) || blank("line"))));
+      c.append(row);
+      return c;
+    }));
+  }
+
+  function renderItem(){
+    const l = byId.get(itemId), out = $("itemBody");
+    if (!l) return out.replaceChildren(el("p", "empty", "That line isn't here any more."));
+    // Someone is typing a note: a write landing now must not take the words away.
+    if (document.activeElement && document.activeElement.id === "note" && out.dataset.id === l.id) return;
+    out.dataset.id = l.id;
+    const a = annOf(l.id) || blank("line"), up = uploads.get(l.upload);
+    const raw = el("div", "card"), facts = el("dl", "kj-facts");
+    const fact = (k, v) => { if (v) facts.append(el("dt", "", k), el("dd", "", v)); };
+    raw.append(el("p", "lbl", "Raw: what the bank said"), el("p", "kj-raw", l.desc));
+    fact("Amount", rand(l.cents)); fact("Posted", day(l.posted)); fact("Bought", l.bought && day(l.bought));
+    fact("Card", l.card && "ends " + l.card); fact("Account", accountName(l.account));
+    fact("Balance after", l.balance !== null && rand(l.balance)); fact("Bank's id", l.bankId);
+    fact("From", up && `${up.format.toUpperCase()} uploaded ${when(up.at)}`);
+    raw.append(facts);
+
+    const top = el("div", "card"), kind = kindOf(l, a), others = Object.keys(a.tags).filter(t => !KIND.tags.includes(t));
+    const lens = (name, tags) => {
+      const box = el("div", "kj-lens"), row = el("div", "tags");
+      for (const [t, by] of tags){ const s = el("span", "", t); s.append(el("small", "", byWord(by))); row.append(s); }
+      box.append(el("p", "", name), row);
+      return box;
+    };
+    top.append(el("p", "lbl", "On top: yours to change"), lens(KIND.name, [[kind.tag, kind.by]]));
+    if (others.length) top.append(lens("Tags", others.map(t => [t, a.tags[t]])));
+    const row = el("div", "row"), label = el("label", "", "Note"), note = el("textarea");
+    // On a touch screen the note only loses focus after the tap: save it first, or the tap's own
+    // write would be built on an annotation without it.
+    const act = (text, cls, fn) => button(text, cls, () => { note.blur(); fn(); });
+    row.append(act("Tag…", "quiet", async () => { const v = await tagSheet(l); if (v) write(l.id, { ...v, status: "reviewed", statusBy: "me" }); }),
+      isNew(a) ? act("Looks right", "", () => write(l.id, { ...(annOf(l.id) || blank("line")), status: "reviewed", statusBy: "me" }))
+        : act("Back to the queue", "", () => write(l.id, { ...annOf(l.id), status: "new", statusBy: "me" })));
+    note.id = "note"; label.htmlFor = "note"; note.value = a.note; note.maxLength = 2000;
+    // Saved when you leave the box, the page or the app: there is no Save to forget.
+    let kept = a.note;
+    note.addEventListener("blur", () => { const v = note.value.trim(); if (v === kept) return; kept = v; write(l.id, { ...(annOf(l.id) || blank("line")), note: v }); });
+    top.append(label, note, el("p", "note", a.status === "reviewed" ? "Reviewed by you." : a.status === "auto" ? "Reviewed by a rule." : "Not reviewed yet."), row);
+
+    const linked = el("div", "card");
+    linked.append(el("p", "lbl", "Linked"), el("p", "note", "Nothing linked to this line."));
+    out.replaceChildren(raw, top, linked);
+  }
+
+  // ---- upload (SPEC.md §3) ----
+  async function upload(file){
+    if (busy) return;
+    busy = true; $("chooseBtn").disabled = true;
+    const out = $("uploadOut"), tell = (...nodes) => out.replaceChildren(...nodes);
+    const bad = msg => { const c = el("div", "card kj-card"); c.append(el("p", "", msg)); tell(c); };
+    tell(el("p", "empty", "Reading…"));
+    const at = Date.now();
+    let account = null, slow = null;
+    try {
+      const st = await readStatement(await file.arrayBuffer(), file.name);
+      account = st.account.id;
+      if (navigator.onLine === false) throw new StatementError("There's no signal. An upload needs one, to see what is already here.");
+      slow = setTimeout(() => tell(el("p", "empty", "Saving. This is taking longer than it should: check the signal, and leave this open.")), 12000);
+      // Which of the file's lines are here is asked, not remembered: a raw line is created once,
+      // and one that exists already would have the whole batch refused.
+      const have = await cloud.list(mine("lines"), { where: [["posted", ">=", st.from], ["posted", "<=", st.to]] });
+      const known = new Set(have.map(l => l.id)), fresh = st.lines.filter(l => !known.has(l.id)), id = st.sha256.slice(0, 32);
+      // The chain over all that will be stored; a line already here without a balance (it came
+      // from an OFX) is checked with this file's.
+      const all = new Map(lines.filter(l => l.account === account).concat(have.filter(l => l.account === account)).map(l => [l.id, l]));
+      for (const l of st.lines) if (!all.has(l.id) || all.get(l.id).balance === null) all.set(l.id, l);
+      const { ok, breaks } = chain([...all.values()]), chainOk = st.format === "csv" ? ok : null;
+      const ops = fresh.map(({ id: lid, ...l }) => ({ set: mine(`lines/${lid}`), data: { ...l, upload: id } }));
+      if (st.closing){
+        const b = { account, on: st.closing.on, cents: st.closing.cents, source: "upload" }, bid = await balanceId(b);
+        if (!(await cloud.load(mine(`balances/${bid}`)))) ops.push({ set: mine(`balances/${bid}`), data: { ...b, ref: id } });
+      }
+      if (!(await cloud.load(mine(`accounts/${account}`)))){ const { id: _, ...a } = st.account; ops.push({ set: mine(`accounts/${account}`), data: a }); }
+      // An upload is named by its file, so the same file again is the same upload.
+      const again = await cloud.load(mine(`uploads/${id}`));
+      if (!again) ops.push({ set: mine(`uploads/${id}`), data: { account, at, format: st.format, sha256: st.sha256, lines: st.lines.length,
+        from: st.from, to: st.to, added: fresh.length, known: st.lines.length - fresh.length, chainOk } });
+      ops.push({ save: mine(`feeds/statement-${account}`), data: { kind: "statement", account, lastTry: at, lastOk: at, lastError: "" } });
+      for (let i = 0; i < ops.length; i += STEP) await cloud.batch(ops.slice(i, i + STEP));
+      clearTimeout(slow);
+      tell(...result(st, fresh.length, chainOk, breaks.map(b => ({ ...b, account }))));
+    } catch (e){
+      clearTimeout(slow);
+      const msg = e instanceof StatementError ? e.message
+        : e && e.code === "permission-denied" ? "Some of those lines arrived from somewhere else in the meantime. Choose the file again."
+        : "Couldn't save that: " + failed(e) + ". Choose the file again; nothing is stored twice.";
+      if (!(e instanceof StatementError)) console.warn("[upload]", e);
+      bad(msg);
+      // The feed remembers a failure once it is known whose it is. The words are this app's own.
+      const only = [...accounts.keys()], whose = account || (only.length === 1 ? only[0] : null);
+      if (whose && navigator.onLine !== false) cloud.save(mine(`feeds/statement-${whose}`), { kind: "statement", account: whose, lastTry: at, lastError: msg }).catch(() => {});
+    } finally { busy = false; $("chooseBtn").disabled = false; }
+  }
+  function result(st, added, chainOk, breaks){
+    const tiles = el("div", "tiles"), tile = (n, say, on) => { const t = el("div", "tile" + (on ? " on" : "")); t.append(el("b", "", group(n)), el("span", "lbl", say)); tiles.append(t); };
+    tile(st.lines.length, "In the file"); tile(st.lines.length - added, "Already here"); tile(added, "New", true);
+    const say = el("p", "note", `${st.account.name}, ${st.from === st.to ? day(st.from) : day(st.from) + " to " + day(st.to)}.`);
+    const next = added ? button("To the queue", "primary big wide", () => go("queue")) : button("Back to Today", "wide", () => go("today"));
+    next.style.marginTop = "14px";
+    const sums = chainOk === true ? [el("p", "note", "The balance adds up, line by line.")]
+      : chainOk === null ? [el("p", "note", "An OFX has no running balance, so nothing proves it is whole. The bank's CSV does."), ...breakCards(breaks)]
+      : breakCards(breaks);
+    return [tiles, say, ...sums, next];
+  }
+
+  // ---- export, import, delete ----
+  async function inBatches(ops){ for (let i = 0; i < ops.length; i += STEP) await cloud.batch(ops.slice(i, i + STEP)); }
+  const rowsOf = async coll => (await cloud.list(mine(coll))).map(({ _updatedAt, ...r }) => r);
+
+  async function exportAll(){
+    try {
+      const all = {};
+      for (const c of ALL){ const rows = await rowsOf(c); if (rows.length) all[c] = rows; }
+      const url = URL.createObjectURL(new Blob([JSON.stringify({ app: APP_ID, version: APP_VERSION, exportedAt: new Date().toISOString(), mine: all }, null, 1)], { type: "application/json" }));
+      const a = el("a");
+      a.href = url; a.download = `${APP_ID}-${isoOf(new Date())}.json`;
+      document.body.append(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+    } catch (e){ toast("Couldn't export: " + failed(e)); }
+  }
+  // Raw items that are missing are added; everything else is replaced by id (SPEC.md §7).
+  async function importAll(file){
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { return toast("That file isn't JSON."); }
+    if (!data || data.app !== APP_ID || !data.mine) return toast("That isn't a Ken Jou Geld export.");
+    try {
+      const ops = [];
+      for (const c of ALL){
+        const rows = (Array.isArray(data.mine[c]) ? data.mine[c] : []).filter(r => r && typeof r.id === "string" && r.id && !r.id.includes("/"));
+        const have = RAW.includes(c) && rows.length ? new Set((await rowsOf(c)).map(r => r.id)) : new Set();
+        for (const { id, _updatedAt, ...doc } of rows) if (!have.has(id)){ ops.push({ set: mine(`${c}/${id}`), data: doc }); have.add(id); }
+      }
+      await inBatches(ops);
+      toast(ops.length ? `Imported ${group(ops.length)}` : "Nothing new to import");
+    } catch (e){ console.warn("[import]", e); toast("Couldn't import it all: " + failed(e)); }
+  }
+  async function deleteAll(){
+    const yes = await ui.sheet({ title: "Delete all my data", text: "Every line, tag and note, on every phone. It can't be undone. Export first if you want a copy.",
+      items: [{ label: "Delete everything", value: "yes", hold: true }] });
+    if (yes !== "yes") return;
+    try {
+      for (const c of ALL) await inBatches((await rowsOf(c)).map(r => ({ delete: mine(`${c}/${r.id}`) })));
+      $("uploadOut").replaceChildren();
+      toast("All your data is deleted");
+      show("today");
+    } catch (e){ toast("Couldn't delete it all: " + failed(e) + ". Try again."); }
+  }
+
+  // ---- wiring ----
+  const toUpload = () => { $("uploadOut").replaceChildren(); go("upload"); };
+  tap($("clearBtn"), () => { queueTab = "new"; go("queue"); });
+  tap($("uploadBtn"), toUpload); tap($("firstBtn"), toUpload);
+  tap($("chooseBtn"), () => $("stFile").click());
+  tap($("itemBack"), () => history.back()); tap($("uploadBack"), () => history.back());
+  tap($("moreBtn"), () => { shown += PAGE; render(); });
+  document.querySelectorAll("#tabs button").forEach(b => tap(b, () => go(b.dataset.page)));
+  document.querySelectorAll("#queueSeg button").forEach(b => tap(b, () => { queueTab = b.dataset.q; shown = PAGE; render(); }));
+  for (const [id, fn] of [["stFile", upload], ["importFile", importAll]])
+    $(id).addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) fn(f); });
+  // A note half typed when the phone goes in a pocket.
+  document.addEventListener("visibilitychange", () => { if (document.hidden && document.activeElement && document.activeElement.id === "note") document.activeElement.blur(); });
+
+  // ---- cloud ----
+  const signIn = () => cloud.signIn().catch(e => { $("gateMsg").textContent = "Sign-in failed: " + (e.code || e.message || e); });
+  function mountAccount(){
+    const user = cloud.user, installed = phone.installed();
+    let avatar = null;
+    if (me && me.photo){ avatar = el("img"); avatar.src = me.photo; avatar.alt = ""; avatar.referrerPolicy = "no-referrer"; }
+    ui.account($("meHost"), user, { onSignIn: signIn, onSignOut: () => cloud.signOut(), name: me ? me.name : "", avatar, extra: !user ? [] : [
+      { label: "Export", value: "export", run: exportAll },
+      { label: "Import", value: "import", run: () => $("importFile").click() },
+      ...(installed ? [] : [{ label: "Install on this phone", value: "install", run: async () => { const how = await phone.install(); if (how) ui.sheet({ title: "Install", text: how }); } }]),
+      { label: "Delete all my data", value: "wipe", run: deleteAll },
+    ] });
+  }
+  tap($("signInBig"), signIn);
+
+  await cloud.init(APP_ID);
+  cloud.onUser(start);
+  if (!cloud.user) start(null);
+
+  function start(user){
+    unsubs.forEach(u => { try { u(); } catch {} });
+    unsubs = []; run++; me = null;
+    lines = []; byId = new Map(); anns = new Map(); accounts = new Map(); uploads = new Map(); feeds = [];
+    waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds"] : []);
+    history.replaceState({ page: "today", id: null }, "");
+    page = "today"; itemId = null;
+    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren();
+    mountAccount();
+    render();
+    if (!user) return;
+    const now = run, asMap = rows => new Map(rows.map(({ id, _updatedAt, ...r }) => [id, r]));
+    const take = {
+      // Newest first, and within a day the last one posted first, as the bank lists them.
+      lines(rows){ lines = rows.sort((a, b) => a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : b.seq - a.seq); byId = new Map(lines.map(l => [l.id, l])); },
+      annotations(rows){ anns = asMap(rows); },
+      accounts(rows){ accounts = asMap(rows); },
+      uploads(rows){ uploads = asMap(rows); },
+      feeds(rows){ feeds = rows; },
+    };
+    for (const c of waiting) unsubs.push(cloud.watchList(mine(c), rows => {
+      if (now !== run) return;
+      take[c](rows); waiting.delete(c); render();
+    }, {}, e => { if (now !== run) return; $("opening").textContent = "Couldn't open your data: " + failed(e) + ". Close the app and open it again."; }));
+    unsubs.push(cloud.account.watchMe(p => { if (now === run){ me = p; mountAccount(); } }, () => {}));
+  }
+
+  // ---- offline shell ----
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

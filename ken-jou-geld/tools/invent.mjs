@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// ken-jou-geld/tools/invent.mjs — an invented bank account, for the tests, the proof and ?mock.
+// Nothing here is real or taken from anything real: made-up shops, made-up amounts, a made-up
+// account and card. Only the file's shape is the bank's (SPEC.md §3).
+//
+//   node ken-jou-geld/tools/invent.mjs                  → shared/proofs/seeds/ken-jou-geld-mock.json
+//   node ken-jou-geld/tools/invent.mjs --today          the same, ending today: for trying the app
+//   node ken-jou-geld/tools/invent.mjs --files <dir>    a CSV zip and an OFX zip to upload by hand,
+//                                                       ending today, into a folder outside the repo
+//
+// Open the seed with: ken-jou-geld/?mock&seed=../shared/proofs/seeds/ken-jou-geld-mock.json
+// (`--today` rewrites the committed seed; put it back with git before a commit: a test compares it.)
+
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { chain, readStatement } from "../statement.js";
+import { addTag, blank } from "../engine.js";
+
+export const NUMBER = "10000000001", CARD = "123456*7890";
+const END = "2026-12-28", DAY = 86400000;
+const SHOPS = [["PRETEND GROCER", 9000, 90000], ["MADE UP CAFE", 3500, 16000], ["NOWHERE FUEL STOP", 40000, 95000],
+  ["FICTION BOOKS", 12000, 45000], ["IMAGINARY PHARMACY", 5000, 38000], ["TILL*EXAMPLE BAKERY", 2500, 9000], ["SAMPLE HARDWARE", 8000, 120000]];
+const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+// The same numbers every time for one seed (mulberry32), so a failing test fails again.
+function dice(seed){
+  let a = seed >>> 0;
+  const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return (lo, hi) => lo + Math.floor(next() * (hi - lo + 1));
+}
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+
+// Rows oldest first: { posted, cents, balance, desc }. Every fifth day has two purchases alike to
+// the cent, which only the balance and `n` tell apart.
+export function invent({ end = END, days = 40, seed = 1, opening = 2500000 } = {}){
+  const roll = dice(seed), rows = [];
+  let balance = opening;
+  const add = (posted, cents, desc) => { balance += cents; rows.push({ posted, cents, balance, desc }); };
+  for (let i = days - 1; i >= 0; i--){
+    const at = Date.parse(end) - i * DAY, posted = iso(at), dom = Number(posted.slice(8));
+    const buy = () => {
+      const [name, lo, hi] = SHOPS[roll(0, SHOPS.length - 1)], b = new Date(at - roll(1, 5) * DAY);
+      return [-roll(lo, hi), `${name.padEnd(20)}${CARD}  ${String(b.getUTCDate()).padStart(2, "0")} ${MON[b.getUTCMonth()]}`];
+    };
+    for (let k = roll(1, 4); k > 0; k--) add(posted, ...buy());
+    if (i % 5 === 0){ const twin = buy(); add(posted, ...twin); add(posted, ...twin); }
+    if (dom === 1) add(posted, -950000, "DEBIT ORDER EXAMPLE LANDLORD REF" + roll(1000, 9999));
+    if (dom === 3) add(posted, -69900, "DEBIT ORDER PRETEND INTERNET");
+    if (dom === 25) add(posted, 3200000, "SALARY MADE UP EMPLOYER");
+    if (dom === 26) add(posted, -400000, "TRANSFER TO CREDIT CARD");
+    if (dom === 27) add(posted, 21500, "REFUND FICTION BOOKS");
+  }
+  return rows;
+}
+
+const rand = c => (c < 0 ? "-" : "") + Math.floor(Math.abs(c) / 100) + "." + String(Math.abs(c) % 100).padStart(2, "0");
+// The bank's two files, newest first, as it writes them.
+export function toCsv(rows, number = NUMBER){
+  const last = rand(rows[rows.length - 1].balance);
+  return ["ACCOUNT TRANSACTION HISTORY", "", "Name:, Invented, Person", `Account:, ${number}, [Pretend]`, `Balance:, ${last}, ${last}`, "",
+    "Date, Amount, Balance, Description",
+    ...[...rows].reverse().map(r => `${r.posted.replace(/-/g, "/")}, ${rand(r.cents)}, ${rand(r.balance)}, ${r.desc}`)].join("\n") + "\n";
+}
+export function toOfx(rows, number = NUMBER){
+  const d = s => s.replace(/-/g, ""), last = rows[rows.length - 1];
+  return ["OFXHEADER:100", "DATA:OFXSGML", "VERSION:102", "SECURITY:NONE", "ENCODING:USASCII", "CHARSET:1252", "COMPRESSION:NONE", "OLDFILEUID:NONE", "NEWFILEUID:NONE", "",
+    "<OFX>", "<BANKMSGSRSV1>", "<STMTTRNRS>", "<STMTRS>", "<CURDEF>ZAR", "<BANKACCTFROM>", "<BANKID>000000", `<ACCTID>${number}`, "<ACCTTYPE>CHECKING", "</BANKACCTFROM>",
+    "<BANKTRANLIST>", `<DTSTART>${d(rows[0].posted)}`, `<DTEND>${d(last.posted)}`,
+    ...[...rows].reverse().flatMap((r, i) => ["<STMTTRN>", `<TRNTYPE>${r.cents < 0 ? "DEBIT" : "CREDIT"}`, `<DTPOSTED>${d(r.posted)}`, `<TRNAMT>${rand(r.cents)}`,
+      `<FITID>INVENTED${String(rows.length - i).padStart(24, "0")}`, `<MEMO>${r.desc.replace(/ {2,}/g, "   ").replace(/&/g, "&amp;")}`, "</STMTTRN>"]),
+    "</BANKTRANLIST>", "<LEDGERBAL>", `<BALAMT>${rand(last.balance)}`, `<DTASOF>${d(last.posted)}`, "</LEDGERBAL>", "</STMTRS>", "</STMTTRNRS>", "</BANKMSGSRSV1>", "</OFX>"].join("\n") + "\n";
+}
+
+// A zip as the bank packs it: sizes left out of the local header and written after the data.
+export function zip(files){
+  const locals = [], central = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)){
+    const raw = Buffer.isBuffer(text) ? text : Buffer.from(text, "latin1"), data = zlib.deflateRawSync(raw), n = Buffer.from(name), crc = zlib.crc32(raw);
+    const head = Buffer.alloc(30); head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(0x0808, 6); head.writeUInt16LE(8, 8); head.writeUInt16LE(n.length, 26);
+    const after = Buffer.alloc(16); after.writeUInt32LE(0x08074b50, 0); after.writeUInt32LE(crc, 4); after.writeUInt32LE(data.length, 8); after.writeUInt32LE(raw.length, 12);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0808, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+    locals.push(head, n, data, after); central.push(c, n);
+    at += head.length + n.length + data.length + after.length;
+  }
+  const dir = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...locals, dir, end]);
+}
+
+// A seed in the app's export shape: the statement as if uploaded at `end`, with everything but the
+// last week already reviewed.
+export async function mockSeed({ end = END } = {}){
+  const st = await readStatement(Buffer.from(toCsv(invent({ end }))), NUMBER + ".csv");
+  const at = Date.parse(end) + 9 * 3600000, upload = st.sha256.slice(0, 32), week = iso(Date.parse(end) - 6 * DAY);
+  const TAGS = { "PRETEND GROCER": "groceries", "MADE UP CAFE": "eating out", "TILL*EXAMPLE BAKERY": "eating out", "NOWHERE FUEL STOP": "car" };
+  const annotations = st.lines.filter(l => l.posted < week).map(l => {
+    let a = { ...blank("line"), status: "reviewed", statusBy: "me" };
+    if (TAGS[l.merchant]) a = addTag(a, TAGS[l.merchant]);
+    if (/^TRANSFER/.test(l.desc)) a = addTag(a, "transfer");
+    if (/^REFUND/.test(l.desc)) a = { ...addTag(a, "refund"), note: "An invented note: the book was a duplicate." };
+    return { id: l.id, ...a };
+  });
+  return { app: "ken-jou-geld", mine: {
+    accounts: [st.account],
+    uploads: [{ id: upload, account: st.account.id, at, format: st.format, sha256: st.sha256, lines: st.lines.length, from: st.from, to: st.to, added: st.lines.length, known: 0, chainOk: chain(st.lines).ok }],
+    lines: st.lines.map(l => ({ ...l, upload })),
+    annotations,
+    feeds: [{ id: "statement-" + st.account.id, kind: "statement", account: st.account.id, lastTry: at, lastOk: at, lastError: "" }]
+  } };
+}
+export const seedText = seed => JSON.stringify(seed, null, 1) + "\n";
+export const SEED = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../shared/proofs/seeds/ken-jou-geld-mock.json");
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href){
+  const today = iso(Date.now()), files = process.argv.indexOf("--files");
+  if (files > 0){
+    const dir = path.resolve(process.argv[files + 1] || ""), repo = path.resolve(path.dirname(SEED), "../../..");
+    if (!process.argv[files + 1] || dir === repo || dir.startsWith(repo + path.sep)) throw new Error("Give a folder outside the repository: statement files stay out of it, invented ones too.");
+    fs.mkdirSync(dir, { recursive: true });
+    const rows = invent({ end: today });
+    fs.writeFileSync(path.join(dir, "invented-csv.zip"), zip({ [NUMBER + ".csv"]: toCsv(rows) }));
+    fs.writeFileSync(path.join(dir, "invented-ofx.zip"), zip({ [NUMBER + ".ofx"]: toOfx(rows) }));
+    console.log("Wrote invented-csv.zip and invented-ofx.zip to " + dir);
+  } else {
+    fs.writeFileSync(SEED, seedText(await mockSeed(process.argv.includes("--today") ? { end: today } : {})));
+    console.log("Wrote " + SEED);
+  }
+}

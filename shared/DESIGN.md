@@ -42,12 +42,13 @@ soft (a tinted ground for a live row or strip):
 | green | `--green` | Sessions Loyalty (points in) |
 | lime | `--lime` | Zombie Dice |
 | amber | `--amber` | Bloc 11 |
-| coral | `--coral` | free (Zombie Dice's second: a shot; Sessions Loyalty's second: points out; Family Tree's second: the descendant side) |
+| coral | `--coral` | Window Runner and Ken Jou Geld (Zombie Dice's second: a shot; Sessions Loyalty's second: points out; Family Tree's second: the descendant side) |
 | pink | `--pink` | Photo Coach |
 | lilac | `--lilac` | Family Tree (Rack It's second: side B) |
-| sky | `--sky` | Around the Clock (Bloc 11's second: projecting) |
+| sky | `--sky` | Around the Clock (Bloc 11's second: projecting; Ken Jou Geld's second: from an email) |
 
-A new app takes a free one. Two apps never share a first accent: the launcher lines them up.
+A new app takes a free one: two apps should not share a first accent, since the launcher lines them
+up. All eight are taken, and coral is shared.
 
 Greys are warm (`--ink-0/1/2`, `--text`, `--text-2`, `--dim`, `--faint`) and never dimmed with
 opacity. `--faint` is for ranks and disabled, never for body text. Floor is 7:1 for anything read

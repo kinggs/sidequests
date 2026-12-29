@@ -1,9 +1,10 @@
 # Ken Jou Geld — working doc for the build sessions
 
-**Status (2026-12-29):** design done, nothing built. The design session's research, the findings
-from the first real statement and the reasons behind each decision are in
-[`HISTORY.md`](HISTORY.md). **Next: Session 1, on Kenny's go-ahead.** A shipped session moves to
-the history with its handover note (`.claude/skills/lean-docs/SKILL.md`).
+**Status (2026-12-29):** Session 1 is built (0.1.0): the store, the upload, a queue cleared by hand.
+The design session's research, the findings from the first real statement, the reasons behind each
+decision and Session 1's handover are in [`HISTORY.md`](HISTORY.md). **Next: Session 2, on Kenny's
+go-ahead.** A shipped session moves to the history with its handover note
+(`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
 Where this file or the history disagrees with the code or `SPEC.md`, the code and the spec win.
@@ -36,31 +37,24 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - **Deploy at the end of the session.** One that cannot finish deploys what works and writes the
   rest into its handover note. **Don't build ahead:** ideas go in Parked.
 
-## Session 1 — The store, the upload and a queue you can clear by hand
+## Session 1 — built 2026-12-29, 0.1.0: in the history
 
-Useful by itself: upload a statement each day, see what is new, tag and review it by tapping.
+## Still true from the handovers
 
-- [ ] `/sidequest` scaffold `ken-jou-geld` (accent coral, second accent sky for "from email").
-- [ ] Rules: cases first. A block for `/sidequests/ken-jou-geld/users/{uid}/{coll}/{id}`: read and
-      write only by that uid; `lines`, `emails`, `balances` create and delete, never update;
-      `ken-jou-geld` added to the generic owner rule's skip list. Cases: a stranger, a second
-      person and the admin each refused on someone else's corner; a raw update refused.
-- [ ] Check `cloud.js` paths, `list` and `batch` work under `users/<uid>/…`; add what is missing
-      there, never in the app.
-- [ ] `.gitignore`: `ken-jou-geld/data/`, and `*.ofx`, `*.qfx` and `*.csv` under `ken-jou-geld/`.
-- [ ] `statement.js` with tests on invented files: unzip in the browser, tell CSV from OFX, read
-      Windows-1252, parse both (`SPEC.md` §3), split a card line into merchant, card and day
-      bought (the year is the latest that is not after the posting date), the line id, the
-      balance chain.
-- [ ] Upload: read which ids exist for the file's dates, write only the missing ones in batches,
-      write the `uploads/` and `feeds/` records, show the result and the chain check.
-- [ ] Annotations by hand: tags as a map, the tag sheet, status, note. The built-in `kind` lens
-      from the sign. No rules yet.
-- [ ] Today, Queue, One item, the account sheet with Export, Import, Install and Delete all my
-      data (hold). A generator for the `?mock` seed.
-- [ ] `AGENTS.md`: name Ken Jou Geld among the private apps in rule 3 and the owner's reach.
-- [ ] Proof: the same file uploaded twice adds nothing; a CSV after an OFX of the same days adds
-      nothing; two overlapping files add only the new lines.
+- **The app holds every line and annotation in memory** (`watchList` on the whole collection): fine
+  for years of one person's lines, and what running rules over history needs. The connector reads
+  on a server and should not copy it: ask by date (`where` takes a range on one field).
+- **An item with no annotation is new.** Nothing writes an annotation on upload.
+- **Write an annotation whole** (`cloud.batch` with `set`): a merge leaves a removed tag behind.
+- **A raw item that exists refuses the whole batch it is in.** Ask which ids are here first.
+- **A line from an OFX never gets a balance**, even when a CSV of the same days follows: raw is
+  written once. `chain()` carries its amount instead. Only an OFX writes a `balances/` record;
+  a CSV's balances are on its lines.
+- **`n` and `seq` count from the oldest line of the day.** The bank's files run newest first.
+- **Try it:** `ken-jou-geld/tools/invent.mjs` makes the `?mock` seed and statement files to upload
+  (`--files <folder outside the repo>`). The proof is `shared/proofs/ken-jou-geld-upload.mjs`.
+- **The first upload puts about two months in the queue.** Until Session 2's rules there is no way
+  to clear it but one at a time.
 
 ## Session 2 — The engine: rules, lenses and the first loop
 
@@ -128,8 +122,9 @@ automatic backups; prices and valuations for investments.
 
 ## Owner steps outstanding
 
-- **The bank's id test:** download the CSV and the OFX again on another day. Session 1 compares
-  the ids across the two downloads.
+- **The bank's id test:** download the OFX again on another day. Only the first pair was there for
+  Session 1, so any session with both compares the ids. Nothing waits on it: the line id never
+  uses the bank's.
 - **The phone:** download a statement in the bank's app on the phone and say what it gives.
 - **The Gmail trial:** connect Claude's Gmail connector with its write tools blocked, and in a
   chat measure how well sender, Gmail's purchases category and a few words separate financial

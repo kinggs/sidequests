@@ -38,6 +38,7 @@ default `origin/main`); the rest run by hand.
 | `family-tree-gate.mjs` | Family Tree Session 3: the owner's people list on the invented seed (`seeds/family-tree-mock.json`, from `family-tree/tools/mock-seed.mjs`), the living rule, Import twice without duplicates; a stranger's waiting screen; signed out; a scan that writes the newcomer's invite, and approval opening the tree | Playwright |
 | `family-tree-invites.mjs` | Family Tree Session 4: the Family tab. The owner's QR, Dad waits and is approved from Waiting; Ann invites friends without a QR, can't approve her own, Dad approves one and the owner declines the other; a suggestion marked done; a member removed | Playwright |
 | `family-tree-tree.mjs` | Family Tree Session 4: the person page, the tree view at 390×844 (four generations, no card overlapping, nothing under 15px, re-centring and Back; a screenshot to `SHOTS`), photos, Jon's stories, Share as Markdown logged | Playwright |
+| `ken-jou-geld-upload.mjs` | Ken Jou Geld Session 1, on invented statements made as it runs: the same file twice adds nothing, a CSV after an OFX adds nothing, overlapping files add only the new lines; a gap shown and settled; tags, Undo, a note (by touch too); nobody else in the corner, the admin included; Export, Import, Delete; every screen at normal and large text | Playwright |
 | `rules.mjs` | `shared/rules-check.mjs` against the rules on a local emulator | Java 21, npx |
 | `mutate.mjs`, `guards.mjs` | Loosens each guard in turn; its own case must go red | Java 21, npx |
 

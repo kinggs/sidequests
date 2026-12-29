@@ -1,8 +1,9 @@
 # Ken Jou Geld — spec
 
 "Know your money." A private personal finance tool, for Kenny first. This is the app as it will
-be; nothing is built yet. `PLAN.md` has the build sessions, `HISTORY.md` the design session's
-research and reasons, `BRIEF.md` the why. Where they differ, this spec wins (§12 says where).
+be. `PLAN.md` says what is built (so far Today, Queue, One item and Upload) and what is next,
+`HISTORY.md` has the research and reasons, `BRIEF.md` the why. Where they differ, this spec wins
+(§12 says where).
 
 **The point:** a short session with Claude every morning, often by voice on the phone: what
 happened, what is coming, what needs a decision. Everything else exists to make that session
@@ -27,11 +28,12 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
 - **Today** (Home). The queue count as the figure the screen is about, with "Clear the queue";
   where things stand (each account's balance, and as of when, §7); since yesterday (out, in);
   this week (expected items and bills due, §6); each feed's last
-  success (§3), in `--warn` when stale; **View by**, which totals spending by any lens (§5).
+  success (§3), in `--warn` when stale (a statement: two days); **View by**, which totals spending by any lens (§5).
 - **Queue.** Unreviewed items, bank lines and emails together, newest first, filtered All / Bank /
   Email. A card shows the item, where it came from, and one question with two answers (a likely
   tag or the other; expected or a surprise; same thing or not). **Tag…** opens the tag sheet.
-  Answering marks it reviewed. Undo, never a confirm.
+  Answering marks it reviewed. Undo, never a confirm. Its other side, **Reviewed**, lists what has
+  been answered, so an answer can be changed later.
 - **One item.** Three blocks, so the layers are visible: **Raw** (the bank's text verbatim, account,
   which upload or email it came from), **On top** (tags as chips, grouped by lens, each saying
   "rule" or "you"; note; status), **Linked** (the email or line it belongs with).
@@ -66,11 +68,15 @@ it posts; the parser splits these out. Other lines (debit orders, transfers, fee
 - **Read on the phone.** The zip is opened and parsed in the browser. The file is never stored
   or sent anywhere; only its lines are written.
 - **The same line twice is stored once.** A line's id is a hash of account, date posted, amount,
-  description (whitespace collapsed) and `n`, where `n` counts identical lines that day in file
-  order. Overlapping daily uploads, and a CSV after an OFX, add only what is new. The bank's id is
+  description (whitespace collapsed) and `n`, where `n` counts identical lines that day from
+  the oldest (the bank lists newest first, so counting down the file would rename lines when a
+  later one like them arrives). Overlapping daily uploads, and a CSV after an OFX, add only what is new. The bank's id is
   kept as evidence and is never the key.
 - **The balance adds up.** After a CSV upload every stored line of the account must follow from
-  the one before it. A break is shown on Upload and Today and is never repaired automatically.
+  the one before it. A line that came from an OFX has no balance; its amount is carried to the next
+  line that has one. A break is shown on Upload and Today and is never repaired automatically.
+- **A file is read whole or refused whole.** A row the parser can't read stops the upload and says
+  which; a line skipped quietly is the mistake nobody would see.
 
 **Gmail, read-only** (a later session). A small script in the person's own Google account runs
 on a timer, picks out financial mail, and posts facts to the connector's ingest endpoint. What
@@ -150,7 +156,7 @@ are `YYYY-MM-DD` strings; times are milliseconds.
 ```
 accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency }
 uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
-lines/<id>        { account, posted, cents, desc, n, shape: "card" | "other", merchant, card,
+lines/<id>        { account, posted, cents, desc, n, seq, shape: "card" | "other", merchant, card,
                     bought, balance, bankId, upload }            // RAW: written once
 balances/<id>     { account, on, cents, source: "upload" | "email" | "me", ref }        // RAW
 emails/<id>       { gmailId, from, subject, date, kind, cents, due, snippet, seenAt }   // RAW
@@ -165,7 +171,11 @@ gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", state: "
 feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError }
 ```
 
-An annotation has the id of its item. `status` is `auto` when a rule marked it reviewed and
+An account's id is a hash of its number, and its name ends in the last four digits: the number
+itself is stored nowhere. An upload's id is its file's hash, so the same file is the same upload. `seq` is
+a line's place in its day, from the oldest, in the file that brought it. `card` is the last four digits.
+
+An annotation has the id of its item, and an item with none is new. `status` is `auto` when a rule marked it reviewed and
 `reviewed` when Kenny did. Provenance is in the data: which upload or email; rule, me or guess.
 
 ### Flows, state and disagreement
@@ -198,7 +208,7 @@ statement; for what an account holds, the bank's newest balance; an email outran
 Not built: adjustment entries, pending lines, available against current balance, prices and
 valuations.
 
-**Export** is one JSON file of every collection, in the `?mock&seed=` shape. **Import** adds
+**Export** is one JSON file of every collection, under `mine`, in the `?mock&seed=` shape. **Import** adds
 raw items that are missing and replaces the rest by id.
 
 ## 8. Knowledge base and the four learning loops

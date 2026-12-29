@@ -152,3 +152,68 @@ fundamentally a learning engine for all of us". So `SPEC.md` §8 now has four lo
 (the "three learning loops" in the entry above is superseded): rules, Claude's notes, Kenny's
 strategy, and the tool. A gap is written in general words so it can enter this public repo
 unchanged, and starting the build stays Kenny's act.
+
+---
+
+*Moved from the plan on 2026-12-29, when it shipped:*
+
+## Session 1 — The store, the upload and a queue you can clear by hand
+
+Useful by itself: upload a statement each day, see what is new, tag and review it by tapping.
+
+- [x] `/sidequest` scaffold `ken-jou-geld` (accent coral, second accent sky for "from email").
+- [x] Rules: cases first. A block for `/sidequests/ken-jou-geld/users/{uid}/{coll}/{id}`: read and
+      write only by that uid; `lines`, `emails`, `balances` create and delete, never update;
+      `ken-jou-geld` added to the generic owner rule's skip list. Cases: a stranger, a second
+      person and the admin each refused on someone else's corner; a raw update refused.
+- [x] Check `cloud.js` paths, `list` and `batch` work under `users/<uid>/…`; add what is missing
+      there, never in the app.
+- [x] `.gitignore`: `ken-jou-geld/data/`, and `*.ofx`, `*.qfx` and `*.csv` under `ken-jou-geld/`.
+- [x] `statement.js` with tests on invented files: unzip in the browser, tell CSV from OFX, read
+      Windows-1252, parse both (`SPEC.md` §3), split a card line into merchant, card and day
+      bought (the year is the latest that is not after the posting date), the line id, the
+      balance chain.
+- [x] Upload: read which ids exist for the file's dates, write only the missing ones in batches,
+      write the `uploads/` and `feeds/` records, show the result and the chain check.
+- [x] Annotations by hand: tags as a map, the tag sheet, status, note. The built-in `kind` lens
+      from the sign. No rules yet.
+- [x] Today, Queue, One item, the account sheet with Export, Import, Install and Delete all my
+      data (hold). A generator for the `?mock` seed.
+- [x] `AGENTS.md`: name Ken Jou Geld among the private apps in rule 3 and the owner's reach.
+- [x] Proof: the same file uploaded twice adds nothing; a CSV after an OFX of the same days adds
+      nothing; two overlapping files add only the new lines.
+
+### Session 1 handover (2026-12-29, 0.1.0)
+
+**Built:** everything on the list. Rules: 315 cases pass on the emulator; each of the app's five
+guards, and the six "One admin" guards whose text changed, has a case that goes red without it.
+`cloud.js` handled `users/<uid>/…` as it was; it gained a range (`where` as a list of conditions on
+one field), and the `?mock` cloud gained the same, the app's row, and a seed key `mine` that lands
+in the corner of whoever opens it.
+
+**On the real pair** (read where Kenny left them, counts only printed): 324 lines in each file, the
+same 324 ids from both in the same order, 277 card lines all split, the four identical pairs kept
+apart, and the balance followed on all 323 steps.
+
+**Decided while building** (in `SPEC.md` where it lasts):
+- `n` counts from the oldest line of the day, not down the file as the spec first said. The files
+  run newest first, so a third identical purchase later the same day would have taken the first
+  one's id, and the stored lines would have carried the wrong balances.
+- `seq`, a line's place in its day, is new in the data: an OFX line has no balance to order it by.
+- An account's id is a hash of its number, so the number is stored nowhere.
+- The queue has a second side, Reviewed: without it an answer could not be found again to change.
+- Taking off any tag by hand is remembered as a refusal, one Kenny set by hand included.
+- Out and In: a refund comes off what went out; it is not income.
+- A statement feed is stale after two days.
+- Tabs are Today and Queue only, until Rules and Notes exist. The email filter waits for email.
+
+**A bug worth knowing:** on a touch screen a text box still has the focus when a button hears the
+tap. A note typed just before Tag… was overwritten by the tag's own write. The button now saves
+the note first, and the proof has a case for it by touch.
+
+**Not done:** the bank's id test (only the first pair of files was there). Not tried on Kenny's
+phone or against real Firestore by the session: the rules were proved on the emulator, the app on
+`?mock`.
+
+**Colour:** the plan gave this app coral, which Window Runner already has. It ships in coral, and
+`shared/DESIGN.md` now says the ramp is used up and coral is shared.
