@@ -18,8 +18,9 @@ This file is how the two are built, tested, set up and deployed.
 | `auth.js` | Whose token is this? |
 | `store.js` | **The only way to the data, and the only guard on it** |
 | `tools.js` | The tools as Claude sees them: names, words, flags, what each takes |
-| `looking.js` | The ones that read: `briefing`, `queue`, `find`, `summarise` |
+| `looking.js` | The ones that read: `briefing`, `queue`, `tags`, `find`, `summarise` |
 | `changing.js` | The ones that write on top: `review`, `save_rule`, `save_lens`, `save_expected` |
+| `undoing.js` | `undo` and `changes`: what "that" means, and what a rule left on things that came after it |
 | `ritual.js` | `how_to_review`: hands Claude the ritual |
 | `notes.js` | The notes, the gaps and the end of a session |
 | `common.js` | What the tools share |
@@ -31,10 +32,11 @@ This file is how the two are built, tested, set up and deployed.
 ## The one rule
 
 The Admin SDK walks past `shared/firestore.rules`, so nothing but `store.js` stands between a
-token and somebody else's money. Every path is built from the uid the token maps to. There is no
-delete. `lines`, `balances`, `emails` and `uploads` are never written, and neither is any
+token and somebody else's money. Every path is built from the uid the token maps to. Nothing can be deleted
+by asking: only `takeBack`, which undoes a change, takes a document away, and only one that change made itself and nobody has touched since. `lines`, `balances`, `emails` and `uploads` are never written, and neither is any
 collection that is not on `WRITABLE`. A note changes only through `keepNote`, which stores what it said
-before in the same transaction. A tool is handed a store (`email_search` and `add_emails` an inbox) and never the database. A new tool
+before in the same transaction. **Everything on top is written through `store.record(tool)`,** which keeps what was there before in the same
+transaction, so whatever a new tool writes can be taken back without its doing anything for it; it only says what it did, with `about`. A tool is handed a store (`email_search` and `add_emails` an inbox) and never the database. A new tool
 that writes somewhere new adds that collection to `WRITABLE` and its cases to the tests, in the
 same commit.
 

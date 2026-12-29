@@ -823,3 +823,40 @@ test("where a fact came from: an email's own origin, a line's through its upload
   assert.deepEqual([older.before, older.seenAt, E.routeSay(older)], ["connector 0.6.0", 6, "not kept before connector 0.6.0"]);
   assert.equal(E.cameFrom({ posted: "2031-05-14", cents: 1 }).seenAt, null);
 });
+
+// ---- many at once, and the tags read back (SPEC.md §9) ----
+
+test("things one rule would settle come together, the most first, with their money per currency and never netted", () => {
+  const items = freeze([
+    line("a1", { desc: "MOONBEAM BAKERY 11", posted: "2031-05-01" }), line("a2", { desc: "moonbeam  bakery 12", posted: "2031-05-09", cents: 300 }), line("a3", { desc: "MOONBEAM BAKERY 13", posted: "2031-05-02", currency: "GBP" }),
+    line("b1", { merchant: "TIDE", desc: "TIDE x" }), line("b2", { merchant: "TIDE", desc: "TIDE y", posted: "2031-05-20" }), line("c1", { merchant: "TIDEPOOL", desc: "TIDEPOOL" }),
+    email("e1"), email("e2", { from: "Lantern <bills@lantern.example>" }), line("z", { desc: "" }), line("y", { desc: "" })]);
+  const { groups, more, alone } = E.alikes(items);
+  assert.deepEqual(groups.map(g => [g.name, g.on, g.ids]), [["moonbeam bakery", "line", ["a2", "a3", "a1"]], ["TIDE", "line", ["b2", "b1"]], ["bills@lantern.example", "email", ["e1", "e2"]]]);
+  assert.deepEqual(groups[0].sums, [{ currency: "GBP", out: 1000, in: 0 }, { currency: "ZAR", out: 1000, in: 300 }]);
+  assert.deepEqual([groups[2].sums, groups[2].when], [[], { from: { has: "bills@lantern.example" } }]);
+  // The rule offered settles the whole group; that it would reach a longer name too is said, not hidden.
+  for (const g of groups) for (const id of g.ids) assert.ok(E.matches(g.when, items.find(i => i.id === id), null), id);
+  assert.deepEqual(groups.map(g => g.also), [0, 1, 0]);
+  assert.deepEqual([more, alone], [{ groups: 0, items: 0 }, 3]);
+  const one = E.alikes(items, 1);
+  assert.deepEqual([one.groups.length, one.more, one.alone], [1, { groups: 2, items: 4 }, 3]);
+  assert.deepEqual(E.alikes([]), { groups: [], more: { groups: 0, items: 0 }, alone: 0 });
+});
+
+test("every tag is there once with its lens and how many carry it, the loose ones last; Kind and a retired lens hold none", () => {
+  const items = freeze([line("a"), line("b"), line("c"), email("e")]);
+  const at = annOf(freeze({ a: ann({ tags: { bread: "me", away: "me", spending: "me" } }), b: ann({ tags: { bread: "guess", old: "me" } }), c: ann({ tags: { away: "rule:r", bill: "me" } }), e: ann({ of: "email", tags: { bill: "me", away: "me" } }) }));
+  const rows = E.tagsOf(items, at, [what, { id: "gone", tags: ["old"], state: "retired" }]), of = (tag, lens) => rows.find(r => r.tag === tag && r.lens === lens);
+  assert.deepEqual(rows.map(r => r.tag), ["bread", "fuel", "fun", "bill", "renewal", "receipt", "confirmation", "away", "bill", "old"]);
+  assert.deepEqual(of("bread", "what"), { tag: "bread", lens: "what", lines: 2, emails: 0, guessed: 1 });
+  assert.deepEqual(of("away", ""), { tag: "away", lens: "", lines: 2, emails: 1, guessed: 0 });
+  assert.deepEqual([of("bill", "mail").emails, of("bill", "").lines, of("fuel", "what").lines], [1, 1, 0]);
+});
+
+test("which two tags of a lens sit together, and on how many", () => {
+  const items = freeze(["a", "b", "c", "d"].map(id => line(id)));
+  const at = annOf(freeze({ a: ann({ tags: { bread: "me", fuel: "me" } }), b: ann({ tags: { fuel: "me", bread: "guess" } }), c: ann({ tags: { bread: "me", fuel: "me", fun: "me" } }), d: ann({ tags: { bread: "me" } }) }));
+  assert.deepEqual(E.clashes(what, items, at), [{ tags: ["bread", "fuel"], count: 3 }, { tags: ["bread", "fun"], count: 1 }, { tags: ["fuel", "fun"], count: 1 }]);
+  assert.deepEqual(E.clashes(who, items, at), []);
+});

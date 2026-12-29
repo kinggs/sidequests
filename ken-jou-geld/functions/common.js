@@ -1,12 +1,17 @@
 // What the tools share: how they answer, what they load, and how a name is turned into a record.
 
-import { KIND, mail, withCurrency, withStarters } from "./engine.js";
+import { KIND, isNew, mail, withCurrency, withStarters } from "./engine.js";
 import { flat } from "./words.js";
 
 // A sentence for Claude to pass on. Anything else that goes wrong is logged and not described.
 export class Say extends Error {}
 export const stop = msg => { throw new Say(msg); };
 export const answer = (text, facts) => ({ content: [{ type: "text", text }], structuredContent: facts });
+
+// Work with no pause as long as this is one sitting: one session, and what "undo that" can mean without asking.
+export const SITTING = 3 * 3600000;
+// Said at the end of whatever changed something, so that Claude has the id at hand.
+export const undoSay = rec => `\nIt can be taken back: undo, change ${rec.id}.`;
 
 export const mapOf = rows => new Map(rows.map(r => [r.id, r]));
 export const accountsOf = async store => mapOf(await store.list("accounts"));
@@ -25,6 +30,13 @@ export async function everything(store){
   // `post` is what each email is and which line it goes with, worked out here as the app does.
   return { accounts, lines, emails, balances, rules, lenses, items: [...lines, ...emails], annOf, post: mail({ emails, lines, balances, accounts, annOf, rules, lenses }) };
 }
+// The same with other rules or annotations over it, for what has just been written.
+export function anew(all, { rules = all.rules, lenses = all.lenses, annOf = all.annOf } = {}){
+  const { accounts, lines, emails, balances } = all;
+  return { ...all, rules, lenses, annOf, post: mail({ emails, lines, balances, accounts, annOf, rules, lenses }) };
+}
+// The lines and emails that wait to be looked at. The differences between balances are looking.js's.
+export const waitingIds = ({ lines, post, annOf }) => new Set([...lines.filter(l => isNew(annOf(l.id))), ...post.queue.map(x => x.email)].map(x => x.id));
 export const typesOf = accounts => id => accounts.get(id)?.type || "";
 export const accountName = accounts => id => flat(accounts.get(id)?.name) || "an account";
 

@@ -238,7 +238,7 @@
     mail, mailFeed, matches, mightBe, money, otherSides, pairUp, partner, question, readSay, refuse, rerun, routeSay, sameSender, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.10.0";
+  const APP_VERSION = "0.10.1";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -248,7 +248,7 @@
   // ---- the store: a corner per person (SPEC.md §7 and §10) ----
   // Raw collections are written once: the rules refuse an update, and nothing here tries one.
   const RAW = ["lines", "balances", "emails"];
-  const ALL = ["accounts", "uploads", ...RAW, "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
+  const ALL = ["accounts", "uploads", ...RAW, "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds", "undo"];
   const mine = path => `users/${cloud.user.uid}/${path}`;
   const STEP = 400;          // writes in one batch; Firestore's own limit has been 500
   const PAGE = 30;

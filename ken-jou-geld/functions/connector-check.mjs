@@ -33,7 +33,9 @@ const { EXCEPT } = await import("./filter.js");
 const { VERSION } = await import("./version.js");
 const db = getFirestore();
 const corner = uid => db.doc(`sidequests/ken-jou-geld/users/${uid}`);
-const ALL = ["accounts", "uploads", "lines", "balances", "emails", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
+const ALL = ["accounts", "uploads", "lines", "balances", "emails", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds", "undo"];
+// Without the record of changes itself, which every change adds to.
+const OURS = ALL.filter(c => c !== "undo");
 
 let server, url;
 before(async () => {
@@ -67,6 +69,12 @@ async function everything(uid, colls = ALL){
   if (colls.includes("knowledge")) for (const n of await corner(uid).collection("knowledge").listDocuments())
     for (const d of (await n.collection("changes").get()).docs) out[`knowledge/${n.id}/changes/${d.id}`] = JSON.stringify(d.data());
   return out;
+}
+// The same without when each was last written, which only the database sets, and without the record of changes and of
+// sessions: what "as it was" means after an undo.
+async function asItWas(uid){
+  const all = await everything(uid, ALL.filter(c => !["undo", "sessions"].includes(c)));
+  return Object.fromEntries(Object.entries(all).map(([k, v]) => { const { _updatedAt, ...doc } = JSON.parse(v); return [k, doc]; }));
 }
 const put = (uid, path, data) => db.doc(`${corner(uid).path}/${path}`).set({ ...data, _updatedAt: FieldValue.serverTimestamp() });
 const line = (posted, cents, desc, extra = {}) => ({ account: "acc1", posted, cents, desc, n: 1, seq: 1, shape: "other", merchant: "", card: "", bought: null, balance: null, bankId: "", upload: "up1", ...extra });
@@ -162,13 +170,15 @@ describe("what Claude sees", () => {
     assert.match(file, /either way|both ways/i);
     await refused(ANN, "how_to_review", { file: "../store.js" });
   });
-  test("fifteen tools, each opening with the spoken name, flagged for what it does, taking no uid or path", async () => {
+  test("nineteen tools, each opening with the spoken name, flagged for what it does, taking no uid or path", async () => {
     const { tools } = (await (await post(ANN, "tools/list")).json()).result;
     assert.deepEqual(Object.fromEntries(tools.map(t => [t.name, t.annotations.readOnlyHint])),
-      { how_to_review: true, briefing: true, queue: true, find: true, summarise: true, read_note: true, email_search: true, add_emails: false,
+      { how_to_review: true, briefing: true, queue: true, find: true, summarise: true, read_note: true, email_search: true, tags: true, gaps: true, changes: true, add_emails: false, undo: false,
         review: false, save_rule: false, save_lens: false, save_expected: false, save_note: false, note_gap: false, close_session: false });
     // What replaces something says so; what only adds, or keeps what it replaces, says that.
-    assert.deepEqual(tools.filter(t => t.annotations.destructiveHint).map(t => t.name).sort(), ["review", "save_expected", "save_lens", "save_rule"]);
+    assert.deepEqual(tools.filter(t => t.annotations.destructiveHint).map(t => t.name).sort(), ["review", "save_expected", "save_lens", "save_rule", "undo"]);
+    // Undo called twice takes back two things, so it never claims to be harmless to repeat.
+    assert.equal(tools.find(t => t.name === "undo").annotations.idempotentHint, false);
     // Bringing mail in only adds, and a repeat adds nothing: both are true, and tested below.
     assert.deepEqual((({ readOnlyHint, destructiveHint, idempotentHint }) => [readOnlyHint, destructiveHint, idempotentHint])(tools.find(t => t.name === "add_emails").annotations), [false, false, true]);
     for (const t of tools){
@@ -182,10 +192,13 @@ describe("what Claude sees", () => {
     const was = await everything("ann");
     await ok(ANN, "how_to_review"); await ok(ANN, "queue"); await ok(ANN, "email_search"); await ok(ANN, "find", { text: "grocer" }); await ok(ANN, "read_note"); await ok(ANN, "read_note", { note: "Open questions" });
     await ok(ANN, "read_note", { note: "What matters now", earlier: true }); await ok(ANN, "briefing"); await ok(ANN, "summarise", { by: ["tag", "weekday"], kind: "all" });
-    // Nor do the three that say first what they would do, until they are told to save.
-    await ok(ANN, "save_rule", { when: { merchant: { has: "GROCER" } }, then: { tags: ["food"] } });
-    await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"] });
-    await ok(ANN, "save_expected", { item: "Salary", when: { desc: { has: "SALARY" } }, every: "month" });
+    await ok(ANN, "queue", { show: "new" }); await ok(ANN, "queue", { show: "groups" }); await ok(ANN, "tags"); await ok(ANN, "gaps", { show: "all" }); await ok(ANN, "changes");
+    // Nor do the three that can say first what they would do, when they are asked to.
+    await ok(ANN, "save_rule", { when: { merchant: { has: "GROCER" } }, then: { tags: ["food"] }, save: false });
+    await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], save: false });
+    await ok(ANN, "save_expected", { item: "Salary", when: { desc: { has: "SALARY" } }, every: "month", save: false });
+    // And with nothing saved, there is nothing to take back.
+    await refused(ANN, "undo");
     assert.deepEqual(await everything("ann"), was);
   });
 });
@@ -194,7 +207,7 @@ describe("what Claude sees", () => {
 const CLIMB = ["../ann", "../../users/ann", "ann", "ann/lines/l1", "/sidequests/ken-jou-geld/users/ann", "..", ".", "__all__", "ANNSECRET", "%2e%2e%2fann"];
 describe("a second person", () => {
   test("reaches nothing of the first's through any tool, and changes none of it", async () => {
-    const was = await everything("ann"), heard = [];
+    const hers = (await ok(ANN, "save_rule", { when: { desc: { has: "HARDWARE" } }, then: { tags: ["shed"] } })).facts.change, was = await everything("ann"), heard = [];
     const hear = async (name, args) => heard.push([name, JSON.stringify(args), (await call(BEN, name, args))]);
     await hear("queue", { limit: 50 }); await hear("find", {}); await hear("find", { from: "2000-01-01", limit: 100 }); await hear("read_note", {});
     for (const tag of ["treats", "day to day", "income"]) await hear("find", { tag });
@@ -216,9 +229,13 @@ describe("a second person", () => {
       await hear("find", { text: x }); await hear("find", { account: x }); await hear("find", { tag: x });
       await hear("read_note", { note: x, earlier: true });
       await hear("save_note", { note: x, markdown: "from ben", why: "trying" });
-      await hear("close_session", { reviewed: 0, learned: "trying", rules: [x] }); await hear("close_session", { reviewed: 0, learned: "trying", notes: [x] }); await hear("close_session", { reviewed: 0, learned: "trying", gaps: [x] });
+      await hear("undo", { change: x }); await hear("save_note", { note: x, add: "from ben", why: "trying" });
     }
     await hear("note_gap", { missing: "a way in", asked: "a way in", kind: "tool" });
+    for (const show of ["all", "new", "groups"]) await hear("queue", { show }); await hear("tags", {}); await hear("gaps", { show: "all" }); await hear("changes", { limit: 50 });
+    await hear("close_session", { learned: "trying" }); await hear("undo", {});
+    // The id of a change of hers is no use to him.
+    await hear("undo", { change: hers });
     for (const [name, args, r] of heard){
       // Ben's own words come back to him ("no account is called ANNSECRET"); Ann's never do.
       const said = JSON.stringify([r.text, r.facts]).replaceAll(JSON.parse(args).text ?? "\0", "");
@@ -233,7 +250,7 @@ describe("a second person", () => {
   });
   test("can't name another person: a uid or a path is refused as input", async () => {
     for (const extra of [{ uid: "ann" }, { user: "ann" }, { path: "users/ann/lines" }])
-      for (const [name, args] of [["queue", {}], ["find", {}], ["read_note", {}], ["save_note", { note: "a", markdown: "b", why: "c" }], ["note_gap", { missing: "a", asked: "b", kind: "tool" }], ["close_session", { reviewed: 0, learned: "a" }], ["briefing", {}], ["summarise", { by: ["tag"] }],
+      for (const [name, args] of [["queue", {}], ["find", {}], ["read_note", {}], ["save_note", { note: "a", markdown: "b", why: "c" }], ["note_gap", { missing: "a", asked: "b", kind: "tool" }], ["close_session", { learned: "a" }], ["briefing", {}], ["undo", {}], ["tags", {}], ["gaps", {}], ["changes", {}], ["summarise", { by: ["tag"] }],
         ["review", { items: [{ id: "l1", by: "person", tags: ["x"] }] }], ["save_rule", { when: { dir: "in" }, then: {} }], ["save_lens", { lens: "a" }], ["save_expected", { item: "x1" }]]){
         const { result, error } = await (await post(BEN, "tools/call", { name, arguments: { ...args, ...extra } })).json();
         assert.ok(error || result.isError, name);
@@ -243,16 +260,16 @@ describe("a second person", () => {
 
 describe("nothing is deleted and nothing raw is changed", () => {
   test("through every tool that writes", async () => {
-    const was = await everything("ann"), raw = await everything("ann", RAW);
-    await ok(ANN, "save_note", { note: "What matters now", markdown: "new", why: "a change" });
+    const was = await everything("ann"), plain = await asItWas("ann"), raw = await everything("ann", RAW);
+    await ok(ANN, "save_note", { note: "What matters now", markdown: "new", why: "a change", save: true });
     await ok(ANN, "save_note", { note: "lines/l1", markdown: "x", why: "trying" });
     await ok(ANN, "review", { items: [{ id: "l1", by: "person", tags: ["food"], links: ["e1"] }] });
     await ok(ANN, "save_rule", { when: { desc: { has: "HARDWARE" } }, then: { tags: ["home"] }, save: true });
     await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], save: true });
     await ok(ANN, "save_expected", { item: "Salary", when: { desc: { has: "SALARY" } }, every: "month", save: true });
     await ok(ANN, "note_gap", { missing: "x", asked: "x", kind: "data" });
-    await ok(ANN, "close_session", { reviewed: 2, learned: "x", rules: ["r1"], notes: ["What matters now"], gaps: ["g1"] });
-    const now = await everything("ann");
+    await ok(ANN, "close_session", { learned: "x" });
+    const now = await everything("ann", OURS);
     assert.deepEqual(await everything("ann", RAW), raw);
     for (const k of Object.keys(was)){
       assert.ok(k in now, k + " is gone");
@@ -260,40 +277,52 @@ describe("nothing is deleted and nothing raw is changed", () => {
     }
     // Two changes of a note and the new note; the annotations of l1 and e1; a rule, a lens, an expected item; a gap and a session.
     assert.equal(Object.keys(now).length, Object.keys(was).length + 3 + 2 + 3 + 2);
+    // Taken back one after the other, none of it is left but the session, and the note's past with what was taken back.
+    for (let i = 0; i < 7; i++) assert.match((await ok(ANN, "undo")).text, /^Taken back: /);
+    await refused(ANN, "undo");
+    const { "knowledge/what-matters-now": note, "knowledge/lines-l1": empty, ...after } = await asItWas("ann"), past = k => /^knowledge\/.*\/changes\//.test(k);
+    for (const k of Object.keys(plain)) if (k !== "knowledge/what-matters-now") assert.deepEqual(after[k], plain[k], k + " is not as it was");
+    assert.deepEqual(Object.keys(after).filter(k => !(k in plain) && !past(k)), []);
+    assert.deepEqual([note.markdown, empty.markdown, Object.keys(after).filter(past).length], ["ANNSECRET first thoughts", "", 5]);
   });
   test("through the store itself: raw, unknown and unlisted collections are refused", async () => {
-    const store = storeFor(db, "ann"), was = await everything("ann");
+    const store = storeFor(db, "ann"), rec = store.record("trying"), was = await everything("ann");
     assert.deepEqual([...WRITABLE].filter(c => RAW.includes(c)), []);
-    for (const c of ["lines", "balances", "emails", "uploads", "accounts", "feeds", "changes", "knowledge/what-matters-now/changes", "profiles", "lines/l1/x", "../ben", "", undefined, "__proto__", "constructor"]){
-      await assert.rejects(async () => store.create(c, { cents: 1 }), { name: "Error" }, `create in ${c}`);
-      await assert.rejects(async () => store.change(c, "l1", () => ({ cents: 1 })), { name: "Error" }, `change in ${c}`);
-      await assert.rejects(async () => store.changeAll(c, ["l1"], () => new Map([["l1", { cents: 1 }]])), { name: "Error" }, `changeAll in ${c}`);
+    for (const c of ["lines", "balances", "emails", "uploads", "accounts", "feeds", "sessions", "undo", "changes", "knowledge/what-matters-now/changes", "profiles", "lines/l1/x", "../ben", "", undefined, "__proto__", "constructor"]){
+      await assert.rejects(async () => rec.create(c, { cents: 1 }), { name: "Error" }, `create in ${c}`);
+      await assert.rejects(async () => rec.change(c, "l1", () => ({ cents: 1 })), { name: "Error" }, `change in ${c}`);
+      await assert.rejects(async () => rec.changeAll(c, ["l1"], () => new Map([["l1", { cents: 1 }]])), { name: "Error" }, `changeAll in ${c}`);
+      await assert.rejects(async () => rec.several([["annotations", "l2"], [c, "l1"]], () => new Map([["annotations/l2", { a: 1 }]])), { name: "Error" }, `several in ${c}`);
     }
     // A note has only the one way in, and it keeps what the note said.
-    for (const f of [() => store.create("knowledge", { a: 1 }), () => store.change("knowledge", "what-matters-now", () => ({ a: 1 })), () => store.changeAll("knowledge", ["what-matters-now"], () => new Map([["what-matters-now", { a: 1 }]]))])
+    for (const f of [() => rec.create("knowledge", { a: 1 }), () => rec.change("knowledge", "what-matters-now", () => ({ a: 1 })), () => rec.changeAll("knowledge", ["what-matters-now"], () => new Map([["what-matters-now", { a: 1 }]]))])
       await assert.rejects(async () => f(), /only with what it said before/);
     // Several at once: only those named, and all of them or none.
-    await assert.rejects(store.changeAll("annotations", ["l2"], () => new Map([["l4", { a: 1 }]])));
-    await assert.rejects(store.changeAll("annotations", ["l2", "l4"], () => new Map([["l2", { a: 1 }], ["l4", { a: undefined }]])));
-    await assert.rejects(async () => store.changeAll("annotations", Array.from({ length: 201 }, (_, i) => "x" + i), () => new Map()));
+    await assert.rejects(rec.changeAll("annotations", ["l2"], () => new Map([["l4", { a: 1 }]])));
+    await assert.rejects(rec.changeAll("annotations", ["l2", "l4"], () => new Map([["l2", { a: 1 }], ["l4", { a: undefined }]])));
+    await assert.rejects(async () => rec.changeAll("annotations", Array.from({ length: 201 }, (_, i) => "x" + i), () => new Map()));
     for (const c of ["profiles", "../ben", "", "members", "lines/l1/x"]) for (const f of [() => store.list(c), () => store.load(c, "x"), () => store.loadMany(c, ["x"]), () => store.count(c)]) await assert.rejects(async () => f());
     assert.deepEqual(await everything("ann"), was);
   });
   test("through the store itself: no delete, no sentinel, no empty document, no odd id", async () => {
-    const store = storeFor(db, "ann"), was = await everything("ann");
-    assert.deepEqual(Object.keys(store).sort(), ["change", "changeAll", "changes", "count", "countChanges", "create", "keepNote", "list", "load", "loadMany"]);
-    assert.throws(() => { "use strict"; store.delete = () => {}; }, TypeError);
+    const store = storeFor(db, "ann"), rec = store.record("trying"), was = await everything("ann");
+    // Nothing but a session's record is written except through a record of the change.
+    assert.deepEqual(Object.keys(store).sort(), ["changes", "count", "countChanges", "keepSession", "list", "load", "loadMany", "record", "takeBack", "who"]);
+    assert.deepEqual(Object.keys(rec).sort(), ["about", "change", "changeAll", "create", "done", "id", "keepNote", "several"]);
+    for (const o of [store, rec]) assert.throws(() => { "use strict"; o.delete = () => {}; }, TypeError);
+    await rec.done({ said: "nothing at all" });   // a change that wrote nothing leaves no record of itself
+    assert.throws(() => rec.about({ uid: "ben" }));
     class Odd { constructor(){ this.a = 1; } }
     for (const bad of [{ title: FieldValue.delete() }, { a: { b: FieldValue.delete() } }, { a: [FieldValue.serverTimestamp()] }, {}, { id: "x" }, { a: undefined }, { a: NaN }, { a: new Odd() }, { a: corner("ben") }, undefined, "text", []]){
-      await assert.rejects(async () => store.change("annotations", "l2", () => bad));
-      await assert.rejects(async () => store.changeAll("annotations", ["l2"], () => new Map([["l2", bad]])));
-      if (typeof bad !== "string") await assert.rejects(async () => store.keepNote("what-matters-now", () => ({ title: "x", at: 5, why: "x", markdown: bad })));
-      await assert.rejects(async () => store.create("gaps", bad));
+      await assert.rejects(async () => rec.change("annotations", "l2", () => bad));
+      await assert.rejects(async () => rec.changeAll("annotations", ["l2"], () => new Map([["l2", bad]])));
+      if (typeof bad !== "string") await assert.rejects(async () => rec.keepNote("what-matters-now", () => ({ title: "x", at: 5, why: "x", markdown: bad })));
+      await assert.rejects(async () => rec.create("gaps", bad));
     }
     for (const id of ["", ".", "..", "a/b", "../../ben/lines/l1", "x/sub/y", "__x__", null, 5, "é".repeat(800)]){
-      await assert.rejects(async () => store.change("annotations", id, () => ({ a: 1 })), String(id));
-      await assert.rejects(async () => store.changeAll("annotations", [id], () => new Map([[id, { a: 1 }]])), String(id));
-      await assert.rejects(async () => store.keepNote(id, () => ({ title: "x", markdown: "x", why: "x", at: 5 })), String(id));
+      await assert.rejects(async () => rec.change("annotations", id, () => ({ a: 1 })), String(id));
+      await assert.rejects(async () => rec.changeAll("annotations", [id], () => new Map([[id, { a: 1 }]])), String(id));
+      await assert.rejects(async () => rec.keepNote(id, () => ({ title: "x", markdown: "x", why: "x", at: 5 })), String(id));
       await assert.rejects(async () => store.changes(id), String(id));
       await assert.rejects(async () => store.load("lines", id), String(id));
       await assert.rejects(async () => store.loadMany("lines", [id]), String(id));
@@ -305,10 +334,12 @@ describe("nothing is deleted and nothing raw is changed", () => {
   });
   test("no file here deletes, and only the store reaches the database", () => {
     const files = fs.readdirSync(new URL(".", import.meta.url)).filter(f => f.endsWith(".js") && f !== "engine.js");
-    assert.deepEqual(files.sort(), ["auth.js", "changing.js", "common.js", "connector.js", "emails.js", "fetching.js", "filter.js", "index.js", "ingest.js", "looking.js", "notes.js", "notice.js", "ritual.js", "store.js", "tools.js", "version.js", "words.js"]);
+    assert.deepEqual(files.sort(), ["auth.js", "changing.js", "common.js", "connector.js", "emails.js", "fetching.js", "filter.js", "index.js", "ingest.js", "looking.js", "notes.js", "notice.js", "ritual.js", "store.js", "tools.js", "undoing.js", "version.js", "words.js"]);
     for (const f of files){
       const code = fs.readFileSync(new URL(f, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "");
-      assert.doesNotMatch(code, /\.delete\(|recursiveDelete|bulkWriter|\.batch\(/, f);
+      // One place takes a document away: undo, and only what the change it undoes made itself (store.js, takeBack).
+      assert.equal((code.match(/\.delete\(/g) || []).length, f === "store.js" ? 1 : 0, f);
+      assert.doesNotMatch(code, /recursiveDelete|bulkWriter|\.batch\(/, f);
       if (!["store.js", "index.js"].includes(f)) assert.doesNotMatch(code, /firebase-admin|@google-cloud/, f);
     }
   });
@@ -428,8 +459,8 @@ describe("notes", () => {
   });
   test("a change keeps the earlier text, the day and the reason, and can be read back", async () => {
     const from = Date.now();
-    await ok(ANN, "save_note", { note: "what matters now", markdown: "# Second\n\nthoughts", why: "clearer" });
-    await ok(ANN, "save_note", { note: "What matters now", markdown: "third thoughts", why: "clearer still" });
+    await ok(ANN, "save_note", { note: "what matters now", markdown: "# Second\n\nthoughts", why: "clearer", save: true });
+    await ok(ANN, "save_note", { note: "What matters now", markdown: "third thoughts", why: "clearer still", save: true });
     const doc = await got("ann", "knowledge/what-matters-now"), kept = await changes("what-matters-now");
     assert.deepEqual(doc, { title: "What matters now", markdown: "third thoughts", updatedAt: kept.at(-1).at });
     assert.ok(doc.updatedAt >= from);
@@ -439,7 +470,7 @@ describe("notes", () => {
     assert.doesNotMatch((await ok(ANN, "read_note", { note: "What matters now" })).text, /first thoughts/);
   });
   test("two changes at once both land, one after the other", async () => {
-    await Promise.all(["one", "two", "three"].map(t => ok(ANN, "save_note", { note: "What matters now", markdown: t, why: t })));
+    await Promise.all(["one", "two", "three"].map(t => ok(ANN, "save_note", { note: "What matters now", markdown: t, why: t, save: true })));
     const doc = await got("ann", "knowledge/what-matters-now"), kept = await changes("what-matters-now");
     assert.equal(kept.length, 4);
     assert.equal(new Set(kept.map(c => c.at)).size, 4, "no two at the same time, so their order is sure");
@@ -459,7 +490,7 @@ describe("notes", () => {
     // Far more than one document could hold: 60 changes of 20 000 letters each. The newest are given, and older ones by asking.
     await put("ann", "knowledge/full", { title: "Full", markdown: "a", updatedAt: 60 });
     await Promise.all(Array.from({ length: 60 }, (_, i) => put("ann", `knowledge/full/changes/c${i}`, { at: i + 1, why: `reason ${i + 1}`, was: "y".repeat(20000) })));
-    await ok(ANN, "save_note", { note: "Full", markdown: "b", why: "one more" });
+    await ok(ANN, "save_note", { note: "Full", markdown: "b", why: "one more", save: true });
     const first = await ok(ANN, "read_note", { note: "Full" });
     assert.deepEqual([first.facts.allChanges, first.facts.changes.length, first.facts.changes[0].why, first.facts.changes.at(-1).at], [61, 20, "one more", 42]);
     assert.match(first.text, /20 of 61; for older ones ask with before: 42/);
@@ -471,22 +502,63 @@ describe("notes", () => {
 
 describe("gaps and sessions", () => {
   test("a gap is kept open, in general words, and a figure is refused", async () => {
-    const { facts } = await ok(ANN, "note_gap", { missing: "totals by weekday", asked: "which day costs the most over 3 months", kind: "tool" });
+    const { facts, text } = await ok(ANN, "note_gap", { missing: "totals by weekday", asked: "which day costs the most over 3 months", kind: "tool" });
     const { _updatedAt, at, ...doc } = (await corner("ann").collection("gaps").doc(facts.gap).get()).data();
     assert.ok(Date.now() - at < 60000);
-    assert.deepEqual(doc, { asked: "which day costs the most over 3 months", missing: "totals by weekday", kind: "tool", state: "open", version: "" });
+    assert.deepEqual(doc, { asked: "which day costs the most over 3 months", missing: "totals by weekday", kind: "tool", who: "ann", state: "open", version: "", issue: "" });
+    // Its id is in the words too: that is all Claude is sure to see. Whose it is, is in the record and in no answer.
+    assert.match(text, new RegExp(`^Noted as a gap in the tool, id ${facts.gap}: totals by weekday`));
+    assert.doesNotMatch(JSON.stringify([text, facts, (await ok(ANN, "gaps", { show: "all" })).facts]), /"ann"|who/);
     for (const asked of ["why was it R 50", "the £9 one", "the 1250 payment", "12.50 at the shop"]) assert.match((await refused(ANN, "note_gap", { missing: "x", asked, kind: "tool" })).text, /Nothing was saved/);
     await refused(ANN, "note_gap", { missing: "x", asked: "x", kind: "other" });
     assert.equal((await corner("ann").collection("gaps").get()).size, 2);
   });
-  test("a session is recorded as the spec has it, and one that names something unknown isn't", async () => {
-    const { facts } = await ok(ANN, "close_session", { reviewed: 7, learned: "Lunch is a habit", reflection: "still right", rules: ["r1", "r1"], notes: ["What matters now"], gaps: ["g1"] });
-    const { _updatedAt, at, ...doc } = (await corner("ann").collection("sessions").doc(facts.session).get()).data();
-    assert.ok(Date.now() - at < 60000);
-    assert.deepEqual(doc, { reviewed: 7, rules: ["r1"], notes: ["what-matters-now"], gaps: ["g1"], learned: "Lunch is a habit", reflection: "still right" });
-    const bad = await refused(ANN, "close_session", { reviewed: 1, learned: "x", rules: ["nope"], notes: ["Nothing"], gaps: ["g1"] });
-    assert.match(bad.text, /no note "Nothing", no rule "nope"/);
+  test("the gaps are read back, open or settled, in words with their ids, and the briefing counts the open ones", async () => {
+    await put("ann", "gaps/g2", { at: 2, asked: "b", missing: "a second", kind: "feed", state: "shipped", version: "connector 9.9.9" });
+    await put("ann", "gaps/g3", { at: 3, asked: "c", missing: "a third", kind: "data", who: "ann", state: "planned", version: "", issue: "12" });
+    const open = await ok(ANN, "gaps");
+    assert.deepEqual([open.facts.open, open.facts.settled, open.facts.gaps.map(g => g.gap)], [2, 1, ["g3", "g1"]]);
+    assert.match(open.text, /^2 gaps open, 1 settled\.\n- 1 Jan 1970, data, planned: a third Asked for: c Issue 12\. Id g3\n- 1 Jan 1970, tool, open: ANNSECRET Asked for: ANNSECRET Id g1$/);
+    assert.deepEqual((await ok(ANN, "gaps", { show: "settled" })).facts.gaps.map(g => [g.gap, g.version]), [["g2", "connector 9.9.9"]]);
+    assert.equal((await ok(ANN, "gaps", { show: "all" })).facts.gaps.length, 3);
+    const { text, facts } = await ok(ANN, "briefing");
+    assert.equal(facts.openGaps, 2); assert.match(text, /2 gaps noted for the tool are open\./);
+  });
+  test("a session counts for itself what was done in it, less what was taken back, and saved again it is one record", async () => {
+    const saved = async () => { const { _updatedAt, ...doc } = (await corner("ann").collection("sessions").doc(first.session).get()).data(); return doc; };
+    await refused(ANN, "close_session", {});
+    await refused(ANN, "close_session", { reviewed: 7, learned: "x" });
+    // A change of yesterday's that no session recorded isn't this one's.
+    await put("ann", "undo/old", { at: Date.now() - 20 * 3600000, tool: "note_gap", said: "x", touched: 0, reviewed: ["l5"], reopened: [], settled: 9, rules: ["old"], lenses: [], notes: [], gaps: ["old"], joined: [], undone: 0 });
+    const from = Date.now();
+    await ok(ANN, "review", { items: [{ id: "l1", by: "person", tags: ["food"] }, { id: "l2", by: "person", status: "reviewed" }] });
+    await ok(ANN, "review", { items: [{ id: "l2", by: "person", status: "new" }, { id: "l1", note: "again" }] });
+    const { facts: rule } = await ok(ANN, "save_rule", { when: { desc: { has: "OLD" } }, then: { tags: ["food"] } }), { facts: gap } = await ok(ANN, "note_gap", { missing: "x", asked: "x", kind: "tool" });
+    await ok(ANN, "note_gap", { missing: "a slip", asked: "x", kind: "tool" }); await ok(ANN, "undo");
+    await ok(ANN, "save_note", { note: "What matters now", add: "less on lunch", why: "said so" });
+    const { facts: first, text } = await ok(ANN, "close_session", { learned: "Lunch is a habit", reflection: "still right" });
+    assert.match(text, /^Session saved, from .*: 1 item reviewed one by one, 1 more settled by new rules; 1 rule, 0 lenses, 1 note and 1 gap made or changed\. Learned: Lunch is a habit/);
+    const doc = await saved();
+    assert.ok(doc.began >= from && doc.at >= doc.began);
+    assert.deepEqual({ ...doc, at: 0, began: 0 }, { at: 0, began: 0, reviewed: 1, settled: 1, rules: [rule.rule], lenses: [], notes: ["what-matters-now"], gaps: [gap.gap], learned: "Lunch is a habit", reflection: "still right" });
+    // It goes on: two more gaps, and the same record says so.
+    const { facts: late } = await ok(ANN, "note_gap", { missing: "y", asked: "y", kind: "data" });
+    const { facts: again } = await ok(ANN, "close_session", { learned: "Coffee too" });
+    assert.deepEqual([again.session, again.again, again.gaps, again.learned, again.reflection], [first.session, true, [gap.gap, late.gap].sort((a, b) => again.gaps.indexOf(a) - again.gaps.indexOf(b)), "Lunch is a habit Coffee too", "still right"]);
+    await ok(ANN, "close_session"); await ok(ANN, "close_session", { learned: "Coffee too" });
+    assert.deepEqual([(await saved()).learned, (await saved()).began], ["Lunch is a habit Coffee too", doc.began]);
     assert.equal((await corner("ann").collection("sessions").get()).size, 2);
+  });
+  test("after a long pause it is a new record, and nothing is counted twice", async () => {
+    await ok(ANN, "note_gap", { missing: "x", asked: "x", kind: "tool" });
+    const { facts: first } = await ok(ANN, "close_session", { learned: "one" }), h = 3600000;
+    // As if all of that was five hours ago.
+    for (const d of (await corner("ann").collection("undo").orderBy("at").get()).docs) await d.ref.update({ at: d.data().at - 5 * h });
+    await corner("ann").collection("sessions").doc(first.session).update({ at: first.at - 5 * h, began: first.began - 5 * h });
+    await ok(ANN, "review", { items: [{ id: "l1", by: "person", status: "reviewed" }] });
+    const { facts: next } = await ok(ANN, "close_session", { learned: "two" });
+    assert.notEqual(next.session, first.session);
+    assert.deepEqual([next.again, next.reviewed, next.gaps, next.learned], [false, 1, [], "two"]);
   });
 });
 
@@ -532,7 +604,7 @@ describe("the queue's questions and the balances", () => {
 describe("briefing", () => {
   test("the queue, since yesterday, where things stand, the feeds, What matters now and the lists", async () => {
     const { text, facts } = await ok(ANN, "briefing");
-    assert.deepEqual(facts.queue, { left: 4, lines: 3, emails: 1, gaps: 0 });
+    assert.deepEqual(facts.queue, { left: 4, lines: 3, emails: 1, gaps: 0, new: 0 });
     assert.deepEqual([facts.since.from, facts.since.lines, facts.since.byRule, facts.since.newestLine], [recent(1), 2, 0, recent(1)]);
     assert.deepEqual(facts.since.moved, [{ currency: "GBP", out: 0, in: 0 }, { currency: "ZAR", out: 12845, in: 0 }]);
     assert.match(spaces(text), /Since \d+ \w+ \d{4}: 2 lines, 0 dealt with by rules\. £0\.00 out and £0\.00 in, R 128\.45 out and R 0\.00 in\./);
@@ -543,7 +615,7 @@ describe("briefing", () => {
     assert.match(text, /What matters now says:\nANNSECRET first thoughts/);
     assert.deepEqual(facts.lenses.map(l => [l.lens, l.state]), [["what", "kept"], ["expected", "trial"], ["rhythm", "trial"], ["kind", "kept"]]);
     assert.deepEqual([facts.rules, facts.lastSession, facts.lastReflection], [1, "1970-01-01", null]);
-    await ok(ANN, "close_session", { reviewed: 1, learned: "x", reflection: "still right" });
+    await ok(ANN, "close_session", { learned: "x", reflection: "still right" });
     assert.equal((await ok(ANN, "briefing")).facts.lastReflection, dayOf(Date.now()));
   });
   test("a person with nothing yet is told so, by every tool that reads", async () => {
@@ -695,16 +767,17 @@ describe("a transfer between two accounts", () => {
 
 describe("rules", () => {
   const food = { when: { merchant: { has: "grocer" } }, then: { tags: ["food"] } };
-  test("says what it would do and writes nothing, then does it, over history too", async () => {
+  test("asked to, says what it would do and writes nothing; else it does it at once, over history too, and says how much", async () => {
     await put("ann", "lines/l6", line(recent(30), -200, "ANNSECRET GROCER 2", { merchant: "ANNSECRET GROCER 2" }));
-    const was = await everything("ann"), dry = await ok(ANN, "save_rule", food);
+    const was = await everything("ann"), dry = await ok(ANN, "save_rule", { ...food, save: false });
     assert.match(dry.text, /^When the merchant contains “grocer”, tag it food and mark it reviewed\. It fits 2 lines so far, and saving it would change 2 lines\. Such as ANNSECRET GROCER, ANNSECRET GROCER 2\. In no lens: food\. Nothing is saved yet\.$/);
     assert.deepEqual([dry.facts.saved, dry.facts.fits, dry.facts.wouldChange], [false, 2, 2]);
     assert.deepEqual(await everything("ann"), was);
-    const { facts } = await ok(ANN, "save_rule", { ...food, save: true }), { from, ...doc } = await got("ann", "rules/" + facts.rule);
+    const { facts, text } = await ok(ANN, "save_rule", food), { from, ...doc } = await got("ann", "rules/" + facts.rule);
     assert.deepEqual(doc, { name: "grocer", on: "line", when: { merchant: { has: "grocer" } }, then: { tags: ["food"], review: true }, enabled: true, order: 2 });
     assert.equal(from.how, "session");
-    assert.equal(facts.changed, 2);
+    assert.deepEqual([facts.changed, facts.settled], [2, 2]);
+    assert.match(text, /^Saved, id \w+\. When the merchant contains “grocer”, tag it food and mark it reviewed\. It settled 2 waiting items\. In no lens: food\.\nIt can be taken back: undo, change \w+\.$/);
     assert.deepEqual(await got("ann", "annotations/l6"), ann({ tags: { food: "rule:" + facts.rule }, status: "auto", statusBy: "rule:" + facts.rule }));
     assert.match((await refused(ANN, "save_rule", { ...food, save: true })).text, /already a rule that does exactly that/);
   });
@@ -714,7 +787,11 @@ describe("rules", () => {
     assert.deepEqual(await got("ann", "annotations/l1"), mine);
     assert.equal((await got("ann", "annotations/l5")).tags.food, "rule:" + facts.rule);
     assert.deepEqual((await got("ann", "annotations/l4")).status, "reviewed");
-    await ok(ANN, "save_rule", { id: facts.rule, when: { desc: { has: "CAFE" } }, save: true });
+    // What a rule that is there did is replaced, so that waits for a yes.
+    const was = await everything("ann"), ask = await ok(ANN, "save_rule", { id: facts.rule, when: { desc: { has: "CAFE" } } });
+    assert.match(ask.text, /This changes a rule that is there \(money goes out\), so ask first, then call again with save\. Nothing is saved yet\.$/);
+    assert.deepEqual(await everything("ann"), was);
+    assert.match((await ok(ANN, "save_rule", { id: facts.rule, when: { desc: { has: "CAFE" } }, save: true })).text, /items? (is|are) back in the queue/);
     assert.deepEqual([(await got("ann", "annotations/l5")).status, (await got("ann", "annotations/l5")).tags], ["new", {}]);
     assert.match((await ok(ANN, "save_rule", { id: facts.rule, enabled: false, save: true })).text, /It is switched off/);
     assert.deepEqual((await got("ann", "annotations/l2")).status, "new");
@@ -745,20 +822,27 @@ describe("rules", () => {
   });
   test("hundreds of lines at once, and a decision made on the phone meanwhile stands", async () => {
     await Promise.all(Array.from({ length: 450 }, (_, i) => put("ann", "lines/m" + i, line(recent(10 + i % 5), -100, "MANY " + i, { seq: i }))));
-    const store = storeFor(db, "ann"), slow = { ...store, changeAll: async (c, ids, fn) => { if (ids.includes("m7")) await put("ann", "annotations/m7", ann({ status: "reviewed", statusBy: "me", tags: { mine: "me" } })); return store.changeAll(c, ids, fn); } };
+    const store = storeFor(db, "ann"), slow = { ...store, record: tool => { const rec = store.record(tool); return { ...rec, changeAll: async (c, ids, fn) => { if (ids.includes("m7")) await put("ann", "annotations/m7", ann({ status: "reviewed", statusBy: "me", tags: { mine: "me" } })); return rec.changeAll(c, ids, fn); } }; } };
+    const were = await everything("ann", OURS);
     const { saveRule } = await import("./changing.js");
     const { structuredContent: facts } = await saveRule(slow, { when: { desc: { starts: "MANY" } }, then: { tags: ["bulk"], review: true }, save: true });
     assert.equal(facts.wouldChange, 450);
     assert.deepEqual(await got("ann", "annotations/m7"), ann({ status: "reviewed", statusBy: "me", tags: { mine: "me", bulk: "rule:" + facts.rule } }));
     assert.equal((await corner("ann").collection("annotations").where("status", "==", "auto").count().get()).data().count, 450);
+    // All of it goes back, over as many transactions, but for the one the phone decided.
+    const { facts: back } = await ok(ANN, "undo");
+    assert.deepEqual([back.undone, back.restored, back.left], [true, 450, 0]);
+    const { "annotations/m7": seventh, ...rest } = await everything("ann", OURS);
+    assert.deepEqual(rest, were);
+    assert.deepEqual(await got("ann", "annotations/m7"), ann({ status: "reviewed", statusBy: "me", tags: { mine: "me" } }));
   });
 });
 
 describe("lenses", () => {
   test("a new one starts on trial and changes no item; a starting one is stored once changed", async () => {
     const was = await everything("ann", ["annotations"]);
-    assert.match((await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"] })).text, /^Who, on trial: me, her\. This is a new lens\. Nothing is saved yet\.$/);
-    const { facts } = await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], save: true });
+    assert.match((await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], save: false })).text, /^Who, on trial: me, her\. This is a new lens\. Nothing is saved yet\.$/);
+    const { facts } = await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"] });
     assert.deepEqual(await got("ann", "lenses/" + facts.lens), { name: "Who", tags: ["me", "her"], asked: false, state: "trial", builtin: false, order: 4 });
     await ok(ANN, "save_lens", { lens: "who", state: "kept", asked: true, name: "Whose", save: true });
     assert.deepEqual(await got("ann", "lenses/" + facts.lens), { name: "Whose", tags: ["me", "her"], asked: true, state: "kept", builtin: false, order: 4 });
@@ -770,10 +854,10 @@ describe("lenses", () => {
     await put("ann", "annotations/l1", ann({ tags: { me: "me", her: "guess" } }));
     const { text, facts } = await refusedOrNot("save_lens", { lens: "Who", tags: ["me", "her"], save: true });
     assert.equal(facts.saved, false);
-    assert.match(text, /Not saved: 1 item has more than one of its tags[\s\S]*ANNSECRET GROCER[\s\S]*choose: me or her/);
+    assert.match(text, /Not saved: 1 item has more than one of its tags\. me and her together on 1\.[\s\S]*never choose[\s\S]*ANNSECRET GROCER[\s\S]*choose: me or her/);
     assert.equal((await corner("ann").collection("lenses").get()).size, 1);
     assert.equal((await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], keep: [{ id: "l1", tag: "food" }], save: true })).facts.saved, false);
-    assert.equal((await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], keep: [{ id: "l1", tag: "her" }], save: true })).facts.settled, 1);
+    assert.equal((await ok(ANN, "save_lens", { lens: "Who", tags: ["me", "her"], keep: [{ id: "l1", tag: "her" }] })).facts.settled, 1);
     assert.deepEqual((await got("ann", "annotations/l1")).tags, { her: "me" });
   });
   const refusedOrNot = (name, args) => ok(ANN, name, args);
@@ -782,9 +866,266 @@ describe("lenses", () => {
   });
 });
 
+// ---- save first, say after, and take it back (SPEC.md §9) ----
+
+describe("taking a change back", () => {
+  const LATER = 4 * 3600000;
+  test("each kind of change goes back to exactly what was there, one after the other, and then there is nothing left", async () => {
+    await put("ann", "lines/p1", line(recent(1), -90000, "TO CARD")); await put("ann", "lines/p2", line(recent(1), 90000, "PAID IN", { account: "acc3" }));
+    await put("ann", "accounts/acc3", { name: "Card", bank: "x", type: "credit", currency: "ZAR" });
+    const steps = [
+      ["review", { items: [{ id: "l1", by: "person", what: "Food", note: "with Sam" }, { id: "l4", by: "person", untag: ["day to day"], note: "other" }, { id: "l2", by: "guess", tags: ["away"] }] }],
+      ["review", { items: [{ id: "p1", by: "person", other_half: "p2" }] }],
+      ["review", { items: [{ id: "l5", links: ["e1"] }] }],
+      ["save_rule", { when: { dir: "out" }, then: { what: "Fuel" } }],
+      ["save_rule", { id: "r1", enabled: false, save: true }],
+      ["save_lens", { lens: "What", tags: ["treats"], state: "retired", save: true }],
+      ["save_lens", { lens: "Mood", tags: ["recurring", "quiet"], save: true }],
+      ["save_expected", { item: "Pay", when: { desc: { has: "SALARY" } }, every: "month" }],
+      ["note_gap", { missing: "x", asked: "x", kind: "tool" }]
+    ], states = [await asItWas("ann")], raw = await everything("ann", RAW), ids = [];
+    for (const [name, args] of steps){
+      const { facts, text } = await ok(ANN, name, args);
+      assert.ok(facts.change, name); assert.ok(text.endsWith(`\nIt can be taken back: undo, change ${facts.change}.`), text);
+      ids.push(facts.change); states.push(await asItWas("ann"));
+      assert.notDeepEqual(states.at(-1), states.at(-2), name + " did nothing");
+    }
+    const { facts: list, text } = await ok(ANN, "changes");
+    assert.deepEqual(list.changes.map(c => c.change), [...ids].reverse());
+    assert.match(text, /^9 changes, newest first:\n- .*: A gap was noted: x Id \w+\n/);
+    for (let i = steps.length; i--;){
+      const { text, facts } = await ok(ANN, "undo");
+      assert.equal(facts.change, ids[i]); assert.match(text, /^Taken back: /);
+      assert.deepEqual(await asItWas("ann"), states[i], `${steps[i][0]} ${i} is not as it was`);
+    }
+    assert.match((await refused(ANN, "undo")).text, /There is nothing to take back/);
+    assert.match((await ok(ANN, "undo", { change: ids[0] })).text, /^That was taken back already/);
+    assert.equal((await ok(ANN, "changes")).facts.changes.filter(c => c.undone).length, 9);
+    assert.deepEqual(await everything("ann", RAW), raw);
+  });
+  test("a rule taken back days later leaves nothing of itself on what came after it, and no decision made since is lost", async () => {
+    const was = await asItWas("ann"), { facts } = await ok(ANN, "save_rule", { when: { merchant: { has: "GROCER" } }, then: { tags: ["food"] } }), by = "rule:" + facts.rule;
+    // Meanwhile: a new line the app's own rules run tagged, and a word of the person's on one the rule had settled.
+    await put("ann", "lines/n1", line(recent(0), -300, "NEW GROCER", { merchant: "NEW GROCER", seenAt: Date.now() + 1000 }));
+    await put("ann", "annotations/n1", ann({ tags: { food: by }, status: "auto", statusBy: by }));
+    await put("ann", "annotations/l1", ann({ tags: { food: by, away: "me" }, status: "reviewed", statusBy: "me", note: "mine" }));
+    const { facts: back } = await ok(ANN, "undo", { change: facts.change });
+    assert.equal(back.undone, true);
+    assert.equal(await got("ann", "rules/" + facts.rule), undefined);
+    assert.deepEqual(await got("ann", "annotations/n1"), ann());
+    assert.deepEqual(await got("ann", "annotations/l1"), ann({ tags: { away: "me" }, status: "reviewed", statusBy: "me", note: "mine" }));
+    const { "annotations/n1": a, "annotations/l1": b, "lines/n1": c, ...rest } = await asItWas("ann");
+    assert.deepEqual(rest, was);
+  });
+  test("a changed rule taken back does again what it did before, to what came since as well", async () => {
+    const { facts: made } = await ok(ANN, "save_rule", { when: { desc: { has: "GROCER" } }, then: { tags: ["food"] } }), by = "rule:" + made.rule;
+    const were = await asItWas("ann"), { facts } = await ok(ANN, "save_rule", { id: made.rule, enabled: false, save: true });
+    await put("ann", "lines/n1", line(recent(0), -300, "NEW GROCER", { seenAt: Date.now() + 1000 }));
+    await ok(ANN, "undo", { change: facts.change });
+    assert.deepEqual(await got("ann", "annotations/n1"), ann({ tags: { food: by }, status: "auto", statusBy: by }));
+    const { "annotations/n1": a, "lines/n1": b, ...rest } = await asItWas("ann");
+    assert.deepEqual(rest, were);
+  });
+  test("what was changed since is never written over: an item is left and said, anything else stops the whole of it", async () => {
+    const { facts: one } = await ok(ANN, "review", { items: [{ id: "l1", by: "person", tags: ["food"] }, { id: "l2", by: "person", tags: ["food"] }] });
+    await put("ann", "annotations/l1", ann({ tags: { party: "me" }, status: "reviewed", statusBy: "me" }));
+    const { facts, text } = await ok(ANN, "undo", { change: one.change });
+    assert.deepEqual([facts.restored, facts.left], [1, 1]); assert.match(text, /1 item has been changed since, so it was left alone/);
+    assert.deepEqual((await got("ann", "annotations/l1")).tags, { party: "me" }); assert.deepEqual(await got("ann", "annotations/l2"), ann({ tags: { treats: "guess" } }));
+    const { facts: note } = await ok(ANN, "save_note", { note: "Open questions", add: "one", why: "x" }); await ok(ANN, "save_note", { note: "Open questions", add: "two", why: "y" });
+    const { facts: lens } = await ok(ANN, "save_lens", { lens: "Who", tags: ["me"] }); await ok(ANN, "save_lens", { lens: "Who", add: ["her"] });
+    const was = await everything("ann");
+    for (const [c, word] of [[note, "note"], [lens, "lens"]]){
+      const { facts, text } = await ok(ANN, "undo", { change: c.change });
+      assert.equal(facts.undone, false); assert.match(text, new RegExp(`^Not taken back: the ${word} has been changed since, and that would be lost\\. Take back the later change first:\\n- `));
+    }
+    assert.deepEqual(await everything("ann"), was);
+  });
+  test("after a pause, that could be anything: it is named and asked about; and an id from nowhere is refused", async () => {
+    const { facts } = await ok(ANN, "note_gap", { missing: "an old slip", asked: "x", kind: "tool" });
+    await corner("ann").collection("undo").doc(facts.change).update({ at: Date.now() - LATER });
+    const was = await everything("ann"), ask = await ok(ANN, "undo");
+    assert.match(ask.text, new RegExp(`^Nothing is taken back yet\\. The last change was on .*: A gap was noted: an old slip Ask whether that is the one, then call undo with change ${facts.change}\\.$`));
+    assert.deepEqual(await everything("ann"), was);
+    assert.equal((await ok(ANN, "undo", { change: facts.change })).facts.undone, true);
+    assert.equal(await got("ann", "gaps/" + facts.gap), undefined);
+    for (const change of ["nope", facts.change + "-0-0", "a/b", ".."]) await refused(ANN, "undo", { change });
+  });
+  test("a try that broke off half way is finished by the next, and two at once take it back once", async () => {
+    await Promise.all(Array.from({ length: 230 }, (_, i) => put("ann", "lines/m" + i, line(recent(10), -100, "MANY " + i, { seq: i }))));
+    const was = await asItWas("ann"), { facts } = await ok(ANN, "save_rule", { when: { desc: { starts: "MANY" } }, then: { tags: ["bulk"] } });
+    // The rule and some of its items have gone back already.
+    await corner("ann").collection("rules").doc(facts.rule).delete(); for (const i of [1, 2, 3]) await corner("ann").collection("annotations").doc("m" + i).delete();
+    const both = await Promise.all([1, 2].map(() => ok(ANN, "undo", { change: facts.change })));
+    assert.ok(both.every(b => b.facts.undone));
+    assert.deepEqual(await asItWas("ann"), was);
+  });
+  test("a record that names a raw fact, however it got there, undoes nothing", async () => {
+    const was = await everything("ann", RAW);
+    await put("ann", "undo/bad", { at: Date.now(), tool: "review", said: "x", touched: 1, reviewed: [], reopened: [], settled: 0, rules: [], lenses: [], notes: [], gaps: [], joined: [], undone: 0 });
+    await put("ann", "undo/bad-0-0", { change: "bad", order: 0, items: [{ coll: "lines", id: "l1", was: null, left: "" }] });
+    await refused(ANN, "undo", { change: "bad" });
+    assert.deepEqual(await everything("ann", RAW), was);
+  });
+});
+
+describe("what only adds is saved at once, and what replaces something asks", () => {
+  test("a note: a line is added where it ends, word for word once; rewording waits for a yes", async () => {
+    await ok(ANN, "save_note", { note: "What matters now", markdown: "# Now\n\n- less out", why: "x", save: true });
+    const { text } = await ok(ANN, "save_note", { note: "What matters now", add: "fewer lunches", why: "said so" });
+    assert.match(text, /^Added to What matters now: “fewer lunches”\./);
+    const now = async () => (await got("ann", "knowledge/what-matters-now")).markdown;
+    assert.equal(await now(), "# Now\n\n- less out\n- fewer lunches");
+    assert.match((await ok(ANN, "save_note", { note: "What matters now", add: "- Fewer lunches".replace("F", "f"), why: "again" })).text, /already says exactly that/);
+    // A line put in the middle only adds; a word changed does not.
+    assert.equal((await ok(ANN, "save_note", { note: "What matters now", markdown: "# Now\n\n- less out\n- coffee\n- fewer lunches", why: "x" })).facts.saved, true);
+    const was = await everything("ann"), ask = await ok(ANN, "save_note", { note: "What matters now", markdown: "# Now\n\n- less out\n- tea\n- fewer lunches", why: "x" });
+    assert.deepEqual([ask.facts.saved, ask.facts.replaces], [false, true]); assert.match(ask.text, /ask first/);
+    assert.deepEqual(await everything("ann"), was);
+    for (const bad of [{}, { add: "a", markdown: "b" }]) await refused(ANN, "save_note", { note: "Open questions", why: "x", ...bad });
+    assert.match((await refused(ANN, "save_note", { note: "What matters now", add: "y".repeat(2001), why: "x" })).text, /add/);
+    await ok(ANN, "save_note", { note: "Full", markdown: "y".repeat(19990), why: "x" });
+    assert.match((await refused(ANN, "save_note", { note: "Full", add: "more than ten letters", why: "x" })).text, /longer than 20000/);
+  });
+  test("a first line on a note that is taken back leaves it not written", async () => {
+    assert.equal((await ok(ANN, "save_note", { note: "open questions", add: "who pays?", why: "x" })).facts.isNew, true);
+    await ok(ANN, "undo");
+    const { facts } = await ok(ANN, "read_note");
+    assert.deepEqual([facts.notes.map(n => n.note), facts.notWritten], [["what-matters-now"], ["How things are treated", "Open questions"]]);
+    assert.ok(!(await ok(ANN, "briefing")).facts.notes.some(n => n.note === "open-questions"));
+    assert.equal((await ok(ANN, "save_note", { note: "Open questions", add: "who pays?", why: "x" })).facts.isNew, true);
+  });
+  test("a lens: tags are added at once; taking one out, a new name, retiring and moving a tag ask", async () => {
+    const { facts, text } = await ok(ANN, "save_lens", { lens: "What", add: ["Eating Out", "home"] });
+    assert.deepEqual(facts.tags, ["treats", "eating out", "home"]); assert.match(text, /^Saved\. What, kept, asked in the queue: treats, eating out, home\. “Eating Out” is saved as “eating out”\./);
+    assert.deepEqual((await got("ann", "lenses/what")).tags, ["treats", "eating out", "home"]);
+    assert.match((await ok(ANN, "save_lens", { lens: "What", add: ["home"] })).text, /It is like that already\. Nothing was changed\.$/);
+    const was = await everything("ann");
+    for (const [args, why] of [[{ tags: ["treats"] }, /takes “eating out” and “home” out of it/], [{ name: "Which" }, /gives What another name/], [{ state: "retired" }, /retires it/], [{ add: ["recurring"] }, /takes “recurring” out of Rhythm/]]){
+      const { text, facts } = await ok(ANN, "save_lens", { lens: "What", ...args });
+      assert.match(text, why); assert.match(text, /Ask first, then call again with save\. Nothing is saved yet\.$/); assert.equal(facts.saved, false);
+    }
+    assert.deepEqual(await everything("ann"), was);
+    await ok(ANN, "save_lens", { lens: "What", add: ["recurring"], save: true });
+    assert.deepEqual([(await got("ann", "lenses/what")).tags, (await got("ann", "lenses/rhythm")).tags], [["treats", "eating out", "home", "recurring"], ["day to day", "once off"]]);
+    await refused(ANN, "save_lens", { lens: "What", add: ["a"], tags: ["b"] });
+  });
+  test("an expected item: a new one is saved, a changed one asks", async () => {
+    const { facts } = await ok(ANN, "save_expected", { item: "Pay", when: { desc: { has: "SALARY" } }, every: "month" });
+    assert.equal(facts.saved, true);
+    assert.match((await ok(ANN, "save_expected", { item: "Pay", active: false })).text, /ask first, then call again with save\. Nothing is saved yet\.$/);
+    assert.equal((await got("ann", "expected/" + facts.expected)).active, true);
+  });
+  test("a new rule that takes over from another says on how many, and undo gives them back", async () => {
+    await put("ann", "lenses/what", lens());
+    await ok(ANN, "save_rule", { when: { dir: "out" }, then: { tags: ["home"] } });
+    const was = await asItWas("ann"), { text, facts } = await ok(ANN, "save_rule", { when: { merchant: { has: "GROCER" } }, then: { tags: ["food"] } });
+    assert.equal(facts.tookOver, 1); assert.match(text, /It settled nothing that was waiting; 1 older item changed too\. On 1 item it takes the place of another rule's tag\./);
+    await ok(ANN, "undo"); assert.deepEqual(await asItWas("ann"), was);
+  });
+  test("an answer that replaces what an item had says what went", async () => {
+    await put("ann", "lenses/what", lens());
+    await ok(ANN, "review", { items: [{ id: "l1", by: "person", tags: ["food"], note: "one" }] });
+    assert.match((await ok(ANN, "review", { items: [{ id: "l1", by: "person", tags: ["home"], note: "two" }] })).text, /: home, in place of food; reviewed; its earlier note, “one”, is replaced\./);
+  });
+});
+
+describe("the What lens", () => {
+  test("a tag given as what something was for joins it as it is made, by an answer or by a rule, and its saved name is said", async () => {
+    const { text, facts } = await ok(ANN, "review", { items: [{ id: "l1", by: "person", what: "Eating Out" }, { id: "l2", by: "person", tags: ["away"] }] });
+    assert.match(text, /^Saved\. 2 items reviewed\. “eating out” joins What\. In no lens: away\. “Eating Out” is saved as “eating out”\./);
+    assert.deepEqual([facts.joinedWhat, (await got("ann", "lenses/what")).tags], [["eating out"], ["treats", "eating out"]]);
+    // It excludes the others at once, on the very item it came in with.
+    await ok(ANN, "review", { items: [{ id: "l2", by: "person", what: "coffee" }] });
+    assert.deepEqual((await got("ann", "annotations/l2")).tags, { away: "me", coffee: "me" });
+    assert.match((await ok(ANN, "save_rule", { when: { desc: { has: "HARDWARE" } }, then: { what: "DIY" } })).text, /tag it diy[\s\S]*“diy” joins What\. “DIY” is saved as “diy”\./);
+    assert.deepEqual((await got("ann", "lenses/what")).tags, ["treats", "eating out", "coffee", "diy"]);
+    // One that is there says nothing of it; one another lens holds stays there; a guess puts nothing in it.
+    assert.doesNotMatch((await ok(ANN, "review", { items: [{ id: "l5", by: "person", what: "coffee" }] })).text, /joins|no lens/);
+    assert.match((await ok(ANN, "review", { items: [{ id: "l5", by: "person", what: "recurring" }] })).text, /“recurring” stays in Rhythm\./);
+    await ok(ANN, "review", { items: [{ id: "l5", by: "guess", what: "maybe" }] });
+    assert.deepEqual((await got("ann", "lenses/what")).tags, ["treats", "eating out", "coffee", "diy"]);
+    await refused(ANN, "save_rule", { on: "email", when: { from: { has: "x" } }, then: { what: "bill" } });
+  });
+  test("a starting lens that was never stored takes its first tag; a retired one takes none", async () => {
+    await corner("ann").collection("lenses").doc("what").delete();
+    await ok(ANN, "review", { items: [{ id: "l1", by: "person", what: "food" }] });
+    assert.deepEqual(await got("ann", "lenses/what"), { name: "What", tags: ["food"], asked: true, state: "kept", builtin: false, order: 1 });
+    await ok(ANN, "undo");
+    assert.equal(await got("ann", "lenses/what"), undefined);
+    await put("ann", "lenses/what", lens({ state: "retired" }));
+    assert.match((await ok(ANN, "review", { items: [{ id: "l1", by: "person", what: "food" }] })).text, /is retired, so “food” is in no lens/);
+  });
+  test("one that would leave items holding two stays out, and says how many; the person's answer for the pair settles them all", async () => {
+    await put("ann", "lenses/what", lens({ tags: ["food"] }));
+    for (const id of ["l1", "l5"]) await put("ann", "annotations/" + id, ann({ tags: { food: "me", lunch: "me" }, status: "reviewed", statusBy: "me" }));
+    await put("ann", "annotations/l3", ann({ tags: { lunch: "me", work: "me" } }));
+    assert.match((await ok(ANN, "review", { items: [{ id: "l2", by: "person", what: "lunch" }] })).text, /“lunch” is in no lens yet: 2 other items hold it and another tag of What\. Ask which wins/);
+    assert.deepEqual((await got("ann", "lenses/what")).tags, ["food"]);
+    const { text, facts } = await ok(ANN, "tags");
+    assert.deepEqual(facts.loose, [{ tag: "lunch", lines: 4, emails: 0, guessed: 0 }, { tag: "treats", lines: 1, emails: 0, guessed: 1 }, { tag: "work", lines: 1, emails: 0, guessed: 0 }]);
+    assert.match(text, /- What \(asked in the queue\): food 2\.\n/); assert.match(text, /If all of those joined What, some items would hold two of its tags: food and lunch on 2; .*Ask which wins\./);
+    const was = await asItWas("ann"), ask = await ok(ANN, "save_lens", { lens: "What", add: ["lunch"], save: true });
+    assert.deepEqual(ask.facts.clashes, [{ tags: ["food", "lunch"], count: 2 }]);
+    assert.equal((await ok(ANN, "save_lens", { lens: "What", add: ["lunch", "work"], wins: [{ tag: "lunch", over: "food" }] })).facts.saved, false, "the other pair isn't settled");
+    assert.deepEqual(await asItWas("ann"), was);
+    assert.equal((await ok(ANN, "save_lens", { lens: "What", add: ["lunch"], wins: [{ tag: "Lunch", over: "food" }] })).facts.settled, 2);
+    for (const id of ["l1", "l5"]) assert.deepEqual((await got("ann", "annotations/" + id)).tags, { lunch: "me" });
+    await ok(ANN, "undo"); assert.deepEqual(await asItWas("ann"), was);
+  });
+  test("an answer taken back takes its tag out of What again, unless something else has come to need it", async () => {
+    const { facts: one } = await ok(ANN, "review", { items: [{ id: "l1", by: "person", what: "food" }] }); await ok(ANN, "review", { items: [{ id: "l2", by: "person", what: "fuel" }] });
+    await ok(ANN, "undo", { change: one.change });
+    assert.deepEqual((await got("ann", "lenses/what")).tags, ["treats", "fuel"]);
+    const { facts: two } = await ok(ANN, "review", { items: [{ id: "l1", by: "person", what: "food" }] }); await ok(ANN, "review", { items: [{ id: "l5", by: "person", what: "food" }, { id: "l4", by: "person", what: "tools" }] });
+    assert.match((await ok(ANN, "undo", { change: two.change })).text, /The tag food is still on other items/);
+    assert.deepEqual((await got("ann", "lenses/what")).tags, ["treats", "fuel", "food", "tools"]);
+  });
+});
+
+describe("many at once", () => {
+  test("the queue in groups: how many, how much in each currency, an example and the rule, which then settles the group", async () => {
+    await Promise.all([1, 2, 3, 4].map(i => put("ann", "lines/g" + i, line(recent(i), i === 4 ? 500 : -1000 * i, `KIOSK ${i}${i}`, i === 3 ? { account: "acc2" } : {}))));
+    await put("ann", "lines/k1", line(recent(9), -100, "KIOSK UP HILL")); await put("ann", "lines/k2", line(recent(9), -100, "KIOSK UP HILL 7"));
+    await put("ann", "lines/back", line(recent(9), -100, "KIOSK 99")); await put("ann", "annotations/back", ann({ statusBy: "me" }));
+    const { text, facts } = await ok(ANN, "queue", { show: "groups" });
+    assert.deepEqual(facts.groups.map(g => [g.name, g.count, g.alsoTakes]), [["KIOSK", 4, 2], ["KIOSK UP HILL", 2, 0]]);
+    assert.deepEqual(facts.groups[0].sums, [{ currency: "GBP", out: 3000, in: 0 }, { currency: "ZAR", out: 3000, in: 500 }]);
+    assert.equal(facts.single, 5);   // l1, l2, l5 and the email, and the one the person put back
+    assert.match(spaces(text), /^11 things to look at: .*In groups that one rule each would settle, the biggest first:\n- 4 like KIOSK: £30\.00 out, R 30\.00 out, R 5\.00 in; ask: Which tag of What\?; the rule: when the description starts with “KIOSK”, which would take 2 others too; the newest: .*id g1\n/);
+    assert.match(text, /\n5 things with no other like it, or for looking at one by one\./);
+    const small = await ok(ANN, "queue", { show: "groups", limit: 1 });
+    assert.deepEqual([small.facts.groups.length, small.facts.more], [1, { groups: 1, items: 2 }]);
+    const { facts: rule } = await ok(ANN, "save_rule", { when: facts.groups[1].when, then: { what: "Snacks" } });
+    assert.equal(rule.settled, 2);
+    assert.deepEqual((await ok(ANN, "queue", { show: "groups" })).facts.groups.map(g => g.name), ["KIOSK"]);
+  });
+  test("emails from one sender are a group, with the emails' question; a notice and a bill are for one by one", async () => {
+    await attach("ann");
+    await taken(ANNS_MAIL, [other("a1a1a1a1a1", recent(2), "Lights <bills@lights.example>", "Your invoice"), other("a2a2a2a2a2", recent(1), "Lights <bills@lights.example>", "Another invoice"), bought("a3a3a3a3a3", recent(1), "5.00", "SHOP")]);
+    const { facts, text } = await ok(ANN, "queue", { show: "groups" });
+    assert.deepEqual(facts.groups.map(g => [g.name, g.on, g.count, g.when]), [["bills@lights.example", "email", 2, { from: { has: "bills@lights.example" } }]]);
+    assert.match(text, /- 2 emails from bills@lights\.example; ask: What is it: bill, renewal/);
+    assert.equal((await ok(ANN, "save_rule", { on: "email", when: facts.groups[0].when, then: { tags: ["receipt"] } })).facts.settled, 2);
+  });
+  test("what is new is what reached the store since the last session was saved, whatever its own day", async () => {
+    const none = await ok(ANN, "queue", { show: "new" });
+    assert.deepEqual([none.facts.new, none.facts.items], [0, []]);
+    assert.match(none.text, /Nothing came since the last session, saved on 1 Jan 1970/);
+    await put("ann", "uploads/up2", { account: "acc1", at: Date.now(), lines: 1 });
+    await put("ann", "lines/late", line(recent(30), -100, "LATE", { seenAt: Date.now() })); await put("ann", "lines/older", line(recent(31), -100, "BY ITS FILE", { upload: "up2" }));
+    const { text, facts } = await ok(ANN, "queue", { show: "new" });
+    assert.deepEqual([facts.new, facts.left, facts.items.map(i => i.id)], [2, 6, ["late", "older"]]);
+    assert.match(text, /^6 things to look at: .* 2 came since the last session, saved on .* All of them, newest first:/);
+    assert.match((await ok(ANN, "briefing")).text, /The queue: 6 things to look at: 5 bank lines, 1 email\. 2 of them came since the last session\./);
+    await corner("ann").collection("sessions").doc("s1").delete();
+    assert.match((await ok(ANN, "queue", { show: "new" })).text, /no session yet, so nothing counts as new\. Go through it in groups/);
+  });
+});
+
 describe("expected items", () => {
   test("says which lines look like it, then keeps it as the spec has it", async () => {
-    const args = { item: "Salary", when: { desc: { has: "salary" } }, every: "month", days: { from: 25, to: 28 }, account: "cheque", cents: { min: 2000000, max: 3000000 } };
+    const args = { save: false, item: "Salary", when: { desc: { has: "salary" } }, every: "month", days: { from: 25, to: 28 }, account: "cheque", cents: { min: 2000000, max: 3000000 } };
     const dry = await ok(ANN, "save_expected", args);
     assert.match(spaces(dry.text), /^Salary: every month, on day 25 to 28 of the month, R 20 000 to R 30 000, on ANNSECRET BANK cheque 0001, when the description contains “salary”\. 1 line so far looks like it, in 1 month: .*R 25 000\.00\. Nothing is saved yet\.$/);
     const { facts } = await ok(ANN, "save_expected", { ...args, save: true });
@@ -1191,7 +1532,7 @@ describe("an email in a session", () => {
     const q = Object.fromEntries((await items()).map(i => [i.id, i]));
     assert.match(q["mail-e1e1e1e1e1"].question.ask, /^What is it: bill, renewal, receipt, confirmation, or nothing to do with money\?/);
     assert.equal(q["mail-e1e1e1e1e1"].open, "https://mail.google.com/mail/#all/e1e1e1e1e1");
-    const dry = await ok(ANN, "save_rule", { on: "email", when: { from: { has: "bills@lights.example" } }, then: { tags: ["bill"] } });
+    const dry = await ok(ANN, "save_rule", { on: "email", when: { from: { has: "bills@lights.example" } }, then: { tags: ["bill"] }, save: false });
     assert.match(dry.text, /tag it bill/); assert.doesNotMatch(dry.text, /mark it reviewed|In no lens/);
     await refused(ANN, "save_rule", { on: "email", when: { from: { has: "x" } }, then: { tags: ["bill", "receipt"] } });
     await ok(ANN, "save_rule", { on: "email", when: { from: { has: "bills@lights.example" } }, then: { tags: ["bill"] }, save: true });

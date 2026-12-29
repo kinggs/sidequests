@@ -1,9 +1,9 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 to 0.10.0 followed the same day (history). The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 8,
-the move (below), then Session 9.** A shipped session moves to the history with its handover note
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 to 0.10.1 followed the same day (history). The research, the findings from the first real statement, the
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: the move (below),
+then Session 9.** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -70,6 +70,8 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - **A raw fact is stored with its `origin` and `seenAt`** (`SPEC.md` §7), by every way in, a new one too.
 - **A note is written with its change, before its changes on Import and deleted after them:** nothing else
   lists them. Notes (Session 4) must write both in one batch, as the connector does.
+- **The connector writes only through `store.record`,** which keeps what was there for `undo`. What Claude must know goes
+  in the answer's words, ids too: it may never see the facts beside them.
 
 ## Sessions 2, 2b and 3 — built 2026-12-29, 0.2.0, 0.3.0 and the connector: in the history
 
@@ -77,7 +79,7 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 - [ ] Notes: the knowledge documents, their dated changes, What matters now, What we learned.
 - [ ] The weekly reflection, and proposed note changes read back before any write.
-- [ ] The gaps list on Notes (the fourth loop, `SPEC.md` §8).
+- [ ] What a session changed, with undo, and the gaps list on Notes (the fourth loop, `SPEC.md` §8).
 - [ ] One small card on `briefing`, tried on the real phone in voice. If it does not show there,
       Today stays the glance page and the card is dropped.
 - [ ] A week of real mornings, then a handover note on what the session got wrong.
@@ -94,19 +96,7 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 7 — built 2026-12-29, 0.7.0 and 0.8.0: in the history. Its cut-off digest is Session 9's
 
-## Session 8 — What the first spoken session asked for
-
-History, "The first spoken session"; rulings in `SPEC.md` §12. Until it ships, §9 and `RITUAL.md` say ask first.
-
-- [ ] **Save first, say after.** What only adds (a tag, a rule, a lens, a gap, a line on a note) is saved,
-      then said in one sentence; "undo that" reverses the last. A question only before replacing or removing.
-- [ ] **Many at once.** The queue in groups (how many, how much); a rule made by default is what settles a group.
-- [ ] **Read back.** The tags with their lenses; the gaps, each with its id; a close that counts its
-      own gaps and can be saved again.
-- [ ] **What.** A tag given as what something was for joins the What lens; the loose ones move in once
-      Kenny agrees the list. A tag's saved name is said when it differs.
-- [ ] **The close** offers each time: learnings for the notes, gaps for the tool, rules worth making.
-      In voice, one short reply.
+## Session 8 — built 2026-12-29, 0.10.1, connector 0.7.0: in the history
 
 ## Session 9 — A notice is a possible transaction
 
@@ -126,8 +116,8 @@ The fourth loop lands here. A gap noted in a session is copied in as one line, i
 (no figures, merchants or names), then becomes a session above or a line in Parked. When it
 ships, the gap in the app is closed with the version.
 
-Twelve from the first session (2026-12-29), worded in the history. 2 and 6 to 11: Session 8. 1, 4
-and 5: Session 9. 3: Session 4's card. 12: Session 8 and the move. The one that begins "TEST ENTRY"
+Twelve from the first session (2026-12-29), worded in the history. 2 and 6 to 11: shipped in connector 0.7.0. 1, 4
+and 5: Session 9. 3: Session 4's card. 12: 0.7.0 and the move. Nothing marks a gap as shipped yet: build it with the move. The one that begins "TEST ENTRY"
 is the deploy's own: never copied here.
 
 ## Parked

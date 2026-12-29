@@ -251,7 +251,7 @@ several be tried and changed. One mechanism does it.
 - Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
   first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
   recurring, once off). "What" starts kept and with no tags, since its tags are private: Kenny names
-  them in the queue as lines come up, or on Spending. The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
+  them in the queue as lines come up, or on Spending, and in a session a tag given as what something was for joins it as it is made (§9). The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
 
 **An example the parts must allow** (Kenny, 2026-12-29; not a feature to build). One morning:
 "can we separate my spending from my wife's?" Claude makes a trial lens `who` (me, her,
@@ -296,8 +296,11 @@ rules/<id>        { name, on: "line" | "email", when, then, enabled, order,
 expected/<id>     { name, when, every, days: { from, to }, cents: { min, max }, account, active }
 knowledge/<slug>  { title, markdown, updatedAt }
 knowledge/<slug>/changes/<id>  { at, why, was }   // written once; was: the text replaced
-sessions/<id>     { at, reviewed, rules: [id], notes: [slug], gaps: [id], learned, reflection }
-gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", state: "open" | "planned" | "shipped", version }
+sessions/<id>     { at, began, reviewed, settled, rules: [id], lenses: [id], notes: [slug], gaps: [id], learned, reflection }   // counted by the connector (§9)
+gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", who, state: "open" | "planned" | "shipped", version, issue }
+undo/<id>         { at, tool, said, touched, reviewed: [id], reopened: [id], settled, rules: [id], lenses: [id], notes: [slug], gaps: [id],
+                    joined: [tag], undone }                       // one change made in a session, and what it did (§9)
+undo/<id>-<n>-<n> { change, order, items: [{ coll, id, was, left }] }   // what was there before it: `was` whole, or null; `left`, a print of what it became
 feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError,
                     repeats: { count, at },                       // statement only: the very same file sent again
                     via: "script" | "chat", reached, checked,     // gmail only: which way the mail last came, how far it is in, and looked over
@@ -334,7 +337,7 @@ a line's place in its day, from the oldest, in the file that brought it. `card` 
 Every document also carries `_updatedAt`, the server's time of its last write; Export leaves it out.
 
 Chosen in the connector's build (2026-12-29), where this was silent: a session's `reviewed` is a count; a gap's
-`version` is empty until it ships; a note's first writing is its first change, with an empty `was`.
+`version` is empty until it ships, and its `issue` until there is one (`who` is the uid of whoever asked; gaps from before connector 0.7.0 have neither); a note's first writing is its first change, with an empty `was`.
 Each change of a note is a document under it, since a document stops at 1 MiB and a note's whole past
 would reach it. A change is written with the note, in one go, and never again. Nothing lists the changes
 but their note, so a note is imported before them and deleted after them.
@@ -433,7 +436,7 @@ statement; for what an account holds, the bank's newest balance; an email outran
 
 Not built: adjustment entries, a pending line (a notice is a claim, above), prices and valuations.
 
-**Export** is one JSON file of every collection, under `mine`, in the `?mock&seed=` shape; a note's changes
+**Export** is one JSON file of every collection, `undo` included, under `mine`, in the `?mock&seed=` shape; a note's changes
 are under `knowledge/<slug>/changes`. **Import** adds raw items and changes of notes that are missing,
 and replaces the rest by id.
 
@@ -467,10 +470,9 @@ listed as not written yet until then; their slugs, chosen in the connector's bui
 it replaced. So the strategy of three months ago can be read back.
 
 **How each loop runs in a session:**
-1. *As you go:* a tag given by hand becomes a proposed rule, with what it would touch.
-2. *At the end:* anything Kenny said about how he thinks is read back as a proposed change to a
-   named document, in words ("Add to How things are treated: …"). Nothing is written without a
-   yes.
+1. *As you go:* an answer that will hold again becomes a rule, saved at once and said with how many items it settled.
+2. *As it is said, and looked for again at the end:* anything Kenny said about how he thinks is added as a line to a
+   named document and said ("I added to How things are treated: …"). Only rewording what is there waits for a yes.
 3. *Once a week,* not daily: one reflection question that holds the week's figures against What
    matters now ("You said limiting what goes out matters; eating out was up. Still the right
    focus?"). The answer changes the document, becomes an open question, or is noted and left.
@@ -478,7 +480,7 @@ it replaced. So the strategy of three months ago can be read back.
 4. *Whenever it happens:* something Kenny asked for that the tool could not do (a field the
    data lacks, a feed that is missing, a question no tool can answer) is recorded as a **gap**,
    in general words with no figures, merchants or names, so it can be copied into this public
-   repo as it stands. A gap becomes a planned session in `PLAN.md`, is built in a Claude Code
+   repo as it stands. It is kept in Kenny's own store with an id, and `gaps` reads them back. A gap becomes a planned session in `PLAN.md`, is built in a Claude Code
    session (which Kenny can start from the phone), and closes with the version that shipped it.
    Starting that session is Kenny's act; nothing builds itself.
 
@@ -504,15 +506,16 @@ keeps it everywhere else.
 - **Every path is built from that uid.** No tool takes a uid or a path. The Admin SDK bypasses
   the security rules, so this scoping is the whole of the access control: it has its own tests,
   with a second person who must be refused.
-- **It cannot delete, and cannot change a raw item.** Deleting stays in the app, behind a hold.
+- **It cannot change a raw item, and deletes nothing it is asked to.** Deleting stays in the app, behind a hold. The one thing it takes away is
+  what a change of its own had made, when that change is undone and what it made is still as it was left (below).
 - **Tools**, few and at the level of the work. Read: `briefing` (queue size, since yesterday,
   this week, feed health, lens and note titles, and what What matters now says), `queue` (the next items, each with its
-  question), `find`, `summarise` (count and total by any two of lens, tag, merchant, weekday,
+  question; what is new since the last session; or in groups), `tags`, `gaps` and `changes` (read back, below), `find`, `summarise` (count and total by any two of lens, tag, merchant, weekday,
   month, account and card, over a filter: how Claude explores before it proposes), `read_note`,
   `how_to_review` (the ritual, below), `email_search` (what to look for in Gmail, §3: a tool of its own, since the mail comes before the briefing and the briefing is long).
   Write: `review` (tags, note, status and links for several
-  items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
-  `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry),
+  items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (saves, applies and says what it settled), `save_lens`,
+  `save_expected`, `save_note` (a line added, or the whole text, with its why), `note_gap`, `undo`, `close_session` (the `sessions/` entry),
   `add_emails` (what that search found; it answers in counts and never repeats an email). Every tool answers in plain text first, with the same facts as
   structured data.
 - **The queue here and in the app:** both hold lines, emails and the differences between balances (§7), with the
@@ -520,8 +523,37 @@ keeps it everywhere else.
 - **Emails in a session:** `briefing` says what isn't posted yet and what is available, each on its own, and how many notices are for an
   account not named yet (naming it is the app's). `review` sorts an email by a tag, or ties it to its line with `links`; an empty list
   says the line it was given isn't its own.
-- **Trying before saving:** `save_rule`, `save_lens` and `save_expected` say what they would do and write
-  nothing, unless called with `save`. So a yes is to "it changes 11 older lines", not to an idea.
+- **Save first, say after** (Kenny, 2026-12-29). What only adds is saved at once and said in a sentence: a tag on an item, a rule, a lens, a tag
+  added to a lens, an expected item, a line on a note, a gap. What replaces or removes something that exists is only said, and written when
+  the tool is called again with `save`, after a yes: a rule changed or switched off, a lens renamed or retired, a tag taken out of a lens or
+  moved from another, a changed expected item, a note reworded (any line it had that the new text hasn't got, in the same order). **The
+  server decides which it is,** not Claude. `save: false` only says what it would do. An answer about an item is itself the yes, so `review` always
+  saves, and says what went: the tag or the note it replaced. So does a new rule that takes over from an older one's tag.
+- **Undo.** Every change is written with what was there before it, in the same transaction (`undo/`, §7): `store.js` has no other way to write, so
+  no tool can leave one out. `undo` takes back the last change, or a named one (`changes` lists them), and puts back exactly what was there, a
+  rule's settled items included; what the change had made is taken away. So:
+  - What has been changed since is never written over. An item is left as it is and counted. A rule, lens, note or gap that has been changed since stops the
+    whole undo, which names the later changes to take back first.
+  - A rule that is undone is also taken off what came after it (new lines, an item answered since), by running the other rules on those.
+  - A note gets its text back as one more dated change, since its past is never rewritten (§8). A first writing leaves it empty, which counts as not written.
+  - "Undo that" three hours after the last change names it and asks, since by then it could mean anything.
+  - Raw facts, the mail brought in and a session's record are not changes, and undo doesn't touch them. An undo can't itself be undone: make the change again.
+- **Many at once: the rule is the way.** `queue` with `groups` puts together what waits and is alike (`likeness`, two or more), the biggest first: how many, out and in for
+  each currency, the newest as an example, the question, and what the rule looks for, with how many others those words would take too. One answer
+  and one `save_rule` settle the group (`alikes` in `engine.js`). Left for one by one: what the person put back, a notice, an email already sorted, a difference between balances.
+  `review` takes up to 50 items for a one-off.
+- **New since the last session** is what reached the store (`seenAt`) after the last record was saved, whatever its own date. `briefing` counts it, `queue` with `new` gives it.
+  With no session yet, nothing is new.
+- **The What lens fills itself.** `review` and a rule's `then` take `what`, apart from `tags`: the tag that says what something was for. A new one joins What as it is made,
+  in the same transaction. Not when another lens holds it, not on a guess, and not when other items would then hold two of What's tags: then the answer says how many, and the
+  person says which wins (`save_lens` takes that for a pair, `wins`, or for one item, `keep`).
+- **A tag is stored in small letters,** and the answer says its saved name whenever that isn't what was asked for. Capitals aren't kept: a tag is matched as text on every item,
+  rule and lens, so two spellings would be two tags.
+- **Read back:** `tags` has every tag with its lens and how many items carry it, those in no lens, and where they would clash if they joined What; `gaps` each gap with
+  its words, kind, day, state and id. `briefing` counts the open gaps and the loose tags. Nothing in the connector settles a gap yet.
+- **A session's record counts itself.** `close_session` takes only what was learned. It adds up the changes since the session began, less those undone: from the last record, or
+  from the first change no pause of three hours cuts off. Saved again within three hours it is the same record, counted afresh, with what is newly learned added. What was
+  done in the app meanwhile is not in it.
 - **Rules over history** are worked out again from what is stored at the moment of writing, so an answer
   given on the phone meanwhile is never written over.
 - **`review` saves all its items or none.** A person's tag marks its item reviewed, as in the app; a guess
@@ -530,9 +562,9 @@ keeps it everywhere else.
 - **A transfer in a session** (§7): `queue` names the lines that could be the other half; `review` takes `other_half`
   (links the two, makes both transfers, reviews both) or `not_other_half` (remembered, and undoes a link), and
   only the person's word will do. `briefing` says what is owed on a card, and counts matched transfers apart from what rules dealt with.
-- **Flags are true ones:** what replaces something (`review`, `save_rule`, `save_lens`, `save_expected`) is
-  marked as changing what is there; `save_note`, `note_gap`, `close_session` and `add_emails` as only adding, the first and last
-  also as harmless to repeat.
+- **Flags are true ones:** what can replace something (`review`, `save_rule`, `save_lens`, `save_expected`, `undo`) is
+  marked as changing what is there; `save_note`, `note_gap`, `close_session` and `add_emails` as only adding, all but `note_gap`
+  also as harmless to repeat. `undo` is not: twice takes back two things.
 - **Chosen in the build** (2026-12-29): `find` and `summarise` look back one year unless given a first day
   (`find`, or a tag), and say so; `summarise` counts spending unless told; `note_gap` refuses a figure; "yesterday" is Johannesburg's, wherever the function's
   clock is; `briefing` gives the days of the last session and the last weekly reflection, so the ritual knows
@@ -549,9 +581,12 @@ Pasted into a Claude Project it reads the same; a Project is only a second way t
    without a word about it unless something was (§3).
 1. `briefing`: rules have already run, and What matters now is read. Say what happened and
    what is coming, briefly, in the light of it.
-2. Walk the queue, interview style, one short question per item, proposing rules as you go.
-3. Close with the learnings (§8): proposed note changes, any gap in the tool, the weekly
-   reflection when it is due, then `close_session`.
+2. The queue: what is new since the last session one by one, then the backlog in groups, never item by item from the top. Rules are made as
+   the way to settle things, and said after.
+3. Close by offering three things in a few words: learnings for the notes, gaps for the tool, rules worth making. The weekly
+   reflection when it is due. Then `close_session`.
+
+It also tells Claude where each kind of learning goes (§8): a note and a gap to the person's own store, a rule to the rules, how a session goes to that file.
 
 ## 10. Privacy
 
@@ -618,4 +653,7 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | A bank's notice is a possible transaction: rules and tags apply as it arrives and its line takes them over. Totals count posted lines only, and Kenny keeps the larger question of totals, flows and states open | A notice as a silent claim, sorted and linked by hand; counting it before it posts |
 | 2026-12-29 | In a session Claude may open a bank's email that lists several payments, and nothing else. The script still opens no body; Kenny, for now: it may come to read them | A list cut off before its second payment, waiting in the queue; the script opening bodies today |
 | 2026-12-29 | The app moves to a private repository of its own, where a gap becomes an issue by itself, also for someone with no GitHub account. Kenny: "Get it to grow up out of a sidequest" | Gaps copied by hand into this public plan; issues on the public repository behind a guard on their wording |
+| 2026-12-29 | An undo keeps what was there with every change, and may take away what that change itself had made (Session 8's build) | Marking things as undone, which leaves an empty rule or gap behind; a connector that deletes when asked |
+| 2026-12-29 | The server decides what only adds and what replaces (the same) | Leaving it to Claude and the wording of a prompt |
+| 2026-12-29 | The tag for what something was for has a field of its own, `what` (the same) | Every loose tag joining What, a trip or a mood too |
 | 2026-12-29 | Each kind of learning has one home and one way there: a note, the ritual the connector serves, a rule, a gap. Kenny: "these feedback loops are not a side effect of the system, they are the entire system" | A handover written by hand and pasted from one chat into another |

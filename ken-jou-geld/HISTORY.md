@@ -909,3 +909,42 @@ running, real notices arrive, and both accounts are named.
 
 **Moved here from the plan, to keep it in its budget:** saving a rule tries it on every line twice:
 0.25 s on the laptop for 3 600 lines and 80 rules.
+
+## Session 8 — What the first spoken session asked for
+
+Its boxes, moved from the plan:
+
+- [x] **Save first, say after.** What only adds is saved, then said in one sentence; "undo that" reverses the last. A question only before replacing or removing.
+- [x] **Many at once.** The queue in groups; a rule made by default is what settles a group.
+- [x] **Read back.** The tags with their lenses; the gaps, each with its id; a close that counts its own gaps and can be saved again.
+- [x] **What.** A tag given as what something was for joins the What lens. The loose ones that were there move in once Kenny agrees the list: the tools for it are built, the
+      list is his, in a session. A tag's saved name is said when it differs.
+- [x] **The close** offers each time: learnings for the notes, gaps for the tool, rules worth making. In voice, one short reply.
+
+### Session 8 handover (2026-12-29, 0.10.1, connector 0.7.0)
+
+What it does is in `SPEC.md` §9. Why it is so, and what the next session needs:
+
+- **The undo is in the store, not in the tools.** `store.record(tool)` is the only way to write on top, and writes what was there in the same transaction. The first idea, each tool
+  keeping its own, would have rested on nobody ever forgetting. A new tool gets its undo for nothing.
+- **It deletes, which the connector never did.** To put back "nothing was there" a document has to go. The alternative was a rule switched off, an empty gap and a blank
+  annotation left behind for each slip, and a test of "exactly as it was" that could not pass. The limit is in `takeBack`: only what that same change
+  made, only while its print is the one the change left, never a raw fact, whatever the record says. One `.delete(` in the folder, and a test that counts it.
+- **A print and not a copy** of what a change left is enough to see a later change, and halves what is kept. `_updatedAt` is not in it.
+- **A rule goes on working after it is made,** in the app too, so putting back what the record holds isn't enough: undoing one also runs the other rules over whatever it reached since. That is the
+  only place an undo works something out in place of putting it back.
+- **An answer's tag joins What in the same transaction as the answer.** Two answers in a row each change that lens, so undoing the first would have been refused as "changed since". Its own
+  tag comes out instead, unless something else has come to use it.
+- **Groups are by likeness, and say how far their rule reaches.** Merging every name that starts with a shorter one was considered and dropped: it would hide the useful groups behind a word many
+  descriptions begin with. So each group stands alone and says "which would take 3 others too".
+- **Claude is only sure to see the text of an answer,** not the facts beside it. That was gap 6: the gap's id had always been in the facts. Every id a later call needs is now in the words.
+- **Records are kept for good.** A rule over years of lines keeps those annotations as they were, a few hundred bytes each, and Export carries them. Nothing prunes them.
+- **The app changed by one word:** `undo` is among what Export, Import and Delete all my data go through. Its rules in `shared/firestore.rules` already cover any collection in a person's corner.
+- **Guards tried by taking them out,** each in a copy with an emulator of its own: writing over a later change, a record naming a raw fact, what a rule did later, the three hours, a clash in What, the yes
+  before a changed rule and a reworded note, the pause that ends a session, and a stopped undo. Each turned the tests red.
+
+**Not known until a real session:** whether Claude says one sentence after a save and no more; whether it uses `what` and not `tags`; whether "undo that" reaches the tool in voice; whether groups by likeness
+are the ones Kenny would make. Claude may have to be given the connector's new list of tools first: refresh My Money in its settings, or start a new chat.
+
+**Left open:** nothing in the connector settles a gap, so the twelve from the first session stay open in the store until something does. A rule can be changed only by its id, which `find` gives on a
+line it touched; no tool lists the rules.

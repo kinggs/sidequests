@@ -30,6 +30,9 @@
 //   inWords(rule, accountName)                         // { when, then }: every rule can be said
 //   touchedBy(ruleId, ann), dealtWith(items, rules, lenses)   // what rules did; what they'd do alone
 //   likeness(item), gapId(gap)                         // a key for lines alike; a gap's annotation id
+//   alikes(items, limit)                               // items one rule would settle, together, the most first
+//   tagsOf(items, annOf, lenses)                       // every tag, its lens and how many items carry it
+//   clashes(lens, items, annOf)                        // which two of its tags sit together, and on how many
 //   mail({ emails, lines, balances, accounts, annOf, rules, lenses })   // what every email is, and its line
 //   sortOf(email, ann), accountOf(item, accounts), mightBe(item, accounts), addressOf(from)   // the parts of it
 //   tieUp(email, line, annOf), untie(email, line, annOf)   // an email and a line, said to belong together or not
@@ -206,6 +209,34 @@ export function lensTag(lens, ann){
 export const unsettled = (lens, items, annOf) =>
   items.map(i => ({ id: i.id, tags: tagsIn(lens, annOf(i.id)) })).filter(i => i.tags.length > 1);
 
+// The same as pairs of tags, for asking once and not item by item: [{ tags: [a, b], count }], the most first.
+// An item holding three counts under each of its pairs.
+export function clashes(lens, items, annOf){
+  const found = new Map();
+  for (const { tags } of unsettled(lens, items, annOf)) tags.forEach((a, i) => tags.slice(i + 1).forEach(b => {
+    const k = JSON.stringify([a, b]); found.set(k, (found.get(k) || 0) + 1);
+  }));
+  return [...found].map(([k, count]) => ({ tags: JSON.parse(k), count })).sort((a, b) => b.count - a.count || cmp(a.tags.join(), b.tags.join()));
+}
+
+// Every tag there is, those on items and those only in a lens: [{ tag, lens, lines, emails, guessed }]. `lens` is the
+// id of the lens in force that holds it, or "" when none does; the four that sort an email are in MAIL on an email, so
+// "bill" can be there twice. Kind is left out: most lines have theirs from the sign and carry no tag. In the lenses'
+// order and each lens's own; those in no lens last, the most used first.
+export function tagsOf(items, annOf, lenses){
+  const rows = new Map(), own = [...inForce(lenses).filter(l => l.id !== KIND.id), MAIL];
+  const row = (tag, lens) => { const k = JSON.stringify([lens, tag]); return rows.get(k) || rows.set(k, { tag, lens, lines: 0, emails: 0, guessed: 0 }).get(k); };
+  for (const l of own) for (const t of l.tags) row(t, l.id);
+  for (const i of items) for (const [tag, by] of Object.entries((annOf(i.id) || {}).tags || {})){
+    if (KIND.tags.includes(tag)) continue;
+    const mail = typeOf(i) === "email", home = mail && MAIL.tags.includes(tag) ? MAIL : own.find(l => l.id !== MAIL.id && l.tags.includes(tag));
+    const r = row(tag, home ? home.id : "");
+    r[mail ? "emails" : "lines"]++; if (by === "guess") r.guessed++;
+  }
+  const all = [...rows.values()], used = r => r.lines + r.emails;
+  return [...all.filter(r => r.lens), ...all.filter(r => !r.lens).sort((a, b) => used(b) - used(a) || cmp(a.tag, b.tag))];
+}
+
 // Spending by a lens, for each currency: [{ currency, rows, none, cents }]. A row for each of the
 // lens's tags, in its order, and `none` for the rest, so that the rows and `none` always add up to
 // `cents`. `guessed` is the part of a row that rests on guesses.
@@ -338,13 +369,37 @@ function called(item){
 }
 export const likeness = item => { const { field, text } = called(item); return field + ":" + (field === "from" ? undot : String)(tidy(text)); };
 
+// What a rule for things like this one looks for, or null when it has no words to go by.
+function lookFor(item){
+  const { field, text } = called(item);
+  return text ? { [field]: typeOf(item) === "email" ? { has: text } : { starts: text } } : null;
+}
+
+// Items that one rule would settle, together, so that one answer does: { groups, more, alone }. A group is two or more
+// that are alike: { on, name, when, ids, sums, also }. `ids` are the newest first; `sums`, for lines only, is what went
+// out and came in, [{ currency, out, in }], never one less the other; `when` is the rule's. `also` is how many of the
+// other items given the same words would take too, since "starts with" can reach further than the group. The most
+// first; `limit` groups are worked out, `more` is { groups, items } for the rest, and `alone` counts what has no like.
+export function alikes(items, limit = Infinity){
+  const piles = new Map(), when = i => i.posted || i.date || "";
+  for (const i of items) pile(piles, called(i).text ? likeness(i) : "alone:" + i.id, i);
+  const all = [...piles.values()].filter(p => p.length > 1).map(p => p.sort((a, b) => cmp(when(b), when(a)) || cmp(a.id, b.id)))
+    .sort((a, b) => b.length - a.length || cmp(when(b[0]), when(a[0])) || cmp(a[0].id, b[0].id)), rest = all.slice(limit);
+  const groups = all.slice(0, limit).map(own => {
+    const on = typeOf(own[0]), look = lookFor(own[0]), ids = own.map(i => i.id), mine = new Set(ids);
+    const sums = on === "email" ? [] : perCurrency(own, []).map(([currency, list]) => ({ currency, out: -list.reduce((s, l) => s + Math.min(l.cents, 0), 0) || 0, in: list.reduce((s, l) => s + Math.max(l.cents, 0), 0) }));
+    return { on, name: called(own[0]).text, when: look, ids, sums, also: items.filter(i => !mine.has(i.id) && typeOf(i) === on && matches(look, i, null)).length };
+  });
+  return { groups, more: { groups: rest.length, items: rest.reduce((n, p) => n + p.length, 0) }, alone: items.length - all.reduce((n, p) => n + p.length, 0) };
+}
+
 // A tag given by hand as a proposed rule: no id and no order until it is saved, or null when there is
 // nothing to propose. It reviews what it tags, or the queue would never shrink. A surprise is
 // never proposed: a rule that expects one is a contradiction.
 // An email's is about its sender, and leaves a bill or a renewal in the queue: those are for a person to see.
 export function draftRule(item, tags){
-  const { field, text } = called(item), give = tags.filter(t => t !== "surprise"), on = typeOf(item);
-  return text && give.length ? { name: text, on, when: { [field]: on === "email" ? { has: text } : { starts: text } }, then: { tags: give, review: on === "line" || !give.some(t => TOLD.includes(t)) }, enabled: true } : null;
+  const { text } = called(item), give = tags.filter(t => t !== "surprise"), on = typeOf(item);
+  return text && give.length ? { name: text, on, when: lookFor(item), then: { tags: give, review: on === "line" || !give.some(t => TOLD.includes(t)) }, enabled: true } : null;
 }
 export const TOLD = ["bill", "renewal"];
 
