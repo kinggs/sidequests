@@ -8,7 +8,7 @@ import { test } from "node:test";
 import * as E from "./engine.js";
 
 const line = (id, over = {}) => ({ id, account: "a1", posted: "2031-05-14", cents: -1000, desc: "Moonbeam  Bakery 77",
-  n: 1, shape: "other", merchant: "", card: "", bought: null, balance: null, bankId: "", ...over });
+  n: 1, shape: "other", merchant: "", card: "", bought: null, balance: null, bankId: "", currency: "ZAR", ...over });
 const email = (id, over = {}) => ({ id, gmailId: "g" + id, from: "bills@lantern.example", subject: "Your May bill", date: "2031-05-14", cents: 5000, ...over });
 const ann = (over = {}) => ({ ...E.blank(), ...over });
 const rule = (id, when, then, over = {}) => ({ id, name: id, on: "line", when, then, enabled: true, order: 1, ...over });
@@ -88,8 +88,31 @@ test("kind is the sign until a rule or the person says; a guess doesn't", () => 
 test("totals leave transfers out, and a refund comes off what went out", () => {
   const lines = [line("a", { cents: -1000 }), line("b", { cents: -5000 }), line("c", { cents: 300 }), line("d", { cents: 9000 })];
   const at = annOf({ b: ann({ tags: { transfer: "me" } }), c: ann({ tags: { refund: "me" } }) });
-  assert.deepEqual(E.totals(lines, at), { out: 700, in: 9000 });
-  assert.deepEqual(E.totals([], annOf()), { out: 0, in: 0 });
+  assert.deepEqual(E.totals(lines, at), [{ currency: "ZAR", out: 700, in: 9000 }]);
+  assert.deepEqual(E.totals([], annOf()), []);
+  assert.deepEqual(E.totals([], annOf(), ["ZAR"]), [{ currency: "ZAR", out: 0, in: 0 }]);
+});
+
+test("an amount as it is written: the sign, the grouping, the decimals its currency has", () => {
+  const say = (...a) => E.money(...a).replaceAll("\u00a0", "_");
+  assert.equal(say(123450, "ZAR"), "R_1_234.50"); assert.equal(say(-123456789, "GBP"), "−£1_234_567.89");
+  assert.equal(say(5, "USD"), "$0.05"); assert.equal(say(0, "EUR"), "€0.00"); assert.equal(say(8000, "CHF"), "CHF_80.00");
+  assert.equal(say(1500, "JPY"), "JPY_1_500"); assert.equal(say(1234, "KWD"), "KWD_1.234");
+  assert.equal(say(149, "GBP", "round"), "£1"); assert.equal(say(-150, "GBP", "round"), "−£2"); assert.equal(say(150, "JPY", "round"), "JPY_150");
+  assert.equal(say(10000, "ZAR", "short"), "R_100"); assert.equal(say(10050, "ZAR", "short"), "R_100.50");
+  assert.equal(say(100, ""), "1.00");
+});
+
+test("two currencies are never added together: totals and a lens answer for each", () => {
+  const lines = E.withCurrency(freeze([line("a", { cents: -100 }), line("b", { account: "a2", cents: -200 }), line("c", { account: "a2", cents: 5000 }), line("d", { cents: -400 })]), id => ({ a1: "ZAR", a2: "GBP" })[id]);
+  const at = annOf({ a: ann({ tags: { bread: "me" } }), b: ann({ tags: { bread: "guess" } }) });
+  assert.deepEqual(E.totals(lines, at), [{ currency: "GBP", out: 200, in: 5000 }, { currency: "ZAR", out: 500, in: 0 }]);
+  assert.deepEqual(E.totals(lines, at, ["ZAR", "EUR"]).map(t => t.currency), ["EUR", "GBP", "ZAR"]);
+  const [gb, za] = E.totalsBy(what, lines, at);
+  assert.deepEqual([gb.currency, gb.cents, gb.rows[0], gb.none], ["GBP", -200, { tag: "bread", cents: -200, count: 1, guessed: -200 }, { cents: 0, count: 0 }]);
+  assert.deepEqual([za.currency, za.cents, za.rows[0].cents, za.none], ["ZAR", -500, -100, { cents: -400, count: 1 }]);
+  // A line whose account isn't known is in no currency, and stays apart from both.
+  assert.deepEqual(E.totals(E.withCurrency([line("e")], () => undefined), at, ["ZAR"]), [{ currency: "", out: 1000, in: 0 }, { currency: "ZAR", out: 0, in: 0 }]);
 });
 
 test("new until reviewed, and a tag's name is tidied for Firestore", () => {
@@ -113,11 +136,12 @@ test("spending by a lens adds up, with none yet, and says how much is a guess", 
     line("e", { cents: 1600 }), line("f", { cents: -3200 }), line("g", { cents: -6400 })];
   const at = annOf({ a: ann({ tags: { bread: "me" } }), b: ann({ tags: { bread: "guess" } }), c: ann({ tags: { fuel: "rule:r" } }),
     e: ann({ tags: { bread: "me" } }), f: ann({ tags: { fuel: "me", transfer: "me" } }), g: ann({ tags: { bread: "me", fuel: "me" } }) });
-  const t = E.totalsBy(what, [...lines, email("m")], at);
+  const [t, ...more] = E.totalsBy(what, [...lines, email("m")], at);
+  assert.deepEqual(more, []);
   assert.deepEqual(t.rows, [{ tag: "bread", cents: -300, count: 2, guessed: -200 }, { tag: "fuel", cents: -400, count: 1, guessed: 0 }, { tag: "fun", cents: 0, count: 0, guessed: 0 }]);
   assert.deepEqual(t.none, { cents: -7200, count: 2 });   // d has none, g has two that nobody settled
   assert.equal(t.cents, -7900);
-  assert.equal(E.totalsBy(E.KIND, lines, at).rows[0].cents, -7900);
+  assert.equal(E.totalsBy(E.KIND, lines, at)[0].rows[0].cents, -7900);
 });
 
 // ---- when ----
@@ -144,6 +168,21 @@ test("amount is a size, both ends included, and dir says which way", () => {
   assert.ok(E.matches({ cents: { min: 500 } }, l)); assert.ok(!E.matches({ cents: { max: 999 } }, l));
   assert.ok(E.matches({ dir: "out" }, l)); assert.ok(!E.matches({ dir: "in" }, l));
   assert.ok(E.matches({ cents: { max: 1000 }, dir: "in" }, line("b", { cents: 1000 })));
+});
+
+test("an amount fits only the currency it was made in; one that names none is in rand", () => {
+  const za = line("a"), gb = line("b", { currency: "GBP" }), none = line("c", { currency: undefined });
+  const fits = cents => [za, gb, none].map(l => E.matches({ cents }, l));
+  assert.deepEqual(fits({ min: 500 }), [true, false, false]);
+  assert.deepEqual(fits({ min: 500, currency: "ZAR" }), [true, false, false]);
+  assert.deepEqual(fits({ min: 500, currency: "GBP" }), [false, true, false]);
+  assert.deepEqual(fits({ currency: "GBP" }), [false, false, false]);   // no size asked for
+  assert.ok(E.matches(moon, gb), "a rule with no amount is for every currency");
+  const r = [rule("r", { ...moon, cents: { max: 2000, currency: "GBP" } }, { tags: ["bread"] })];
+  assert.deepEqual(E.rerun([za, gb], annOf(), r, lenses).map(x => x.id), ["b"]);
+  const open = { id: "e", when: moon, account: null, cents: { max: 2000 } };
+  assert.deepEqual([za, gb].map(l => E.matchExpected(l, undefined, [open]).length), [1, 0]);
+  assert.deepEqual(E.matchExpected(gb, undefined, [{ ...open, account: "a1" }]), ["e"]);   // its account says the currency
 });
 
 test("weekday and day of month are of the day it was bought, else posted", () => {
@@ -431,8 +470,9 @@ test("a hand tag as a proposed rule: it fits the lines alike, reviews them, and 
 test("a rule in words", () => {
   const say = (when, then = {}) => E.inWords({ when, then }, id => "Purse " + id);
   assert.deepEqual(say({ merchant: { starts: "MOON" }, dir: "out", cents: { min: 10000, max: 123450 } }, { tags: ["bread", "away"], review: true }),
-    { when: "the merchant starts with “MOON”, money goes out and the amount is R 100 to R 1 234.50", then: "tag it bread and away and mark it reviewed" });
-  assert.equal(say({ cents: { max: 500 }, weekday: [1, 5], days: { from: 25, to: 3 } }).when, "the amount is at most R 5, it is a Monday or Friday and it is day 25 to 3 of the month");
+    { when: "the merchant starts with “MOON”, money goes out and the amount is R\u00a0100 to R\u00a01\u00a0234.50", then: "tag it bread and away and mark it reviewed" });
+  assert.equal(say({ cents: { max: 500 }, weekday: [1, 5], days: { from: 25, to: 3 } }).when, "the amount is at most R\u00a05, it is a Monday or Friday and it is day 25 to 3 of the month");
+  assert.equal(say({ cents: { min: 1250, currency: "GBP" } }).when, "the amount is at least £12.50");
   assert.equal(say({ card: "1234", account: "a1", tag: "bread", desc: { has: "x" } }).when, "the card ends 1234, the account is Purse a1, it is tagged bread and the description contains “x”");
   assert.deepEqual(say({}), { when: "nothing: it never matches", then: "do nothing" });
   assert.match(say({ colour: "red" }).when, /isn't understood/);

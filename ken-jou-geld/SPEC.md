@@ -30,6 +30,7 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   this week (expected items and bills due, §6); each feed's last
   success (§3), in `--warn` when stale (a statement: two days); **View by**, which totals spending by any lens (§5)
   for this month, last month or everything, and says what refunds took off, so it agrees with Out.
+  Accounts in two currencies give one figure, and one block of View by, for each (§7).
 - **Queue.** Unreviewed items, bank lines and emails together, newest first, filtered All / Bank /
   Email. A card shows the item, where it came from, and one question with two answers (a likely
   tag or the other; expected or a surprise; same thing or not). **Tag…** opens the tag sheet.
@@ -45,7 +46,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   "rule" or "you"; note; status), **Linked** (the email or line it belongs with).
 - **Upload.** Choose the file as the bank gives it (a zip holding a CSV or OFX). The result says
   how many lines, how many were already here, how many are new, how many the rules dealt with,
-  and whether the balance adds up (§3).
+  and whether the balance adds up (§3). The first file of a new account asks what it doesn't say:
+  the bank, and for a CSV the currency (§7). Leaving the question stores nothing.
 - **Rules.** Each rule in words, how many lines it has touched, where it came from, and the
   share of lines rules now deal with (the first loop's score, §8): the lines they would review with no help,
   so one cleared by hand before its rule existed counts. **Run the rules over
@@ -83,7 +85,8 @@ it posts; the parser splits these out. Other lines (debit orders, transfers, fee
   the one before it. A line that came from an OFX has no balance; its amount is carried to the next
   line that has one. A break is shown on Upload and Today and is never repaired automatically.
 - **A file is read whole or refused whole.** A row the parser can't read stops the upload and says
-  which; a line skipped quietly is the mistake nobody would see.
+  which; a line skipped quietly is the mistake nobody would see. Also refused: a file holding
+  several accounts, or a line in another currency than its file's, since read as one they would be added together.
 
 **Gmail, read-only** (a later session). A small script in the person's own Google account runs
 on a timer, picks out financial mail, and posts facts to the connector's ingest endpoint. What
@@ -199,23 +202,28 @@ An annotation has the id of its item, and an item with none is new. `status` is 
 ### Currencies
 
 Every account has one currency, a three-letter code (`ZAR`, `GBP`), and every amount on it is a
-whole number of that currency's smallest unit. An OFX file names the currency; for a CSV it is
-chosen once, when the account is first made. The rest follows from one rule: **money in two
+whole number of that currency's smallest unit (a hundredth for most, `engine.js` lists the others;
+the field is called `cents` whichever it is). An OFX file names the currency; for a CSV it is
+chosen once, when the account is first made, and is not changed later. A file in another currency than its
+account's is refused. A raw line doesn't repeat the currency: `withCurrency` puts it on as lines
+are read, and a line whose account isn't known totals apart. The rest follows from one rule: **money in two
 currencies is never added together and never converted.**
 
-- **Shown in its own currency:** an amount carries its account's sign (R, £, $, €, or the code).
+- **Shown in its own currency:** an amount carries its account's sign (R, £, $, €, or the code), from one formatter in `engine.js`.
 - **Totals are per currency.** Today, View by, the briefing and `summarise` give one figure per
-  currency when the accounts differ, and one figure as now when they do not.
+  currency when the accounts differ, in the order of the codes, and one figure when they do not.
 - **A rule's amount is in a currency.** A rule with an amount condition remembers the currency it
-  was made in and matches only lines in that currency. Expected items take theirs from the account.
+  was made in and matches only lines in that currency (one made before currencies is in rand, and an
+  item with no currency, as an email is so far, fits no amount). Expected items take theirs from the
+  account; one with no account names it, as a rule does.
 - **Moving money between currencies** is two lines, one on each account, linked by hand or by a
   rule. No gain, loss or rate is worked out.
 - **No exchange rates,** so no feed to keep alive and no figure that looks more exact than it is.
 
 A second bank is a separate matter from a second currency. OFX is the same from any bank, so it
 is the way in for a bank the tool has not met; a bank's own CSV needs its own reader, and one
-that is missing is a gap for the fourth loop (§8). The bank's name comes from the file or is
-asked, never assumed.
+that is missing is a gap for the fourth loop (§8). The bank's name comes from the file (an OFX's `ORG`)
+or is asked, never assumed. FNB's own files name no bank, so FNB is asked too, once per account.
 
 ### Flows, state and disagreement
 
@@ -355,7 +363,7 @@ keeps it everywhere else.
 
 Bank APIs; sending email or any Gmail access beyond read-only; moving money; budgets and
 forecasting beyond "this week"; sharing data between people; splitting one line into parts;
-currencies other than rand; automatic backups (Export is the backup).
+converting between currencies; automatic backups (Export is the backup).
 
 ## 12. Decisions
 

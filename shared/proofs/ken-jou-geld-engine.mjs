@@ -19,9 +19,17 @@ const docs = async (p, coll) => Object.entries(await store(p)).filter(([k]) => k
 const tabTo = async (p, name) => { await p.click(`.tabbar button[data-page="${name}"]`); await p.waitForTimeout(150); };
 const press = async (p, scope, label, wait = 250) => { await p.locator(`${scope} button`, { hasText: label }).first().click(); await p.waitForTimeout(wait); };
 const exact = async (p, scope, label) => { await p.locator(`${scope} button`).filter({ hasText: new RegExp(`^${label}$`) }).first().click(); await p.waitForTimeout(200); };
+// A new account's first file: the bank and, for a CSV, the currency are asked once.
+async function answer(p, bank = "FNB", currency = "Rand"){
+  if (!(await p.locator(".sheet", { hasText: "A new account" }).count())) return false;
+  await p.fill('.sheet input[aria-label="The bank\'s name"]', bank);
+  const c = p.locator(".sheet .chips button", { hasText: currency }); if (await c.count()) await c.click();
+  await p.locator(".sheet button.primary").click(); await p.waitForTimeout(600);
+  return true;
+}
 async function upload(p, f){
   await tabTo(p, "today"); await p.locator("#uploadBtn:visible, #firstBtn:visible").first().click(); await p.waitForTimeout(100);
-  await p.setInputFiles("#stFile", f); await p.waitForTimeout(600);
+  await p.setInputFiles("#stFile", f); await p.waitForTimeout(600); await answer(p);
   return (await p.locator("#uploadOut .tile b").allInnerTexts()).map(Number);   // in the file, already here, new, done by rules
 }
 const num = s => Number(s.replace(/[^\d]/g, "")), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -66,12 +74,12 @@ const rulesPart = async ctx => {
   ok(same(quiet, await docs(p, "annotations")) && quiet.some(a => a.not.includes("groceries") && !a.tags.groceries), "running over history again changes nothing, and a refused tag stays refused");
   // Change it: a narrower rule cleans up after the wider one.
   await p.locator("#ruleRows .kj-open").first().click(); await p.waitForTimeout(300);
-  await p.fill('.sheet input[aria-label="From, in rand"]', "500"); await p.waitForTimeout(500);
+  await p.fill('.sheet input[aria-label="Amount from"]', "500"); await p.waitForTimeout(500);
   const big = rows.filter(r => grocer(r) && -r.cents >= 50000).length;
-  ok(new RegExp(`amount is at least R 500[\\s\\S]*fits ${big} lines? here`).test(await text(p, ".sheet")), "a rule's sheet says it in words and counts before saving");
-  await p.fill('.sheet input[aria-label="From, in rand"]', "abc"); await p.waitForTimeout(400);
+  ok(new RegExp(`amount is at least R\\u00a0500[\\s\\S]*fits ${big} lines? here`).test(await text(p, ".sheet")), "a rule's sheet says it in words and counts before saving");
+  await p.fill('.sheet input[aria-label="Amount from"]', "abc"); await p.waitForTimeout(400);
   ok(await p.locator(".sheet button.primary").isDisabled(), "…an amount it can't read is refused");
-  await p.fill('.sheet input[aria-label="From, in rand"]', "500"); await p.waitForTimeout(400);
+  await p.fill('.sheet input[aria-label="Amount from"]', "500"); await p.waitForTimeout(400);
   await p.locator(".sheet button.primary").click(); await p.waitForTimeout(300);
   anns = await docs(p, "annotations"); const lines = new Map((await docs(p, "lines")).map(l => [l.id, l]));
   ok(anns.every(a => a.tags.groceries !== "rule:" + rule.id || lines.get(a.id).cents <= -50000) && anns.some(a => a.tags.groceries === "rule:" + rule.id), "…saved, lines it no longer fits lose its tag");
@@ -86,10 +94,10 @@ const rulesPart = async ctx => {
 
 const lensesPart = async ctx => {
   const p = await tab(ctx, K + "?mock=reset" + SEED, "lenses"), spent = async () => { await p.locator('#viewSpan button[data-span="all"]').click(); await p.waitForTimeout(100);
-    return { sum: (await p.locator("#viewRows .top b").allInnerTexts()).map(num).reduce((a, b) => a + b, 0), total: num((await text(p, "#viewSay")).split(" spent")[0]), n: await p.locator("#viewRows li").count(), say: await text(p, "#viewRows") }; };
+    return { sum: (await p.locator('.kj-view[data-currency="ZAR"] .top b').allInnerTexts()).map(num).reduce((a, b) => a + b, 0), total: num((await p.locator("#viewOut .kj-spent").last().innerText()).split(" spent")[0]), n: await p.locator('.kj-view[data-currency="ZAR"] li').count(), say: await text(p, "#viewOut") }; };
   let v = await spent();
   ok(v.n > 3 && Math.abs(v.sum - v.total) <= v.n && /none yet/.test(v.say), `View by What adds up, with none yet for the rest: ${v.total}`);
-  ok(/refunded/.test(await text(p, "#viewSay")), "…and says how refunds make it differ from Out");
+  ok(/refunded/.test(await text(p, "#viewOut")), "…and says how refunds make it differ from Out");
   await press(p, "#viewLens", "Who"); v = await spent();
   ok(/unsure: a guess/.test(v.say), "a lens on trial says what rests on guesses");
   await tabTo(p, "queue");
@@ -164,7 +172,7 @@ const screensPart = big => async ctx => {
   const p = await tab(ctx, K + "?mock=reset" + SEED, big ? "large" : "screens"), n = big ? "large-" : "";
   if (big){ await p.setViewportSize({ width: 360, height: 640 }); await p.addStyleTag({ content: "html{font-size:150%}" }); await p.waitForTimeout(150); }
   await p.locator('#viewSpan button[data-span="all"]').click(); await fits(p, n + "today");
-  await p.locator("#viewRows").scrollIntoViewIfNeeded(); await fits(p, n + "view-by");
+  await p.locator("#viewOut").scrollIntoViewIfNeeded(); await fits(p, n + "view-by");
   await p.click("#lensesBtn"); await p.waitForTimeout(200); await fits(p, n + "lenses");
   await press(p, "#lensRows", "What"); await fits(p, n + "lens-sheet"); await p.keyboard.press("Escape");
   await tabTo(p, "queue"); await fits(p, n + "queue");

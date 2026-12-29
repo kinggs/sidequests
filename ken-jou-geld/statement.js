@@ -2,9 +2,12 @@
 //
 // Pure: no page, no cloud, nothing stored. Runs in the browser and under `node --test`.
 //
-//   const st = await readStatement(bytes, "download.zip");
+//   const st = await readStatement(bytes, "download.zip", { currency, bank });
 //     { format: "csv" | "ofx", sha256, account: { id, name, bank, type, currency },
 //       from, to, lines, closing }           // closing: { on, cents } from an OFX, else null
+//   A file may not name its bank (`bank` is "") and a CSV never names its currency (`currency` is ""):
+//   the app asks once, for a new account, and reads the file again with the answers. What the
+//   file says itself always wins.
 //   lines, oldest first, as SPEC.md §7 stores them: { id, account, posted, cents, desc, n, seq,
 //       shape, merchant, card, bought, balance, bankId }
 //   chain(lines)                              // one account's stored lines: does the balance add up?
@@ -12,6 +15,8 @@
 //
 // A file that can't be read whole is refused whole (a StatementError with a plain sentence): a
 // line skipped quietly is the one mistake nobody would ever see.
+
+import { decimals } from "./engine.js";
 
 export class StatementError extends Error {}
 const refuse = msg => { throw new StatementError(msg); };
@@ -77,13 +82,15 @@ export function toDate(s){
   const m = String(s).trim().match(/^(\d{4})([/-]?)(\d{2})\2(\d{2})(?:$|\D|\d{6})/);
   return m ? realDate(+m[1], +m[3], +m[4]) : null;
 }
-// Money to integer cents, from the text and never through a float. A comma groups thousands,
-// unless it is plainly the decimal ("12,50", which OFX allows).
-export function toCents(s){
+// Money to a whole number of the currency's smallest unit (cents, mostly), from the text and never
+// through a float. A comma groups thousands, unless it is plainly the decimal ("12,50", which OFX
+// allows). More decimals than the currency has are refused, but for the zeros of a yen's "1500.00".
+export function toCents(s, places = 2){
   const plain = String(s).replace(/\s/g, "").replace(/^([^.]*),(\d{1,2})$/, "$1.$2").replace(/,/g, "");
-  const m = plain.match(/^([+-]?)(\d*)(?:\.(\d{1,2}))?$/);
-  if (!m || (!m[2] && !m[3])) return null;
-  const cents = Number(m[2] || 0) * 100 + Number((m[3] || "").padEnd(2, "0"));
+  if (places === 3 && /^[^.,]*,\d{3}$/.test(String(s).trim())) return null;   // thousands or a decimal: nobody can say
+  const m = plain.match(/^([+-]?)(\d*)(?:\.(\d+))?$/), part = (m && m[3]) || "";
+  if (!m || (!m[2] && !part) || part.length > Math.max(places, 2) || /[^0]/.test(part.slice(places))) return null;
+  const cents = Number(m[2] || 0) * 10 ** places + Number(part.slice(0, places).padEnd(places, "0"));
   return m[1] === "-" && cents ? -cents : cents;
 }
 
@@ -104,9 +111,10 @@ export function splitCard(desc, posted){
   return other;
 }
 
-// ---- the two formats, each to { number, type, currency, rows, closing } in file order ----
+// ---- the two formats, each to { number, type, bank, currency, rows, closing } in file order ----
 
-function parseCsv(text){
+function parseCsv(text, currency){
+  const places = decimals(currency);
   const all = text.split(/\r\n|\r|\n/);
   const cells = l => l.split(",").map(x => x.trim());
   const head = all.findIndex(l => /^date,amount,balance,description$/i.test(cells(l).join(",")));
@@ -117,11 +125,11 @@ function parseCsv(text){
     if (!l.trim()) return;
     // Three commas, then the description, whatever is in it.
     const m = l.match(/^([^,]*),([^,]*),([^,]*),(.*)$/);
-    const posted = m && toDate(m[1]), cents = m ? toCents(m[2]) : null, balance = m ? toCents(m[3]) : null;
+    const posted = m && toDate(m[1]), cents = m ? toCents(m[2], places) : null, balance = m ? toCents(m[3], places) : null;
     if (!posted || cents === null || balance === null) refuse(`Row ${head + i + 2} of that file isn't a line this app can read, so nothing was taken from it.`);
     rows.push({ posted, cents, balance, desc: m[4].trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"'), bankId: "" });
   });
-  return { number: acc ? acc[1] : "", type: "cheque", currency: "ZAR", rows, closing: null };
+  return { number: acc ? acc[1] : "", type: "cheque", bank: "", currency: "", rows, closing: null };
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -129,17 +137,25 @@ const unescape = s => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#\d+);/g, (_, e) => 
 // OFX 1 is SGML: a value runs to the end of its line or the next tag, and often has no closing tag.
 const field = (block, tag) => { const m = block.match(new RegExp(`<${tag}>([^<\\r\\n]*)`, "i")); return m ? unescape(m[1]).trim() : ""; };
 
-function parseOfx(text){
+function parseOfx(text, asked){
   if (!/<OFX>/i.test(text)) return null;
+  // Some banks put every account in one file. Read as one they would be added together.
+  const holds = (text.match(/<(CC)?STMTRS>/gi) || []).length;
+  if (holds > 1) refuse(`That file holds ${holds} accounts. Download them one at a time.`);
+  const said = field(text, "CURDEF").toUpperCase(), currency = /^[A-Z]{3}$/.test(said) ? said : "", places = decimals(currency || asked);
   const rows = text.split(/<STMTTRN>/i).slice(1).map((part, i) => {
     const b = part.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0];
-    const posted = toDate(field(b, "DTPOSTED")), cents = toCents(field(b, "TRNAMT"));
+    const posted = toDate(field(b, "DTPOSTED")), cents = toCents(field(b, "TRNAMT"), places);
     if (!posted || cents === null) refuse(`Line ${i + 1} of that file isn't one this app can read, so nothing was taken from it.`);
+    // <CURRENCY> says this one amount is not in the file's currency (<ORIGCURRENCY> only says it once wasn't).
+    const own = /<CURRENCY>/i.test(b) ? field(b.split(/<CURRENCY>/i)[1], "CURSYM").toUpperCase() : "";
+    if (own && own !== (currency || asked)) refuse(`Line ${i + 1} of that file is in ${own}, not the account's own currency, so nothing was taken from it.`);
     return { posted, cents, balance: null, desc: field(b, "MEMO") || field(b, "NAME"), bankId: field(b, "FITID") };
   });
   const type = /<CCSTMTRS>/i.test(text) ? "credit" : /SAVINGS/i.test(field(text, "ACCTTYPE")) ? "savings" : "cheque";
-  const ledger = text.split(/<LEDGERBAL>/i)[1] || "", on = toDate(field(ledger, "DTASOF")), cents = toCents(field(ledger, "BALAMT"));
-  return { number: field(text, "ACCTID"), type, currency: field(text, "CURDEF") || "ZAR", rows, closing: on && cents !== null ? { on, cents } : null };
+  const ledger = text.split(/<LEDGERBAL>/i)[1] || "", on = toDate(field(ledger, "DTASOF")), cents = toCents(field(ledger, "BALAMT"), places);
+  const org = collapse(field(text, "ORG")), bank = /\p{L}/u.test(org) ? org.slice(0, 40) : "";   // some give a number
+  return { number: field(text, "ACCTID"), type, bank, currency, rows, closing: on && cents !== null ? { on, cents } : null };
 }
 
 // ---- lines and their ids ----
@@ -163,7 +179,7 @@ function oldestFirst(rows){
   return [...rows].reverse();
 }
 
-export async function readStatement(input, name = ""){
+export async function readStatement(input, name = "", { currency = "", bank = "" } = {}){
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   let file = { name, bytes };
   if (isZip(bytes)){
@@ -173,7 +189,7 @@ export async function readStatement(input, name = ""){
     file = inside[0];
   }
   const text = decode(file.bytes);
-  const ofx = parseOfx(text), st = ofx || parseCsv(text);
+  const ofx = parseOfx(text, currency), st = ofx || parseCsv(text, currency);
   if (!st) refuse("That isn't a statement this app can read. It takes the bank's CSV or OFX download.");
   if (!st.rows.length) refuse("There are no lines in that statement.");
 
@@ -181,8 +197,10 @@ export async function readStatement(input, name = ""){
   // last four digits, in its name. The number is in both formats, and is the file's name.
   const number = (st.number || (file.name.match(/\d{6,}/) || [""])[0]).replace(/\D/g, "").replace(/^0+/, "");
   if (!number) refuse("That statement doesn't say which account it is for.");
+  // "fnb" is only salt now, the same for any bank: every stored account and line hangs on this id.
+  const itsBank = st.bank || bank;
   const account = { id: (await shortHash(["account", "fnb", number])).slice(0, 16),
-    name: `FNB ${st.type === "credit" ? "credit card" : st.type} ${number.slice(-4)}`, bank: "FNB", type: st.type, currency: st.currency };
+    name: `${itsBank} ${st.type === "credit" ? "credit card" : st.type} ${number.slice(-4)}`.trim(), bank: itsBank, type: st.type, currency: st.currency || currency };
 
   // `n` counts identical lines in a day and `seq` a line's place in it, both from the oldest, so a
   // later download that adds to a day leaves the lines already stored with the ids they had.

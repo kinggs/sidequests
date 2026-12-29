@@ -8,6 +8,13 @@
     "bank": "FNB",
     "type": "cheque",
     "currency": "ZAR"
+   },
+   {
+    "id": "6cc7f983680715c6",
+    "name": "Pretend Bank cheque 0002",
+    "bank": "Pretend Bank",
+    "type": "cheque",
+    "currency": "GBP"
    }
   ],
   "uploads": [
@@ -23,6 +30,19 @@
     "added": 130,
     "known": 0,
     "chainOk": true
+   },
+   {
+    "id": "62061ef103ff32a4f083a7b75bfb0770",
+    "account": "6cc7f983680715c6",
+    "at": 1798448400000,
+    "format": "ofx",
+    "sha256": "62061ef103ff32a4f083a7b75bfb0770cfa53cd3144f431e8319e534dbacf839",
+    "lines": 15,
+    "from": "2026-12-05",
+    "to": "2026-12-28",
+    "added": 15,
+    "known": 0,
+    "chainOk": null
    }
   ],
   "lines": [
@@ -2105,6 +2125,257 @@
     "balance": 2490023,
     "bankId": "",
     "upload": "6d55c032da71b846abb08b4b3d1c1d4c"
+   },
+   {
+    "id": "1888c09dcdcfe48f744918aef3f9fa85",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-05",
+    "cents": -742,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000001",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "ce2df15a43f1ab3633fe56d608c801de",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-06",
+    "cents": -1033,
+    "desc": "MADE UP TEA ROOM",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000002",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "b6cdd223f7a580cccb4c5fa63bc3e59e",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-09",
+    "cents": -1553,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000003",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "1e04a0462bf360d315a19ed002a81103",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-12",
+    "cents": -467,
+    "desc": "PRETEND CORNER SHOP",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000004",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "bfcfe672fbce591926f2425e17134e0a",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-13",
+    "cents": -2337,
+    "desc": "PRETEND CORNER SHOP",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000005",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "70c5716ce764b08da750d05fca1cc44e",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-15",
+    "cents": -487,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000006",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "69e7d301c1d206db21eb9d36f9b8ec24",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-16",
+    "cents": 45000,
+    "desc": "PAYMENT FROM MADE UP CLIENT",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000007",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "0e1cf215c20e5998ee2b7ec63f488867",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-18",
+    "cents": -1578,
+    "desc": "PRETEND CORNER SHOP",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000008",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "90507bdbc5427ce4bdb9929dff25455e",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-19",
+    "cents": -1038,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000009",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "7b88473da54d0c94d92e63b839c495a2",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-22",
+    "cents": -373,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000010",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "5a5271cfd2e6b0e179fd2ef76804333c",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-23",
+    "cents": -320,
+    "desc": "MADE UP TEA ROOM",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000011",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "56fc843841669ba6a0eff0ffa92931f9",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-24",
+    "cents": -1856,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000012",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "449557ac8fe72d42a9413fc8858e2f33",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-25",
+    "cents": -1378,
+    "desc": "INVENTED RAIL",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000013",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "4f40e2fe3882a1aa6aee0c8c261dcc90",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-27",
+    "cents": -1255,
+    "desc": "MADE UP TEA ROOM",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000014",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   },
+   {
+    "id": "43b749593da686bfa2daf8e87e3e1ee2",
+    "account": "6cc7f983680715c6",
+    "posted": "2026-12-28",
+    "cents": -2285,
+    "desc": "PRETEND CORNER SHOP",
+    "n": 1,
+    "seq": 1,
+    "shape": "other",
+    "merchant": "",
+    "card": "",
+    "bought": null,
+    "balance": null,
+    "bankId": "INVENTED000000000000000000000015",
+    "upload": "62061ef103ff32a4f083a7b75bfb0770"
+   }
+  ],
+  "balances": [
+   {
+    "id": "invented-pounds",
+    "account": "6cc7f983680715c6",
+    "on": "2026-12-28",
+    "cents": 118298,
+    "source": "upload",
+    "ref": "62061ef103ff32a4f083a7b75bfb0770",
+    "after": "43b749593da686bfa2daf8e87e3e1ee2"
    }
   ],
   "annotations": [
@@ -3226,6 +3497,61 @@
     "expected": null
    },
    {
+    "id": "ce2df15a43f1ab3633fe56d608c801de",
+    "of": "line",
+    "tags": {},
+    "not": [],
+    "note": "",
+    "status": "reviewed",
+    "statusBy": "me",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "1e04a0462bf360d315a19ed002a81103",
+    "of": "line",
+    "tags": {},
+    "not": [],
+    "note": "",
+    "status": "reviewed",
+    "statusBy": "me",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "bfcfe672fbce591926f2425e17134e0a",
+    "of": "line",
+    "tags": {},
+    "not": [],
+    "note": "",
+    "status": "reviewed",
+    "statusBy": "me",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "69e7d301c1d206db21eb9d36f9b8ec24",
+    "of": "line",
+    "tags": {},
+    "not": [],
+    "note": "",
+    "status": "reviewed",
+    "statusBy": "me",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "0e1cf215c20e5998ee2b7ec63f488867",
+    "of": "line",
+    "tags": {},
+    "not": [],
+    "note": "",
+    "status": "reviewed",
+    "statusBy": "me",
+    "links": [],
+    "expected": null
+   },
+   {
     "id": "3d5c54aca97a04155c55b378075716a4",
     "of": "line",
     "tags": {
@@ -3459,6 +3785,45 @@
     "statusBy": "rule:cafe",
     "links": [],
     "expected": null
+   },
+   {
+    "id": "1888c09dcdcfe48f744918aef3f9fa85",
+    "of": "line",
+    "tags": {
+     "car": "rule:fare"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:fare",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "70c5716ce764b08da750d05fca1cc44e",
+    "of": "line",
+    "tags": {
+     "car": "rule:fare"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:fare",
+    "links": [],
+    "expected": null
+   },
+   {
+    "id": "7b88473da54d0c94d92e63b839c495a2",
+    "of": "line",
+    "tags": {
+     "car": "rule:fare"
+    },
+    "not": [],
+    "note": "",
+    "status": "auto",
+    "statusBy": "rule:fare",
+    "links": [],
+    "expected": null
    }
   ],
   "lenses": [
@@ -3557,6 +3922,32 @@
      "how": "tag",
      "at": 1796720400000
     }
+   },
+   {
+    "id": "fare",
+    "name": "INVENTED RAIL",
+    "on": "line",
+    "when": {
+     "desc": {
+      "starts": "INVENTED RAIL"
+     },
+     "cents": {
+      "max": 1000,
+      "currency": "GBP"
+     }
+    },
+    "then": {
+     "tags": [
+      "car"
+     ],
+     "review": true
+    },
+    "enabled": true,
+    "order": 4,
+    "from": {
+     "how": "tag",
+     "at": 1796720400000
+    }
    }
   ],
   "feeds": [
@@ -3564,6 +3955,14 @@
     "id": "statement-8ccd21d33850caf0",
     "kind": "statement",
     "account": "8ccd21d33850caf0",
+    "lastTry": 1798448400000,
+    "lastOk": 1798448400000,
+    "lastError": ""
+   },
+   {
+    "id": "statement-6cc7f983680715c6",
+    "kind": "statement",
+    "account": "6cc7f983680715c6",
     "lastTry": 1798448400000,
     "lastOk": 1798448400000,
     "lastError": ""

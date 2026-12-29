@@ -58,6 +58,9 @@
   #viewSpan{margin-top:10px;flex-wrap:wrap}   /* large text: a second row, not cut words */
   #viewSpan button{flex:1 0 auto}
   .kj-view{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:14px}
+  .kj-spent{margin-top:12px}
+  #viewOut h3{margin-top:22px}
+  .kj-two .tile b div+div{margin-top:8px}
   .kj-view .top{display:flex;gap:12px;font-weight:600}
   .kj-view .top span{flex:1;min-width:0;overflow-wrap:anywhere}
   .kj-view .top b{flex:none;font-family:var(--grot);font-weight:600;color:var(--accent)}
@@ -122,8 +125,7 @@
         <button type="button" data-span="last">Last month</button>
         <button type="button" data-span="all">All</button>
       </div>
-      <ul class="kj-view" id="viewRows"></ul>
-      <p class="note" id="viewSay" style="margin-top:12px"></p>
+      <div id="viewOut"></div>
       <button class="quiet wide" id="lensesBtn" style="margin-top:12px">Lenses</button>
       <h2 class="lbl sect">Statements</h2>
       <ul class="rows" id="feedRows"></ul>
@@ -184,11 +186,11 @@
   import { phone } from "../shared/phone.js";
   import { ui } from "../shared/ui.js";
   import { StatementError, balanceId, chain, readStatement, toCents } from "./statement.js";
-  import { KIND, addTag, annotate, blank, dealtWith, draftRule, dropTag, dryRun, gapId, gaps, inWords, isNew, kindOf, lensTag, likeness,
-    matches, question, rerun, standing, tagName, totals, totalsBy, touchedBy, unsettled, withStarters } from "./engine.js";
+  import { KIND, SIGNS, addTag, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, gapId, gaps, inWords, isNew, kindOf, lensTag, likeness,
+    matches, money, question, rerun, signOf, standing, tagName, totals, totalsBy, touchedBy, unsettled, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.2.0";
+  const APP_VERSION = "0.3.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -219,7 +221,6 @@
   const el = (tag, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
   const button = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; tap(b, fn); return b; };
   const group = n => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
-  const rand = (c, cents = true) => `${c < 0 ? "−" : ""}R\u00a0${group(Math.floor((Math.abs(c) + (cents ? 0 : 50)) / 100))}${cents ? "." + String(Math.abs(c) % 100).padStart(2, "0") : ""}`;
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoOf(d); };
@@ -227,6 +228,10 @@
   const when = ms => { const d = new Date(ms); return `${day(isoOf(d))}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const nameOf = l => l.merchant || l.desc.replace(/\s+/g, " ").trim() || "No description";
   const accountName = id => (accounts.get(id) || {}).name || "An account";
+  const currencyOf = id => (accounts.get(id) || {}).currency || "";
+  const currencies = () => [...new Set([...accounts.keys()].map(currencyOf).filter(Boolean))].sort();
+  // One figure as plain text, or one under the other when the accounts are in several currencies.
+  const figures = (host, list) => list.length === 1 ? host.textContent = list[0] : host.replaceChildren(...list.map(t => el("div", "", t)));
   const BY = { me: "you", guess: "a guess", sign: "from the amount" };
   const byWord = by => BY[by] || (String(by).startsWith("rule:") ? "rule" : by);
   const has = (o, k) => Object.hasOwn(o || {}, k);
@@ -298,11 +303,11 @@
   function offerCard(){
     if (!offer) return [];
     // Counted now, with the answer that led here already in place.
-    const { draft } = offer, words = inWords(draft, accountName), n = dryRun(draft, lines, annOf, rules, lenses).count;
+    const { draft, line } = offer, words = inWords(draft, accountName), n = dryRun(draft, lines, annOf, rules, lenses).count;
     const c = el("div", "card"), row = el("div", "row"), say = el("p", "", `When ${words.when}, ${words.then}.`);
     say.style.overflowWrap = "anywhere";
     c.append(el("p", "lbl", "Always?"), say, el("p", "note", n ? `It would change ${count(n, "other line")}.` : "It changes no line here now, and deals with the next ones."));
-    row.append(button("Change it…", "quiet", async () => { if (await editRule(draft, "tag")){ offer = null; render(); } }),
+    row.append(button("Change it…", "quiet", async () => { if (await editRule(draft, "tag", line.currency)){ offer = null; render(); } }),
       button("Make it a rule", "", () => { offer = null; saveRule(draft, "tag"); }));
     c.append(row); c.style.marginTop = "10px";
     return [c];
@@ -342,7 +347,7 @@
 
   // A rule's sheet. What it can't edit (a second text condition, a link) it keeps and says in words.
   // Resolves true once something was saved or deleted.
-  async function editRule(rule, from = "hand"){
+  async function editRule(rule, from = "hand", currency = ""){
     const w = rule.when || {}, field0 = ["merchant", "desc"].find(k => w[k]) || "merchant", op0 = Object.keys(w[field0] || {})[0] || "starts";
     const kept = structuredClone(w);
     if (kept[field0]){ delete kept[field0][op0]; if (!Object.keys(kept[field0]).length) delete kept[field0]; }
@@ -350,18 +355,22 @@
     const d = { field: field0, op: op0, dir: w.dir || "", weekday: new Set([].concat(w.weekday ?? [])), account: w.account || "", card: w.card || "",
       review: Boolean((rule.then || {}).review), enabled: rule.enabled !== false };
     let give = ((rule.then || {}).tags || []).reduce((a, t) => addTag(a, t, lenses), blank("line"));   // one tag per lens, as on a line
-    const amount = c => c == null ? "" : String(c / 100);
-    const text = textInput("The text to look for", (w[field0] || {})[op0] || ""), min = textInput("From, in rand", amount((w.cents || {}).min), "decimal"), max = textInput("To, in rand", amount((w.cents || {}).max), "decimal");
+    // The currency of its amount: the one it was made in, else its line's, else the newest line's. An
+    // account in the conditions settles it.
+    d.currency = w.cents ? currencyIn(w.cents) : currency || (lines[0] || {}).currency || currencyIn();
+    const inCurrency = () => currencyOf(d.account) || d.currency, choices = [...new Set([...currencies(), d.currency])].sort();
+    const amount = c => c == null ? "" : money(c, d.currency, "short").replace(signOf(d.currency), "").replace(/\s/g, "");
+    const text = textInput("The text to look for", (w[field0] || {})[op0] || ""), min = textInput("Amount from", amount((w.cents || {}).min), "decimal"), max = textInput("Amount to", amount((w.cents || {}).max), "decimal");
     const dayFrom = textInput("From day", (w.days || {}).from ?? "", "numeric"), dayTo = textInput("To day", (w.days || {}).to ?? "", "numeric"), tagged = textInput("Already tagged", w.tag || "");
 
     function build(){
       const when = structuredClone(kept), value = text.value.replace(/\s+/g, " ").trim(), wrong = msg => ({ problem: msg });
       if (value) when[d.field] = { ...when[d.field], [d.op]: value };
       if (d.dir) when.dir = d.dir;
-      const lo = min.value.trim() ? toCents(min.value) : null, hi = max.value.trim() ? toCents(max.value) : null;
-      if (min.value.trim() && !(lo >= 0 && lo !== null) || max.value.trim() && !(hi >= 0 && hi !== null)) return wrong("An amount is plain rand and cents, like 120 or 99.50.");
+      const places = decimals(inCurrency()), lo = min.value.trim() ? toCents(min.value, places) : null, hi = max.value.trim() ? toCents(max.value, places) : null;
+      if (min.value.trim() && !(lo >= 0 && lo !== null) || max.value.trim() && !(hi >= 0 && hi !== null)) return wrong(`An amount is a plain number, like 120${places ? " or 99." + "50".padEnd(places, "0") : ""}.`);
       if (lo !== null && hi !== null && lo > hi) return wrong("The first amount is more than the second.");
-      if (lo !== null || hi !== null) when.cents = { ...(lo !== null && { min: lo }), ...(hi !== null && { max: hi }) };
+      if (lo !== null || hi !== null) when.cents = { ...(lo !== null && { min: lo }), ...(hi !== null && { max: hi }), currency: inCurrency() };
       if (dayFrom.value.trim() || dayTo.value.trim()){
         const a = Number(dayFrom.value || dayTo.value), b = Number(dayTo.value || dayFrom.value);
         if (![a, b].every(n => Number.isInteger(n) && n >= 1 && n <= 31)) return wrong("A day of the month is 1 to 31.");
@@ -387,6 +396,8 @@
       const soon = () => { clearTimeout(timer); timer = setTimeout(look, 250); };
       function look(){
         clearTimeout(timer);
+        signs.forEach(s => { s.textContent = signOf(inCurrency()); });
+        inWhich.classList.toggle("hidden", choices.length < 2 || Boolean(currencyOf(d.account)));
         const { made, problem } = build(), words = made && inWords(made, accountName);
         say.textContent = words && Object.keys(made.when).length ? `When ${words.when}, ${words.then}.` : "";
         save.disabled = Boolean(problem);
@@ -405,7 +416,8 @@
       };
       const adder = tagAdder(t => { give = addTag(give, t, lenses); drawTags(); look(); });
       const amounts = el("div", "kj-pair"), days = el("div", "kj-pair");
-      amounts.append(labelled("Amount from", min), labelled("Amount to", max)); days.append(labelled("Day from", dayFrom), labelled("Day to", dayTo));
+      const signs = [el("span"), el("span")], inWhich = segOf(choices.map(c => [c, c]), d.currency, x => { d.currency = x; look(); });
+      amounts.append(labelled("Amount from, ", min), labelled("Amount to, ", max)); amounts.querySelectorAll("label").forEach((l, i) => l.append(signs[i])); days.append(labelled("Day from", dayFrom), labelled("Day to", dayTo));
       const week = el("div", "chips");
       ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((name, i) => {
         const b = button(name, "", () => { d.weekday.has(i) ? d.weekday.delete(i) : d.weekday.add(i); b.setAttribute("aria-pressed", String(d.weekday.has(i))); look(); });
@@ -428,7 +440,7 @@
       if (w.weekday || w.days || w.card || w.account || w.tag) open.classList.add("hidden"); else more.classList.add("hidden");
       box.append(el("p", "lbl", "When"), segOf([["merchant", "Merchant"], ["desc", "Description"]], d.field, x => { d.field = x; look(); }),
         segOf([["is", "Is"], ["starts", "Starts with"], ["has", "Contains"]], d.op, x => { d.op = x; look(); }), text,
-        segOf([["", "Out or in"], ["out", "Out"], ["in", "In"]], d.dir, x => { d.dir = x; look(); }), amounts, open, more,
+        segOf([["", "Out or in"], ["out", "Out"], ["in", "In"]], d.dir, x => { d.dir = x; look(); }), amounts, inWhich, open, more,
         el("p", "lbl", "Then tag it"), chips, adder.form,
         el("p", "lbl", "And"), segOf([[true, "Mark it reviewed"], [false, "Leave it in the queue"]], d.review, x => { d.review = x; look(); }),
         ...(rule.id ? [segOf([[true, "Switched on"], [false, "Switched off"]], d.enabled, x => { d.enabled = x; look(); })] : []),
@@ -491,7 +503,7 @@
     for (const x of both){ const k = JSON.stringify(x.tags); sets.set(k, [...(sets.get(k) || []), x]); }
     for (const list of sets.values()){
       if (list.length > 1) box.append(el("p", "lbl", `All ${group(list.length)} with ${list[0].tags.join(" + ")}`), row(list[0].tags, t => list.every(x => chosen.get(x.id) === t), t => list.forEach(x => chosen.set(x.id, t))));
-      for (const x of list){ const l = byId.get(x.id); box.append(el("p", "", `${nameOf(l)}, ${rand(l.cents)}, ${day(l.posted)}`), row(x.tags, t => chosen.get(x.id) === t, t => chosen.set(x.id, t))); }
+      for (const x of list){ const l = byId.get(x.id); box.append(el("p", "", `${nameOf(l)}, ${money(l.cents, l.currency)}, ${day(l.posted)}`), row(x.tags, t => chosen.get(x.id) === t, t => chosen.set(x.id, t))); }
     }
     box.append(save); draw();
     return box;
@@ -500,7 +512,7 @@
   // ---- gaps between balances (SPEC.md §7): worked out on reading; only a note about one is kept ----
   const allGaps = () => gapsKept || (gapsKept = [...accounts.keys()].flatMap(id => gaps(id, lines, balances)));
   const openGaps = () => allGaps().filter(g => isNew(annOf(gapId(g))));
-  const gapSay = b => b.from === b.to ? `${rand(Math.abs(b.cents))} unexplained on ${day(b.from)}` : `${rand(Math.abs(b.cents))} unexplained between ${day(b.from)} and ${day(b.to)}`;
+  const gapSay = b => `${money(Math.abs(b.cents), currencyOf(b.account))} unexplained ` + (b.from === b.to ? `on ${day(b.from)}` : `between ${day(b.from)} and ${day(b.to)}`);
   async function settleGap(g){
     const id = gapId(g), was = annOf(id), note = await ui.sheet({ title: gapSay(g), text: "Say what it was. Both figures stay as the bank gave them, and no line is made up.", body: close => {
       const box = el("div", "kj-form"), t = el("textarea"), b = button("Settle it", "primary big", () => { const v = t.value.trim(); if (v) close(v); else t.focus(); });
@@ -517,7 +529,7 @@
   function tagSheet(line){
     let ann = annOf(line.id) || blank("line");
     const lensTags = new Set([KIND, ...inForce()].flatMap(l => l.tags)), names = tagsInUse().filter(t => !lensTags.has(t));
-    return ui.sheet({ title: nameOf(line), text: `${rand(line.cents)} · ${day(line.posted)}`, body: close => {
+    return ui.sheet({ title: nameOf(line), text: `${money(line.cents, line.currency)} · ${day(line.posted)}`, body: close => {
       const box = el("div", "kj-form"), draw = () => {
         const seg = el("div", "seg"), kind = kindOf(line, ann);
         for (const t of KIND.tags){
@@ -551,7 +563,7 @@
     const b = button("", "kj-open", () => go("item", l.id)), who = el("span", "who");
     const sub = [day(l.posted), l.card && "card " + l.card, accounts.size > 1 && accountName(l.account)].filter(Boolean).join(" · ");
     who.append(el("div", "l1", nameOf(l)), el("div", "l2", sub));
-    b.append(who, el("span", "amt", rand(l.cents)));
+    b.append(who, el("span", "amt", money(l.cents, l.currency)));
     return b;
   }
   const lineRow = l => { const li = el("li", "kj-line"); li.append(openButton(l)); return li; };
@@ -610,13 +622,13 @@
       const l2 = el("div", "l2", !s.known ? "No balance has come in yet" : `As of ${day(s.on)}, ${SOURCE[s.source] || s.source}${s.after ? `, and ${count(s.after, "line")} since` : ""}`);
       l2.style.whiteSpace = "normal";
       who.append(el("div", "l1", accountName(id)), l2);
-      li.append(who, el("span", "kj-stand" + (s.known ? "" : " off"), s.known ? rand(s.cents, false) : "Not known"));
+      li.append(who, el("span", "kj-stand" + (s.known ? "" : " off"), s.known ? money(s.cents, currencyOf(id), "round") : "Not known"));
       return li;
     }));
     renderView();
-    const from = yesterday(), since = lines.filter(l => l.posted >= from), t = totals(since, annOf);
-    $("outFig").textContent = rand(t.out, false);
-    $("inFig").textContent = rand(t.in, false);
+    const from = yesterday(), since = lines.filter(l => l.posted >= from), t = totals(since, annOf, currencies());
+    figures($("outFig"), t.map(x => money(x.out, x.currency, "round")));
+    figures($("inFig"), t.map(x => money(x.in, x.currency, "round")));
     $("sinceRows").replaceChildren(...(since.length ? since.map(lineRow) : [el("li", "empty", "No lines posted since yesterday.")]));
     $("feedRows").replaceChildren(...feeds.filter(f => f.kind === "statement").map(f => {
       const li = el("li"), who = el("span", "who"), stale = !f.lastOk || Date.now() - f.lastOk > STALE;
@@ -640,20 +652,27 @@
     document.querySelectorAll("#viewSpan button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.span === viewSpan)));
     const now = new Date(), month = isoOf(new Date(now.getFullYear(), now.getMonth() - (viewSpan === "last" ? 1 : 0), 1)).slice(0, 7);
     const span = viewSpan === "all" ? lines : lines.filter(l => l.posted.startsWith(month));
-    if (!lens){ $("viewRows").replaceChildren(); $("viewSay").textContent = "Every lens is retired. Lenses can bring one back."; return; }
-    const { rows, none, cents } = totalsBy(lens, span, annOf), all = [...rows.filter(r => r.count).sort((a, b) => a.cents - b.cents), ...(none.count ? [{ ...none, tag: "none yet", none: true }] : [])];
-    const most = Math.max(1, ...all.map(r => Math.abs(r.cents)));
-    $("viewRows").replaceChildren(...all.map(r => {
+    if (!lens) return $("viewOut").replaceChildren(el("p", "note", "Every lens is retired. Lenses can bring one back."));
+    // One block per currency, each with bars of its own: a length is never compared across two.
+    const each = totalsBy(lens, span, annOf, currencies()), went = totals(span, annOf, currencies());
+    $("viewOut").replaceChildren(...each.flatMap((t, i) => [...(each.length > 1 ? [el("h3", "lbl", t.currency)] : []), ...viewOne(lens, t, went[i].out)]));
+  }
+  function viewOne(lens, { currency, rows, none, cents }, out){
+    const all = [...rows.filter(r => r.count).sort((a, b) => a.cents - b.cents), ...(none.count ? [{ ...none, tag: "none yet", none: true }] : [])];
+    const most = Math.max(1, ...all.map(r => Math.abs(r.cents))), whole = c => money(c, currency, "round");
+    const list = el("ul", "kj-view");
+    list.dataset.currency = currency;
+    list.append(...all.map(r => {
       const li = el("li", r.none ? "none" : ""), top = el("div", "top"), track = el("div", "track"), bar = el("i");
-      top.append(el("span", "", r.tag), el("b", "", rand(-r.cents, false)));
+      top.append(el("span", "", r.tag), el("b", "", whole(-r.cents)));
       bar.style.width = Math.abs(r.cents) / most * 100 + "%"; track.append(bar);
-      li.append(top, track, el("p", "note", count(r.count, "line") + (r.guessed ? `, ${rand(-r.guessed, false)} of it unsure: a guess` : "")));
+      li.append(top, track, el("p", "note", count(r.count, "line") + (r.guessed ? `, ${whole(-r.guessed)} of it unsure: a guess` : "")));
       return li;
     }));
     // Today's Out takes refunds off and a lens totals spending alone: say both, so the two agree in sight.
-    const out = totals(span, annOf).out, back = -cents - out;
-    $("viewSay").textContent = !all.length ? "Nothing spent in that time."
-      : `${rand(-cents, false)} spent${back ? `. With ${rand(back, false)} refunded, ${rand(out, false)} went out` : ""}.` + (lens.tags.length ? "" : ` ${lens.name} has no tags yet: add them under Lenses.`);
+    const back = -cents - out;
+    return [list, el("p", "note kj-spent", !all.length ? "Nothing spent in that time."
+      : `${whole(-cents)} spent${back ? `. With ${whole(back)} refunded, ${whole(out)} went out` : ""}.` + (lens.tags.length ? "" : ` ${lens.name} has no tags yet: add them under Lenses.`))];
   }
 
   // The queue's question (engine.js picks it) and the buttons that answer it.
@@ -740,9 +759,9 @@
     const raw = el("div", "card"), facts = el("dl", "kj-facts");
     const fact = (k, v) => { if (v) facts.append(el("dt", "", k), el("dd", "", v)); };
     raw.append(el("p", "lbl", "Raw: what the bank said"), el("p", "kj-raw", l.desc));
-    fact("Amount", rand(l.cents)); fact("Posted", day(l.posted)); fact("Bought", l.bought && day(l.bought));
+    fact("Amount", money(l.cents, l.currency)); fact("Posted", day(l.posted)); fact("Bought", l.bought && day(l.bought));
     fact("Card", l.card && "ends " + l.card); fact("Account", accountName(l.account));
-    fact("Balance after", l.balance !== null && rand(l.balance)); fact("Bank's id", l.bankId);
+    fact("Balance after", l.balance !== null && money(l.balance, l.currency)); fact("Bank's id", l.bankId);
     fact("From", up && `${up.format.toUpperCase()} uploaded ${when(up.at)}`);
     raw.append(facts);
 
@@ -770,7 +789,7 @@
     note.addEventListener("blur", () => { const v = note.value.trim(); if (v === kept) return; kept = v; write(l.id, { ...(annOf(l.id) || blank("line")), note: v }); });
     top.append(label, note, el("p", "note", a.status === "reviewed" ? "Reviewed by you." : a.status === "auto" ? "Reviewed by a rule." : "Not reviewed yet."), row);
     const draft = draftRule(l, Object.keys(a.tags).filter(t => a.tags[t] === "me"));
-    if (draft){ const b = act("Make a rule from this…", "quiet wide", () => editRule(draft, "tag")); b.style.marginTop = "12px"; top.append(b); }
+    if (draft){ const b = act("Make a rule from this…", "quiet wide", () => editRule(draft, "tag", l.currency)); b.style.marginTop = "12px"; top.append(b); }
 
     const linked = el("div", "card");
     linked.append(el("p", "lbl", "Linked"), el("p", "note", "Nothing linked to this line."));
@@ -787,10 +806,26 @@
     const at = Date.now();
     let account = null, slow = null;
     try {
-      const st = await readStatement(await file.arrayBuffer(), file.name);
+      const bytes = await file.arrayBuffer();
+      let st = await readStatement(bytes, file.name);
       account = st.account.id;
       if (navigator.onLine === false) throw new StatementError("There's no signal. An upload needs one, to see what is already here.");
-      slow = setTimeout(() => tell(el("p", "empty", "Saving. This is taking longer than it should: check the signal, and leave this open.")), 12000);
+      const waitFor = () => { slow = setTimeout(() => tell(el("p", "empty", "Saving. This is taking longer than it should: check the signal, and leave this open.")), 12000); };
+      waitFor();
+      // An account keeps the bank and the currency it was made with. What the file doesn't say is asked,
+      // once, before the first line is stored; then the file is read again with the answers.
+      const old = accounts.get(account) || await cloud.load(mine(`accounts/${account}`));
+      if (old && st.account.currency && st.account.currency !== old.currency)
+        throw new StatementError(`That file is in ${st.account.currency}, and ${old.name} is in ${old.currency}. An account has one currency, so nothing was taken from it.`);
+      let said = old;
+      if (!old && !(st.account.bank && st.account.currency)){
+        clearTimeout(slow);
+        said = await askAccount(st.account);
+        if (!said) return tell(el("p", "empty", "Nothing was taken from that file."));
+        tell(el("p", "empty", "Reading…")); waitFor();
+      }
+      if (said) st = await readStatement(bytes, file.name, said);
+      const { currency } = st.account;
       // Which of the file's lines are here is asked, not remembered: a raw line is created once,
       // and one that exists already would have the whole batch refused.
       const have = await cloud.list(mine("lines"), { where: [["posted", ">=", st.from], ["posted", "<=", st.to]] });
@@ -802,7 +837,7 @@
       const { ok, breaks } = chain([...all.values()]), chainOk = st.format === "csv" ? ok : null;
       // The rules run as the lines arrive. A line and what the rules put on it land together: a line
       // that is here already is never looked at again by an upload.
-      const byRule = new Map(rerun(fresh, annOf, rules, lenses).map(x => [x.id, x.ann])), dealt = [...byRule.values()].filter(a => a.status === "auto").length;
+      const byRule = new Map(rerun(withCurrency(fresh, () => currency), annOf, rules, lenses).map(x => [x.id, x.ann])), dealt = [...byRule.values()].filter(a => a.status === "auto").length;
       const groups = fresh.map(({ id: lid, ...l }) => [{ set: mine(`lines/${lid}`), data: { ...l, upload: id } },
         ...(byRule.has(lid) ? [{ set: mine(`annotations/${lid}`), data: byRule.get(lid) }] : [])]);
       // The balance the file ends on, as its own fact: an OFX says it, and a CSV's is needed when its last
@@ -814,7 +849,8 @@
         // `after` only when the balance is of the last line's own day: a later one may cover lines not in the file.
         if (!(await cloud.load(mine(`balances/${bid}`)))) ops.push({ set: mine(`balances/${bid}`), data: { ...b, ref: id, ...(ends.on === last.posted && { after: last.id }) } });
       }
-      if (!(await cloud.load(mine(`accounts/${account}`)))){ const { id: _, ...a } = st.account; ops.push({ set: mine(`accounts/${account}`), data: a }); }
+      // The account goes first: its lines have no currency without it.
+      if (!old){ const { id: _, ...a } = st.account; groups.unshift([{ set: mine(`accounts/${account}`), data: a }]); }
       // An upload is named by its file, so the same file again is the same upload.
       const again = await cloud.load(mine(`uploads/${id}`));
       if (!again) ops.push({ set: mine(`uploads/${id}`), data: { account, at, format: st.format, sha256: st.sha256, lines: st.lines.length,
@@ -822,7 +858,7 @@
       ops.push({ save: mine(`feeds/statement-${account}`), data: { kind: "statement", account, lastTry: at, lastOk: at, lastError: "" } });
       for (const b of pack([...groups, ops])) await cloud.batch(b);
       clearTimeout(slow);
-      tell(...result(st, fresh.length, dealt, chainOk, breaks.map(b => ({ ...b, account }))));
+      tell(...result({ ...st, account: { ...st.account, ...old } }, fresh.length, dealt, chainOk, breaks.map(b => ({ ...b, account }))));
     } catch (e){
       clearTimeout(slow);
       const msg = e instanceof StatementError ? e.message
@@ -835,6 +871,28 @@
       if (whose && navigator.onLine !== false) cloud.save(mine(`feeds/statement-${whose}`), { kind: "statement", account: whose, lastTry: at, lastError: msg }).catch(() => {});
     } finally { busy = false; $("chooseBtn").disabled = false; }
   }
+  // What a new account's first file doesn't say. Resolves { bank, currency }, or null when it was left.
+  const askAccount = ({ name, bank, currency }) => ui.sheet({ title: "A new account", text: `The file is for ${name}, and doesn't say ${[!bank && "which bank it is from", !currency && "what currency it is in"].filter(Boolean).join(" or ")}. This is asked once.`, body: close => {
+    const box = el("div", "kj-form"), msg = el("p", "note"), its = textInput("The bank's name", bank), other = textInput("Another currency, as three letters");
+    its.maxLength = 40; its.autocapitalize = "words"; other.maxLength = 3; other.autocapitalize = "characters"; other.placeholder = "Another, like CHF";
+    msg.setAttribute("aria-live", "polite");
+    const NAMES = { ZAR: "Rand", GBP: "Pounds", USD: "US dollars", EUR: "Euros" }, chips = el("div", "chips");
+    let chosen = currency;
+    const draw = () => [...chips.children].forEach((b, i) => b.setAttribute("aria-pressed", String(Object.keys(SIGNS)[i] === chosen)));
+    for (const c of Object.keys(SIGNS)) chips.append(button(`${NAMES[c]} (${SIGNS[c]})`, "", () => { chosen = c; other.value = ""; draw(); }));
+    other.addEventListener("input", () => { chosen = other.value.trim().toUpperCase(); draw(); });
+    draw();
+    if (!bank) box.append(el("p", "lbl", "Bank"), its);
+    if (!currency) box.append(el("p", "lbl", "Currency"), chips, other, el("p", "note", "Every amount on the account is in it, and it can't be changed later."));
+    box.append(msg, button("Go on", "primary big", () => {
+      const b = its.value.replace(/\s+/g, " ").trim(), known = Intl.supportedValuesOf ? Intl.supportedValuesOf("currency") : null;
+      if (!b) return void (msg.textContent = "Say which bank it is.");
+      if (!chosen) return void (msg.textContent = "Choose the currency.");
+      if (!/^[A-Z]{3}$/.test(chosen) || !currency && known && !known.includes(chosen)) return void (msg.textContent = `“${chosen}” isn't a currency's code. It is three letters, like CHF.`);
+      close({ bank: b, currency: chosen });
+    }));
+    return box;
+  } });
   function result(st, added, dealt, chainOk, breaks){
     const tiles = el("div", "tiles kj-two"), tile = (n, say, on) => { const t = el("div", "tile" + (on ? " on" : "")); t.append(el("b", "", group(n)), el("span", "lbl", say)); tiles.append(t); };
     tile(st.lines.length, "In the file"); tile(st.lines.length - added, "Already here"); tile(added, "New", true); tile(dealt, "Done by rules");
@@ -942,10 +1000,9 @@
     const now = run, asMap = rows => new Map(rows.map(({ id, _updatedAt, ...r }) => [id, r]));
     const take = {
       // Newest first, and within a day the last one posted first, as the bank lists them.
-      lines(rows){ lines = rows.sort((a, b) => a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : b.seq - a.seq); byId = new Map(lines.map(l => [l.id, l])); gapsKept = null;
-        kin = new Map(); for (const l of lines){ const k = likeness(l); kin.has(k) ? kin.get(k).push(l) : kin.set(k, [l]); } },
+      lines(rows){ lines = rows.sort((a, b) => a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : b.seq - a.seq); inCurrencies(); },
       annotations(rows){ anns = asMap(rows); },
-      accounts(rows){ accounts = asMap(rows); gapsKept = null; },
+      accounts(rows){ accounts = asMap(rows); inCurrencies(); },
       balances(rows){ balances = rows; gapsKept = null; },
       rules(rows){ rules = rows.map(({ _updatedAt, ...r }) => r).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.id < b.id ? -1 : 1)); },
       lenses(rows){ lenses = withStarters(rows.map(({ _updatedAt, ...r }) => r)); },
@@ -957,6 +1014,12 @@
       take[c](rows); waiting.delete(c); render();
     }, {}, e => { if (now !== run) return; $("opening").textContent = "Couldn't open your data: " + failed(e) + ". Close the app and open it again."; }));
     unsubs.push(cloud.account.watchMe(p => { if (now === run){ me = p; mountAccount(); } }, () => {}));
+  }
+
+  // Lines and accounts arrive apart, and a line's currency is its account's: put together on either.
+  function inCurrencies(){
+    lines = withCurrency(lines, currencyOf); byId = new Map(lines.map(l => [l.id, l])); gapsKept = null;
+    kin = new Map(); for (const l of lines){ const k = likeness(l); kin.has(k) ? kin.get(k).push(l) : kin.set(k, [l]); }
   }
 
   // ---- offline shell ----

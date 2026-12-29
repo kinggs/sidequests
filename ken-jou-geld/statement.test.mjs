@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { describe, test } from "node:test";
 import { StatementError, chain, decode, readStatement, splitCard, toCents, toDate, unzip } from "./statement.js";
 import { gaps } from "./engine.js";
-import { NUMBER, SEED, invent, mockSeed, seedText, toCsv, toOfx, zip } from "./tools/invent.mjs";
+import { ABROAD, NUMBER, POUNDS, SEED, invent, inventPounds, mockSeed, seedText, toCsv, toOfx, zip } from "./tools/invent.mjs";
 
 const rows = invent();
 const csv = (r = rows, n) => readStatement(Buffer.from(toCsv(r, n), "latin1"), "x.csv");
@@ -91,13 +91,45 @@ describe("a line's id", () => {
   test("the account's number is in nothing that would be stored", async () => {
     const { lines, account } = await csv();
     assert.ok(!JSON.stringify({ lines, account }).includes(NUMBER));
-    assert.equal(account.name, "FNB cheque 0001");
+    assert.equal(account.name, "cheque 0001");
+  });
+  test("is as it always was, whatever the bank: stored lines hang on it", async () => {
+    const st = await csv();
+    assert.equal(st.account.id, "8ccd21d33850caf0"); assert.equal(st.lines[0].id, "0287d69464c17aa87aa489412a46c61f");
+    const told = await readStatement(Buffer.from(toCsv(rows)), "x.csv", { currency: "USD", bank: "Another" });
+    assert.equal(told.account.id, st.account.id); assert.deepEqual(ids(told), ids(st));
   });
   test("a third twin arriving later the same day leaves the first two as they were", async () => {
     const day = [1, 2, 3].map(i => ({ posted: "2026-12-01", cents: -500, balance: 10000 - 500 * i, desc: "MADE UP CAFE" }));
     const noon = await csv(day.slice(0, 2)), night = await csv(day);
     assert.deepEqual(ids(night).slice(0, 2), ids(noon));
     assert.deepEqual(adds(noon.lines, night).map(l => l.balance), [8500]);
+  });
+});
+
+describe("bank and currency: from the file, or asked", () => {
+  const read = (text, asked) => readStatement(Buffer.from(text), "x.ofx", asked), gbp = toOfx(inventPounds(), ABROAD, POUNDS);
+  const of = ({ account: { name, bank, currency } }) => [name, bank, currency];
+  test("a CSV says neither, and takes the answers", async () => {
+    assert.deepEqual(of(await csv()), ["cheque 0001", "", ""]);
+    assert.deepEqual(of(await readStatement(Buffer.from(toCsv(rows)), "x.csv", { currency: "USD", bank: "FNB" })), ["FNB cheque 0001", "FNB", "USD"]);
+  });
+  test("an OFX says its currency, and its bank where it can; what it says beats an answer", async () => {
+    assert.deepEqual(of(await ofx()), ["cheque 0001", "", "ZAR"]);
+    assert.deepEqual(of(await read(gbp)), ["Pretend Bank cheque 0002", "Pretend Bank", "GBP"]);
+    assert.deepEqual(of(await read(gbp, { currency: "ZAR", bank: "FNB" })), ["Pretend Bank cheque 0002", "Pretend Bank", "GBP"]);
+    assert.deepEqual(of(await read(gbp.replace("<CURDEF>GBP", "<CURDEF>").replace("<ORG>Pretend Bank", "<ORG>3000"))), ["cheque 0002", "", ""]);
+  });
+  test("whole numbers of the currency's own smallest unit", async () => {
+    const yen = await read(gbp.replace("<CURDEF>GBP", "<CURDEF>JPY").replace(/<(TRNAMT|BALAMT)>(-?\d+)\.\d\d/g, "<$1>$2.00")), pounds = await read(gbp);
+    assert.deepEqual(yen.lines.map(l => l.cents), pounds.lines.map(l => Math.trunc(l.cents / 100)));
+    assert.equal(toCents("1500", 0), 1500); assert.equal(toCents("1500.00", 0), 1500); assert.equal(toCents("1500.50", 0), null);
+    assert.equal(toCents("1.234", 3), 1234); assert.equal(toCents("-1.2", 3), -1200); assert.equal(toCents("1,234", 3), null); assert.equal(toCents("1.000"), null);
+  });
+  test("a file that would mix currencies or accounts is refused", async () => {
+    await refused(read(gbp.replace("</STMTTRN>", "<CURRENCY>\n<CURRATE>1\n<CURSYM>EUR\n</CURRENCY>\n</STMTTRN>")), /is in EUR/);
+    assert.ok(await read(gbp.replace("</STMTTRN>", "<ORIGCURRENCY>\n<CURRATE>1\n<CURSYM>EUR\n</ORIGCURRENCY>\n</STMTTRN>")));
+    await refused(read(gbp.replace("</STMTRS>", "</STMTRS>\n<STMTRS>\n</STMTRS>")), /holds 2 accounts/);
   });
 });
 

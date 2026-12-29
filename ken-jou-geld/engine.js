@@ -3,15 +3,18 @@
 // Pure: no imports, no page, no cloud, no clock. Nothing passed in is ever changed. The app and
 // the connector run this same file.
 //
+//   money(cents, currency, show)                       // an amount as it is written; the one formatter
+//   decimals(currency), signOf(currency), currencyIn(cond)   // its decimals; its sign; an amount condition's
+//   withCurrency(lines, currencyOf)                    // stored lines, each with its account's currency
 //   addTag(ann, tag, lenses), dropTag(ann, tag)        // the person's decisions
 //   setTag(ann, tag, by, lenses)                       // the same for "rule:<id>" or "guess"
-//   kindOf(line, ann), totals(lines, annOf)            // the built-in lens; out and in
+//   kindOf(line, ann), totals(lines, annOf, currencies)   // the built-in lens; out and in, per currency
 //   matches(when, item, ann)                           // does a rule's `when` hold?
 //   annotate(item, ann, rules, lenses)                 // one item on arrival: its annotation
 //   rerun(items, annOf, rules, lenses)                 // over history: [{ id, ann }] that changed
 //   dryRun(rule, items, annOf, rules, lenses)          // { count, examples: [id] } before saving it
 //   lensTag(lens, ann), unsettled(lens, items, annOf)  // its one tag; items holding two or more
-//   totalsBy(lens, lines, annOf)                       // spending by a lens, with `none` yet
+//   totalsBy(lens, lines, annOf, currencies)           // spending by a lens, with `none` yet, per currency
 //   standing(account, lines, balances)                 // what an account holds, or not known
 //   gaps(account, lines, balances)                     // balances its lines don't explain
 //   matchExpected(line, ann, expected)                 // ids of the expected items it looks like
@@ -24,9 +27,13 @@
 //
 // `annOf` is a function from an item's id to its annotation, or to nothing when it has none.
 //
+// Money in two currencies is never added together (SPEC.md §7). A stored line doesn't carry its
+// currency, its account does, so every line handed to this file goes through withCurrency first. A
+// line without one is in no currency: it totals apart and no amount condition fits it.
+//
 // Records, as SPEC.md §7 has them, each with its `id` (cloud.list gives it):
 //   line     { id, account, posted, cents, desc, n, merchant, card, bought, balance }, and `seq`,
-//            its place in the day from the oldest, where the parser gives one
+//            its place in the day from the oldest, where the parser gives one; `currency`, from withCurrency
 //   email    { id, gmailId, from, subject, date, cents }: having a gmailId is what makes it one
 //   balance  { id, account, on, cents, source: "upload" | "email" | "me", after }: `after`, where there
 //            is one, is the last line it covers, which places it inside its day
@@ -35,7 +42,7 @@
 //   lens     { id, tags, state }
 //   rule     { id, on: "line" | "email", when, then, enabled, order }
 //   when     { merchant, desc, from, subject: each { is | starts | has: text },
-//            cents: { min, max }, dir: "in" | "out", weekday: [0 to 6, Sunday 0],
+//            cents: { min, max, currency }, dir: "in" | "out", weekday: [0 to 6, Sunday 0],
 //            days: { from, to }, account, card, tag }
 //   then     { tags: [tag], review: true, expected: <id> }
 //   expected { id, when, account, cents: { min, max }, active }
@@ -44,6 +51,8 @@
 //   - Weekday and day of month are of the day it happened: `bought`, else `posted`, else an
 //     email's `date`. Days that run backwards (25 to 3) go over the month's end.
 //   - `cents` in a condition is a size, never negative ("between R 100 and R 200"); `dir` says which way.
+//     It fits only its own currency; one that names none was made before there were two, in rand.
+//   - An expected item's amount is in its account's currency; with no account it names one, as a rule does.
 //   - A rule that says nothing (an empty `when`), or something this file doesn't know, matches
 //     nothing. The other way round, one slip would tag every line there is.
 //   - `when.tag` sees the person's tags, rules' tags and the kind, but not guesses. Otherwise a rule
@@ -60,6 +69,38 @@
 //     both count from 1, and then the balances give the order.
 //   - The bank's balance (a line's own, or an upload's) is the one that counts. An email's or a
 //     typed one is compared with it, and stands only while the bank has given none.
+
+// ---- money (§7) ----
+
+// A currency's smallest unit is a hundredth, except in these (ISO 4217). Written out, not asked of
+// Intl: stored amounts rest on it, so it may not differ between a phone and a server.
+const UNITS = { BIF: 0, CLP: 0, DJF: 0, GNF: 0, ISK: 0, JPY: 0, KMF: 0, KRW: 0, PYG: 0, RWF: 0, UGX: 0, VND: 0, VUV: 0, XAF: 0, XOF: 0, XPF: 0,
+  BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3 };
+export const decimals = currency => Object.hasOwn(UNITS, currency) ? UNITS[currency] : 2;
+export const SIGNS = { ZAR: "R", GBP: "£", USD: "$", EUR: "€" };
+export const signOf = currency => Object.hasOwn(SIGNS, currency) ? SIGNS[currency] : currency || "";
+
+// An amount as it is written: "R 1 234.50", "−£12.00", "CHF 80.00" (every space a hard one).
+// show: "all" the decimals, "round" to whole units, or "short", which leaves out a zero part.
+export function money(cents, currency, show = "all"){
+  const places = decimals(currency), unit = 10 ** places, sign = signOf(currency);
+  const size = show === "round" ? Math.floor((Math.abs(cents) + unit / 2) / unit) * unit : Math.abs(cents), part = size % unit;
+  const whole = String(Math.floor(size / unit)).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
+  return (cents < 0 ? "−" : "") + sign + (/[A-Z]$/i.test(sign) ? "\u00a0" : "") + whole
+    + (places && show !== "round" && (part || show !== "short") ? "." + String(part).padStart(places, "0") : "");
+}
+
+// Copies: the currency is never written back onto a raw line. `currencyOf` is from an account's id.
+export const withCurrency = (lines, currencyOf) => lines.map(l => ({ ...l, currency: currencyOf(l.account) || "" }));
+// The conditions made before there was a second currency don't say theirs.
+const FIRST = "ZAR";
+export const currencyIn = cond => (cond && cond.currency) || FIRST;
+// Items in piles by currency, in the order of their codes, with a pile for each of `also` even when empty.
+function perCurrency(items, also){
+  const piles = new Map([...also].map(c => [c, []]));
+  for (const i of items){ const c = i.currency || ""; piles.has(c) ? piles.get(c).push(i) : piles.set(c, [i]); }
+  return [...piles].sort(([a], [b]) => cmp(a, b));
+}
 
 // ---- tags and lenses (§5) ----
 
@@ -119,16 +160,17 @@ export function kindOf(line, ann){
   return tag ? { tag, by: ann.tags[tag] } : { tag: line.cents < 0 ? "spending" : "income", by: "sign" };
 }
 
-// What went out and came in, in cents: a transfer is neither, and a refund comes off what went out.
-export function totals(lines, annOf){
+// What went out and came in, a row for each currency: [{ currency, out, in }]. A transfer is neither,
+// and a refund comes off what went out. `currencies` are answered for even when nothing moved.
+export const totals = (lines, annOf, currencies = []) => perCurrency(lines, currencies).map(([currency, own]) => {
   let out = 0, into = 0;
-  for (const l of lines){
+  for (const l of own){
     const { tag } = kindOf(l, annOf(l.id));
     if (tag === "income") into += l.cents;
     else if (tag !== "transfer") out -= l.cents;
   }
-  return { out: out || 0, in: into };
-}
+  return { currency, out: out || 0, in: into };
+});
 
 const tagsIn = (lens, ann) => ann ? lens.tags.filter(t => Object.hasOwn(ann.tags, t)) : [];
 
@@ -144,14 +186,17 @@ export function lensTag(lens, ann){
 export const unsettled = (lens, items, annOf) =>
   items.map(i => ({ id: i.id, tags: tagsIn(lens, annOf(i.id)) })).filter(i => i.tags.length > 1);
 
-// Spending by a lens: a row for each of its tags, in its order, and `none` for the rest, so that the
-// rows and `none` always add up to `cents`. `guessed` is the part of a row that rests on guesses.
-export function totalsBy(lens, lines, annOf){
+// Spending by a lens, for each currency: [{ currency, rows, none, cents }]. A row for each of the
+// lens's tags, in its order, and `none` for the rest, so that the rows and `none` always add up to
+// `cents`. `guessed` is the part of a row that rests on guesses.
+export const totalsBy = (lens, lines, annOf, currencies = []) =>
+  perCurrency(lines.filter(l => typeOf(l) === "line"), currencies).map(([currency, own]) => ({ currency, ...spentBy(lens, own, annOf) }));
+function spentBy(lens, lines, annOf){
   const rows = lens.tags.map(tag => ({ tag, cents: 0, count: 0, guessed: 0 })), none = { cents: 0, count: 0 };
   let cents = 0;
   for (const l of lines){
     const ann = annOf(l.id), kind = kindOf(l, ann);
-    if (typeOf(l) !== "line" || kind.tag !== "spending") continue;
+    if (kind.tag !== "spending") continue;
     const has = lens.id === KIND.id ? kind : lensTag(lens, ann), row = has ? rows.find(r => r.tag === has.tag) : none;
     row.cents += l.cents; row.count++; cents += l.cents;
     if (has && has.by === "guess") row.guessed += l.cents;
@@ -185,7 +230,7 @@ const CONDITIONS = {
   desc: (c, i) => says(c, i.desc),
   from: (c, i) => says(c, i.from),
   subject: (c, i) => says(c, i.subject),
-  cents: (c, i) => sized(c, i.cents),
+  cents: (c, i) => i.currency === currencyIn(c) && sized(c, i.cents),
   dir: (c, i) => c === "out" ? i.cents < 0 : c === "in" && i.cents > 0,
   weekday: (c, i) => [].concat(c).includes(weekdayOf(happened(i))),
   days: (c, i) => happened(i) !== "" && within(c, dayOfMonth(happened(i))),
@@ -276,14 +321,16 @@ export function draftRule(item, tags){
   return text && give.length ? { name: text, on: "line", when: { [field]: { starts: text } }, then: { tags: give, review: true }, enabled: true } : null;
 }
 
-const money = c => `R ${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, " ")}${c % 100 ? "." + String(c % 100).padStart(2, "0") : ""}`;
 const listed = (list, word) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + ` ${word} ` + list[list.length - 1];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const OPS = { is: "is", starts: "starts with", has: "contains" };
 const texts = name => c => listed(given(c).map(([op, t]) => `${name} ${OPS[op] || op} “${t}”`), "and");
 const WORDS = {
   merchant: texts("the merchant"), desc: texts("the description"), from: texts("the sender"), subject: texts("the subject"),
-  cents: ({ min, max }) => "the amount is " + (min == null ? `at most ${money(max)}` : max == null ? `at least ${money(min)}` : min === max ? money(min) : `${money(min)} to ${money(max)}`),
+  cents: c => {
+    const { min, max } = c, say = n => money(n, currencyIn(c), "short");
+    return "the amount is " + (min == null ? `at most ${say(max)}` : max == null ? `at least ${say(min)}` : min === max ? say(min) : `${say(min)} to ${say(max)}`);
+  },
   dir: c => `money goes ${c}`,
   weekday: c => `it is a ${listed([].concat(c).map(d => DAYS[d]), "or")}`,
   days: c => c.from === c.to ? `it is day ${c.from} of the month` : `it is day ${c.from} to ${c.to} of the month`,
@@ -337,7 +384,7 @@ export function question(item, ann, { lenses, rules = [], alike = [], annOf }){
 // order that goes off late is still that debit order. More than one is a question for the queue.
 export const matchExpected = (line, ann, expected) => expected.filter(e => e.active !== false
   && (!e.account || e.account === line.account)
-  && (!given(e.cents).length || sized(e.cents, line.cents))
+  && (!given(e.cents).length || (e.account || line.currency === currencyIn(e.cents)) && sized(e.cents, line.cents))
   && matches(e.when, line, ann)).map(e => e.id);
 
 // ---- flows and state (§7) ----

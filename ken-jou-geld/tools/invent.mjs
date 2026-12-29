@@ -5,7 +5,7 @@
 //
 //   node ken-jou-geld/tools/invent.mjs                  → shared/proofs/seeds/ken-jou-geld-mock.json
 //   node ken-jou-geld/tools/invent.mjs --today          the same, ending today: for trying the app
-//   node ken-jou-geld/tools/invent.mjs --files <dir>    a CSV zip and an OFX zip to upload by hand,
+//   node ken-jou-geld/tools/invent.mjs --files <dir>    a CSV zip and two OFX zips (rand, pounds) to upload,
 //                                                       ending today, into a folder outside the repo
 //
 // Open the seed with: ken-jou-geld/?mock&seed=../shared/proofs/seeds/ken-jou-geld-mock.json
@@ -16,12 +16,15 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chain, readStatement } from "../statement.js";
-import { addTag, blank, rerun, setTag, withStarters } from "../engine.js";
+import { addTag, blank, rerun, setTag, withCurrency, withStarters } from "../engine.js";
 
-export const NUMBER = "10000000001", CARD = "123456*7890";
+export const NUMBER = "10000000001", ABROAD = "20000002", CARD = "123456*7890";
 const END = "2026-12-28", DAY = 86400000;
 const SHOPS = [["PRETEND GROCER", 9000, 90000], ["MADE UP CAFE", 3500, 16000], ["NOWHERE FUEL STOP", 40000, 95000],
   ["FICTION BOOKS", 12000, 45000], ["IMAGINARY PHARMACY", 5000, 38000], ["TILL*EXAMPLE BAKERY", 2500, 9000], ["SAMPLE HARDWARE", 8000, 120000]];
+// The second account, in pounds, at a bank that names itself in its file: OFX only, and plain descriptions.
+const SHOPS_GBP = [["INVENTED RAIL", 280, 1900], ["PRETEND CORNER SHOP", 150, 2400], ["MADE UP TEA ROOM", 320, 1450]];
+export const POUNDS = { currency: "GBP", bank: "Pretend Bank" };
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 // The same numbers every time for one seed (mulberry32), so a failing test fails again.
@@ -55,22 +58,33 @@ export function invent({ end = END, days = 40, seed = 1, opening = 2500000 } = {
   return rows;
 }
 
-const rand = c => (c < 0 ? "-" : "") + Math.floor(Math.abs(c) / 100) + "." + String(Math.abs(c) % 100).padStart(2, "0");
+export function inventPounds({ end = END, days = 24, seed = 2, opening = 90000 } = {}){
+  const roll = dice(seed), rows = [];
+  let balance = opening;
+  for (let i = days - 1; i >= 0; i--){
+    const posted = iso(Date.parse(end) - i * DAY), add = (cents, desc) => { balance += cents; rows.push({ posted, cents, balance, desc }); };
+    if (i === 0 || roll(0, 1)){ const [name, lo, hi] = SHOPS_GBP[roll(0, SHOPS_GBP.length - 1)]; add(-roll(lo, hi), name); }
+    if (i === 12) add(45000, "PAYMENT FROM MADE UP CLIENT");
+  }
+  return rows;
+}
+
+const plain = c => (c < 0 ? "-" : "") + Math.floor(Math.abs(c) / 100) + "." + String(Math.abs(c) % 100).padStart(2, "0");
 // The bank's two files, newest first, as it writes them.
 export function toCsv(rows, number = NUMBER){
-  const last = rand(rows[rows.length - 1].balance);
+  const last = plain(rows[rows.length - 1].balance);
   return ["ACCOUNT TRANSACTION HISTORY", "", "Name:, Invented, Person", `Account:, ${number}, [Pretend]`, `Balance:, ${last}, ${last}`, "",
     "Date, Amount, Balance, Description",
-    ...[...rows].reverse().map(r => `${r.posted.replace(/-/g, "/")}, ${rand(r.cents)}, ${rand(r.balance)}, ${r.desc}`)].join("\n") + "\n";
+    ...[...rows].reverse().map(r => `${r.posted.replace(/-/g, "/")}, ${plain(r.cents)}, ${plain(r.balance)}, ${r.desc}`)].join("\n") + "\n";
 }
-export function toOfx(rows, number = NUMBER){
+export function toOfx(rows, number = NUMBER, { currency = "ZAR", bank = "" } = {}){
   const d = s => s.replace(/-/g, ""), last = rows[rows.length - 1];
   return ["OFXHEADER:100", "DATA:OFXSGML", "VERSION:102", "SECURITY:NONE", "ENCODING:USASCII", "CHARSET:1252", "COMPRESSION:NONE", "OLDFILEUID:NONE", "NEWFILEUID:NONE", "",
-    "<OFX>", "<BANKMSGSRSV1>", "<STMTTRNRS>", "<STMTRS>", "<CURDEF>ZAR", "<BANKACCTFROM>", "<BANKID>000000", `<ACCTID>${number}`, "<ACCTTYPE>CHECKING", "</BANKACCTFROM>",
+    "<OFX>", ...(bank ? ["<SIGNONMSGSRSV1>", "<SONRS>", "<FI>", `<ORG>${bank}`, "<FID>0000", "</FI>", "</SONRS>", "</SIGNONMSGSRSV1>"] : []), "<BANKMSGSRSV1>", "<STMTTRNRS>", "<STMTRS>", `<CURDEF>${currency}`, "<BANKACCTFROM>", "<BANKID>000000", `<ACCTID>${number}`, "<ACCTTYPE>CHECKING", "</BANKACCTFROM>",
     "<BANKTRANLIST>", `<DTSTART>${d(rows[0].posted)}`, `<DTEND>${d(last.posted)}`,
-    ...[...rows].reverse().flatMap((r, i) => ["<STMTTRN>", `<TRNTYPE>${r.cents < 0 ? "DEBIT" : "CREDIT"}`, `<DTPOSTED>${d(r.posted)}`, `<TRNAMT>${rand(r.cents)}`,
+    ...[...rows].reverse().flatMap((r, i) => ["<STMTTRN>", `<TRNTYPE>${r.cents < 0 ? "DEBIT" : "CREDIT"}`, `<DTPOSTED>${d(r.posted)}`, `<TRNAMT>${plain(r.cents)}`,
       `<FITID>INVENTED${String(rows.length - i).padStart(24, "0")}`, `<MEMO>${r.desc.replace(/ {2,}/g, "   ").replace(/&/g, "&amp;")}`, "</STMTTRN>"]),
-    "</BANKTRANLIST>", "<LEDGERBAL>", `<BALAMT>${rand(last.balance)}`, `<DTASOF>${d(last.posted)}`, "</LEDGERBAL>", "</STMTRS>", "</STMTTRNRS>", "</BANKMSGSRSV1>", "</OFX>"].join("\n") + "\n";
+    "</BANKTRANLIST>", "<LEDGERBAL>", `<BALAMT>${plain(last.balance)}`, `<DTASOF>${d(last.posted)}`, "</LEDGERBAL>", "</STMTRS>", "</STMTTRNRS>", "</BANKMSGSRSV1>", "</OFX>"].join("\n") + "\n";
 }
 
 // A zip as the bank packs it: sizes left out of the local header and written after the data.
@@ -95,33 +109,38 @@ export function zip(files){
 // last week already reviewed: by rules where there is one, else by hand. One lens is on trial, filled
 // with guesses.
 export async function mockSeed({ end = END } = {}){
-  const st = await readStatement(Buffer.from(toCsv(invent({ end }))), NUMBER + ".csv");
+  const st = await readStatement(Buffer.from(toCsv(invent({ end }))), NUMBER + ".csv", { currency: "ZAR", bank: "FNB" });
+  const gb = await readStatement(Buffer.from(toOfx(inventPounds({ end }), ABROAD, POUNDS)), ABROAD + ".ofx"), gbUpload = gb.sha256.slice(0, 32);
   const at = Date.parse(end) + 9 * 3600000, upload = st.sha256.slice(0, 32), week = iso(Date.parse(end) - 6 * DAY);
   const TAGS = { "PRETEND GROCER": "groceries", "MADE UP CAFE": "eating out", "TILL*EXAMPLE BAKERY": "eating out", "NOWHERE FUEL STOP": "car" };
   const lens = (id, name, tags, state, asked, order) => ({ id, name, tags, asked, state, builtin: false, order });
   const lenses = [lens("what", "What", ["groceries", "eating out", "car", "home", "health"], "kept", true, 1), lens("who", "Who", ["ann", "ben"], "trial", false, 4)];
   const rule = (id, order, when, tags) => ({ id, name: Object.values(Object.values(when)[0])[0], on: "line", when, then: { tags, review: true }, enabled: true, order, from: { how: "tag", at: at - 20 * DAY } });
   const rules = [rule("cafe", 1, { merchant: { starts: "MADE UP CAFE" } }, ["eating out"]), rule("rent", 2, { desc: { starts: "DEBIT ORDER EXAMPLE LANDLORD" } }, ["home", "recurring"]),
-    rule("card", 3, { desc: { starts: "TRANSFER TO CREDIT CARD" } }, ["transfer"])];
+    rule("card", 3, { desc: { starts: "TRANSFER TO CREDIT CARD" } }, ["transfer"]),
+    rule("fare", 4, { desc: { starts: "INVENTED RAIL" }, cents: { max: 1000, currency: "GBP" } }, ["car"])];
   const all = withStarters(lenses), noted = new Map();
-  for (const l of st.lines){
+  const lines = withCurrency([...st.lines, ...gb.lines], id => id === gb.account.id ? "GBP" : "ZAR");
+  for (const l of lines){
     let a = blank("line");
     if (l.merchant === "PRETEND GROCER") a = setTag(a, l.cents < -50000 ? "ann" : "ben", "guess", all);
-    if (l.posted < week && !/MADE UP CAFE|LANDLORD|^TRANSFER/.test(l.desc)){
+    if (l.posted < week && !/MADE UP CAFE|LANDLORD|^TRANSFER|INVENTED RAIL/.test(l.desc)){
       a = { ...a, status: "reviewed", statusBy: "me" };
       if (TAGS[l.merchant]) a = addTag(a, TAGS[l.merchant], all);
       if (/^REFUND/.test(l.desc)) a = { ...addTag(a, "refund", all), note: "An invented note: the book was a duplicate." };
     }
     if (a.status !== "new" || Object.keys(a.tags).length) noted.set(l.id, a);
   }
-  for (const { id, ann } of rerun(st.lines, id => noted.get(id), rules, all)) noted.set(id, ann);
+  for (const { id, ann } of rerun(lines, id => noted.get(id), rules, all)) noted.set(id, ann);
   const annotations = [...noted].map(([id, a]) => ({ id, ...a }));
   return { app: "ken-jou-geld", mine: {
-    accounts: [st.account],
-    uploads: [{ id: upload, account: st.account.id, at, format: st.format, sha256: st.sha256, lines: st.lines.length, from: st.from, to: st.to, added: st.lines.length, known: 0, chainOk: chain(st.lines).ok }],
-    lines: st.lines.map(l => ({ ...l, upload })),
+    accounts: [st.account, gb.account],
+    uploads: [{ id: upload, account: st.account.id, at, format: st.format, sha256: st.sha256, lines: st.lines.length, from: st.from, to: st.to, added: st.lines.length, known: 0, chainOk: chain(st.lines).ok },
+      { id: gbUpload, account: gb.account.id, at, format: gb.format, sha256: gb.sha256, lines: gb.lines.length, from: gb.from, to: gb.to, added: gb.lines.length, known: 0, chainOk: null }],
+    lines: [...st.lines.map(l => ({ ...l, upload })), ...gb.lines.map(l => ({ ...l, upload: gbUpload }))],
+    balances: [{ id: "invented-pounds", account: gb.account.id, ...gb.closing, source: "upload", ref: gbUpload, after: gb.lines.at(-1).id }],
     annotations, lenses, rules,
-    feeds: [{ id: "statement-" + st.account.id, kind: "statement", account: st.account.id, lastTry: at, lastOk: at, lastError: "" }]
+    feeds: [st, gb].map(({ account: { id } }) => ({ id: "statement-" + id, kind: "statement", account: id, lastTry: at, lastOk: at, lastError: "" }))
   } };
 }
 export const seedText = seed => JSON.stringify(seed, null, 1) + "\n";
@@ -136,7 +155,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href){
     const rows = invent({ end: today });
     fs.writeFileSync(path.join(dir, "invented-csv.zip"), zip({ [NUMBER + ".csv"]: toCsv(rows) }));
     fs.writeFileSync(path.join(dir, "invented-ofx.zip"), zip({ [NUMBER + ".ofx"]: toOfx(rows) }));
-    console.log("Wrote invented-csv.zip and invented-ofx.zip to " + dir);
+    fs.writeFileSync(path.join(dir, "invented-pounds.zip"), zip({ [ABROAD + ".ofx"]: toOfx(inventPounds({ end: today }), ABROAD, POUNDS) }));
+    console.log("Wrote invented-csv.zip, invented-ofx.zip and invented-pounds.zip to " + dir);
   } else {
     fs.writeFileSync(SEED, seedText(await mockSeed(process.argv.includes("--today") ? { end: today } : {})));
     console.log("Wrote " + SEED);

@@ -1,7 +1,7 @@
 # Ken Jou Geld — working doc for the build sessions
 
-**Status (2026-12-29):** Sessions 1 and 2 are built (0.2.0): the store and the upload, then rules, lenses,
-the queue's question and balances. The research, the findings from the first real statement, the
+**Status (2026-12-29):** Sessions 1, 2 and 2b are built (0.3.0): the store and the upload, then rules,
+lenses, the queue's question and balances, then currencies. The research, the findings from the first real statement, the
 reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 3,
 on Kenny's go-ahead.** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
@@ -60,20 +60,14 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
   must read lenses through it. The queue's question, a rule in words and a proposed rule are there too.
 - **Gaps and standings are worked out on reading.** Only the note that settles a gap is stored
   (`gapId`, an annotation `of: "gap"`), so not every annotation belongs to a line.
+- **Lines go into the engine through `withCurrency`** (the app's and the connector's alike): without
+  it no amount condition fits. `totals` and `totalsBy` give a row per currency; name the accounts'
+  currencies to get a zero for one where nothing moved. Every amount shown or spoken is `money()`.
 - **Saving a rule tries it on every line twice:** 0.25 s on the laptop for 3 600 lines and 80 rules.
 
 ## Session 2 — built 2026-12-29, 0.2.0: in the history
 
-## Session 2b — Currencies (small; before a second person or a foreign account)
-
-`SPEC.md` §7 "Currencies". Today the account stores its currency, but two formatters print "R",
-totals add every account together, and the reader names the bank itself.
-
-- [ ] One money formatter that takes the account's currency; the engine's rule wording uses it.
-- [ ] `totals` and `totalsBy` answer per currency; Today and View by show one figure per currency.
-- [ ] A rule's amount condition records its currency and matches only that; tests for both.
-- [ ] A CSV's first upload asks the currency once; the bank's name comes from the file or is asked.
-- [ ] Invented data with two currencies in the mock seed; the upload proof covers a `GBP` OFX.
+## Session 2b — built 2026-12-29, 0.3.0: in the history
 
 ## Session 3 — The connector
 
@@ -121,6 +115,7 @@ totals add every account together, and the reader names the bank itself.
 
 - [ ] Use what the trial found (Owner steps). The script, its `ingest` endpoint and token, the
       heartbeat, rules per sender, linking an email to its line, a disagreement as a queue item.
+      An email's amount needs its `currency` kept too, or no amount condition fits it.
 
 ## Gaps from the mornings
 
@@ -132,7 +127,7 @@ ships, the gap in the app is closed with the version.
 
 ## Parked
 
-Reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; another bank's own CSV reader (OFX works from any bank); sign-in for a second person;
+Correcting an account's bank or currency chosen by mistake; reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; another bank's own CSV reader (OFX works from any bank); sign-in for a second person;
 automatic backups; prices and valuations for investments.
 
 ## Owner steps outstanding

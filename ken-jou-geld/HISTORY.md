@@ -342,3 +342,45 @@ Exchange rates were left out on purpose: they need a feed, and a converted total
 exact than it is. A friend abroad is a separate account holder with their own data, which the
 rules already give them; what they need beyond currency is their bank's file to be readable,
 and OFX is the same from any bank. Built as Session 2b, small, ahead of the connector's tools.
+
+---
+
+*Moved from the plan on 2026-12-29, when it shipped:*
+
+## Session 2b — Currencies (small; before a second person or a foreign account)
+
+`SPEC.md` §7 "Currencies". Today the account stores its currency, but two formatters print "R",
+totals add every account together, and the reader names the bank itself.
+
+- [x] One money formatter that takes the account's currency; the engine's rule wording uses it.
+- [x] `totals` and `totalsBy` answer per currency; Today and View by show one figure per currency.
+- [x] A rule's amount condition records its currency and matches only that; tests for both.
+- [x] A CSV's first upload asks the currency once; the bank's name comes from the file or is asked.
+- [x] Invented data with two currencies in the mock seed; the upload proof covers a `GBP` OFX.
+
+### Session 2b handover (2026-12-29, 0.3.0)
+
+**Built:** all five items. `money()` in `engine.js` is the one formatter, `totals` and `totalsBy`
+answer with a row per currency, an amount condition carries its `currency`, and a new account's
+first file asks for what it does not say. No security rule changed.
+
+**Decided while building** (in `SPEC.md` where it lasts):
+- A raw line does not store a currency; its account does. `withCurrency` puts it on a copy as
+  lines are read, so the engine's functions kept their shape. Passing a lookup to every one of them
+  was the alternative, and one forgotten argument would have added pounds to rand.
+- A line with no known currency totals in a row of its own and fits no amount condition: a visible
+  oddity, not a wrong sum. An upload now writes the account before its lines.
+- FNB's own files name no bank in either format (the OFX has no `ORG`), so the name is asked.
+  An account already stored keeps its name, and its id: the hash still has "fnb" in it, as salt only.
+- Not every currency has hundredths. The few that differ are a table in `engine.js`, not asked of
+  `Intl`, because stored amounts rest on it.
+- Three refusals the plan did not name, all from "never added together": a file in another currency
+  than its account's, an OFX holding several accounts (the reader used to run them together),
+  and a line that says it is in another currency than its file.
+- Currencies are listed in the order of their codes. Putting one first would make it a home currency.
+
+**Left out, on purpose:** changing an account's currency or bank after it is made (Parked). A wrong
+choice today means deleting the data and uploading again.
+
+**Not done:** not tried on Kenny's phone, against real Firestore, or with a real file from a bank
+other than FNB. An account whose bank keeps several currencies under one number is refused for the second.
