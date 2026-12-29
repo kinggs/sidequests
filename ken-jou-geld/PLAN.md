@@ -66,10 +66,12 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 3 — The connector
 
-- [ ] **First, walk the real steps:** a throwaway spike is live (history, "The connector spike"):
-      three tools on fixed, invented figures. Still to do: Kenny tries it on the phone, typed and
-      in voice. If voice cannot reach a custom connector, stop and tell Kenny before building
-      further. Delete the spike function afterwards.
+- [x] **The real steps are walked** (history, "The connector spike"): on Kenny's phone voice
+      reached a custom connector, the card and the write worked. Delete the spike function once
+      the spoken name is tried.
+- [ ] **A spoken name.** Dictation mangles the Afrikaans name, so the connector is added to Claude
+      under a plain English name Kenny picks, and the server's title and tool descriptions carry
+      it too. The app, its id and its address keep their name.
 - [x] The project is on pay-as-you-go (2026-12-29) and old build images are cleaned up after a day.
 - [ ] The function runs in `africa-south1`, beside the database, and answers 405 to anything but POST.
 - [ ] `ken-jou-geld/functions/` with its own `package.json`; `firebase.json` gains a functions
@@ -133,7 +135,7 @@ automatic backups; prices and valuations for investments.
 - **The Gmail trial:** connect Claude's Gmail connector with its write tools blocked, and in a
   chat measure how well sender, Gmail's purchases category and a few words separate financial
   mail from the rest over the last 60 days.
-- **The spike on the phone:** add the connector, then say whether voice reached it, whether a card
-  showed, and whether a write asked first.
+- **The spoken name:** pick it, rename the spike connector in Claude to it and try it in voice;
+  remove that connector once the spike is deleted.
 - **A budget alert:** set a small one in the billing console if the upgrade did not offer it.
 - **The canvas:** share it with whoever should comment; send comments to Claude to act on them.

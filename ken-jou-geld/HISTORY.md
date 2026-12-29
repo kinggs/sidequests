@@ -315,3 +315,15 @@ found one thing the paid plan makes worth doing, scheduled database backups (wan
 `shared/KIT-PLAN.md`, no code), and nothing else yet. The "no paid plan" lines in `AGENTS.md`,
 `shared/KIT.md`, `shared/KIT-PLAN.md`, `shared/CONNECT.md` and `family-tree/PLAN.md` are now out
 of date and await Kenny's restated ruling.
+
+**The phone test (Kenny, 2026-12-29):** all of it worked, and easily. Voice reached the
+connector and spoke the briefing, the card and the pretend write worked through to "nothing was
+stored". That settles the biggest unknown of the design: the morning can be spoken. Kenny did
+not say whether the write asked first; Session 3 checks that on the real tools.
+
+**What did not work was the name.** Dictation turns the Afrikaans words into something else every
+time ("Kenya Health" was one), which Kenny called "super frustrating". He first thought of
+renaming the whole app and then ruled, the same day: "Let's not rename it yet. Maybe we can just
+have some shortcut". So the app keeps its name, and the connector gets a plain English spoken
+name. The name a connector is added under is Kenny's to type in Claude, so this costs no code;
+the server's title and its tool descriptions carry the same words so that Claude matches them.
