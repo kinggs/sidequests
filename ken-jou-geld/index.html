@@ -190,7 +190,7 @@
     matches, money, question, rerun, signOf, standing, tagName, totals, totalsBy, touchedBy, unsettled, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.3.0";
+  const APP_VERSION = "0.4.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -792,7 +792,9 @@
     if (draft){ const b = act("Make a rule from this…", "quiet wide", () => editRule(draft, "tag", l.currency)); b.style.marginTop = "12px"; top.append(b); }
 
     const linked = el("div", "card");
-    linked.append(el("p", "lbl", "Linked"), el("p", "note", "Nothing linked to this line."));
+    // Links are made in a session. What it is linked to may be an email, which this app doesn't load yet.
+    linked.append(el("p", "lbl", "Linked"), ...(a.links.length ? [el("ul", "rows")] : [el("p", "note", "Nothing linked to this line.")]));
+    if (a.links.length) linked.lastChild.append(...a.links.map(id => byId.has(id) ? lineRow(byId.get(id)) : el("li", "empty", "Something that isn't a bank line, such as an email.")));
     out.replaceChildren(raw, top, linked);
   }
 
@@ -907,12 +909,16 @@
 
   // ---- export, import, delete ----
   async function inBatches(ops){ for (let i = 0; i < ops.length; i += STEP) await cloud.batch(ops.slice(i, i + STEP)); }
+  // Each change of a note is kept under it (SPEC.md §8), and nothing lists them but the note: so a
+  // note is written before its changes and deleted after them, and none is ever left out of reach.
+  const changesOf = note => `knowledge/${note}/changes`;
   const rowsOf = async coll => (await cloud.list(mine(coll))).map(({ _updatedAt, ...r }) => r);
 
   async function exportAll(){
     try {
       const all = {};
       for (const c of ALL){ const rows = await rowsOf(c); if (rows.length) all[c] = rows; }
+      for (const n of all.knowledge || []){ const rows = await rowsOf(changesOf(n.id)); if (rows.length) all[changesOf(n.id)] = rows; }
       const url = URL.createObjectURL(new Blob([JSON.stringify({ app: APP_ID, version: APP_VERSION, exportedAt: new Date().toISOString(), mine: all }, null, 1)], { type: "application/json" }));
       const a = el("a");
       a.href = url; a.download = `${APP_ID}-${isoOf(new Date())}.json`;
@@ -920,16 +926,17 @@
       setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
     } catch (e){ toast("Couldn't export: " + failed(e)); }
   }
-  // Raw items that are missing are added; everything else is replaced by id (SPEC.md §7).
+  // Raw items and changes of notes that are missing are added; everything else is replaced by id (SPEC.md §7).
   async function importAll(file){
     let data;
     try { data = JSON.parse(await file.text()); } catch { return toast("That file isn't JSON."); }
     if (!data || data.app !== APP_ID || !data.mine) return toast("That isn't a Ken Jou Geld export.");
     try {
-      const ops = [];
-      for (const c of ALL){
-        const rows = (Array.isArray(data.mine[c]) ? data.mine[c] : []).filter(r => r && typeof r.id === "string" && r.id && !r.id.includes("/"));
-        const have = RAW.includes(c) && rows.length ? new Set((await rowsOf(c)).map(r => r.id)) : new Set();
+      const ops = [], good = c => (Array.isArray(data.mine[c]) ? data.mine[c] : []).filter(r => r && typeof r.id === "string" && r.id && !r.id.includes("/"));
+      const changes = good("knowledge").map(n => changesOf(n.id));
+      for (const c of [...ALL, ...changes]){
+        const rows = good(c), once = RAW.includes(c) || changes.includes(c);
+        const have = once && rows.length ? new Set((await rowsOf(c)).map(r => r.id)) : new Set();
         for (const { id, _updatedAt, ...doc } of rows) if (!have.has(id)){ ops.push({ set: mine(`${c}/${id}`), data: doc }); have.add(id); }
       }
       await inBatches(ops);
@@ -941,6 +948,7 @@
       items: [{ label: "Delete everything", value: "yes", hold: true }] });
     if (yes !== "yes") return;
     try {
+      for (const n of await rowsOf("knowledge")) await inBatches((await rowsOf(changesOf(n.id))).map(r => ({ delete: mine(`${changesOf(n.id)}/${r.id}`) })));
       for (const c of ALL) await inBatches((await rowsOf(c)).map(r => ({ delete: mine(`${c}/${r.id}`) })));
       $("uploadOut").replaceChildren();
       toast("All your data is deleted");

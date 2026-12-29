@@ -144,6 +144,9 @@ const ACCESS = [
   // included. Raw collections are created and deleted, never updated.
   { path: /^sidequests\/ken-jou-geld\/users\/([^/]+)\/([^/]+)(\/[^/]+)?$/, read: (m, u) => m[1] === u.uid,
     write: (m, u, d, was) => m[1] === u.uid && (!was || !d || !["lines", "emails", "balances"].includes(m[2])) },
+  // Each change of a note, under it: added and deleted, never rewritten.
+  { path: /^sidequests\/ken-jou-geld\/users\/([^/]+)\/knowledge\/[^/]+\/changes(\/[^/]+)?$/, read: (m, u) => m[1] === u.uid,
+    write: (m, u, d, was) => m[1] === u.uid && (!was || !d) },
   { path: /^sidequests\/ken-jou-geld(\/|$)/ },
   // The owner reaches the rest of sidequests/, the household people under _shared included.
   { path: /^sidequests(\/|$)/, read: "owner", write: "owner" },

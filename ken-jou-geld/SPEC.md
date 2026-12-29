@@ -182,7 +182,8 @@ lenses/<id>       { name, tags: [tag], asked, state: "trial" | "kept" | "retired
 rules/<id>        { name, on: "line" | "email", when, then, enabled, order,
                     from: { how: "tag" | "hand" | "session", at } }   // shapes of when and then: engine.js, top
 expected/<id>     { name, when, every, days: { from, to }, cents: { min, max }, account, active }
-knowledge/<slug>  { title, markdown, updatedAt, changes: [{ at, why, was }] }   // was: the text replaced
+knowledge/<slug>  { title, markdown, updatedAt }
+knowledge/<slug>/changes/<id>  { at, why, was }   // written once; was: the text replaced
 sessions/<id>     { at, reviewed, rules: [id], notes: [slug], gaps: [id], learned, reflection }
 gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", state: "open" | "planned" | "shipped", version }
 feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError }
@@ -196,8 +197,9 @@ Every document also carries `_updatedAt`, the server's time of its last write; E
 
 Chosen in the connector's build (2026-12-29), where this was silent: a session's `reviewed` is a count; a gap's
 `version` is empty until it ships; a note's first writing is its first change, with an empty `was`.
-**From Session 4** each change of a note is its own document, `knowledge/<slug>/changes/<id>`, and no
-longer in a list inside the note: a document stops at 1 MiB, and a note's whole past would reach it.
+Each change of a note is a document under it, since a document stops at 1 MiB and a note's whole past
+would reach it. A change is written with the note, in one go, and never again. Nothing lists the changes
+but their note, so a note is imported before them and deleted after them.
 
 A balance's `after` is the last line it covers, when it is of that line's own day: a file taken at midday
 is followed by more lines that day. An upload keeps the balance its file ends on when no stored
@@ -264,8 +266,9 @@ statement; for what an account holds, the bank's newest balance; an email outran
 Not built: adjustment entries, pending lines, available against current balance, prices and
 valuations.
 
-**Export** is one JSON file of every collection, under `mine`, in the `?mock&seed=` shape. **Import** adds
-raw items that are missing and replaces the rest by id.
+**Export** is one JSON file of every collection, under `mine`, in the `?mock&seed=` shape; a note's changes
+are under `knowledge/<slug>/changes`. **Import** adds raw items and changes of notes that are missing,
+and replaces the rest by id.
 
 ## 8. Knowledge base and the four learning loops
 
@@ -362,6 +365,7 @@ keeps it everywhere else.
   that uid. Raw collections (`lines`, `emails`, `balances`) can be created and deleted by their owner and
   never updated. `uploads` is not one of them: the app writes an upload once, but an Import can replace it.
   The connector treats it as raw all the same and never writes one (chosen in its build). The generic owner rule skips this app: the admin sees nobody else's money.
+  The changes of a note (§7) have a rule of their own: added and deleted by their owner, never updated.
   Cases first, in `shared/rules-check.mjs`: a stranger, a second person and the admin are each
   refused, and a raw update is refused.
 - **Nothing real in git, ever:** no statement, line, amount, merchant, email or screenshot with
@@ -397,4 +401,4 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
 | 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |
 | 2026-12-29 | A currency per account; totals per currency; no conversion | One currency assumed; exchange rates |
-| 2026-12-29 | Each change of a note is its own document, from Session 4 (the architecture session, for Kenny, who can reverse it) | Every earlier text in one document, which stops at 1 MiB |
+| 2026-12-29 | Each change of a note is its own document (the architecture session, for Kenny, who can reverse it), before the connector's first deploy, so no live note is ever in the old shape | Every earlier text in one document, which stops at 1 MiB; changing it in Session 4 |

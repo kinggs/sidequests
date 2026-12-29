@@ -394,4 +394,13 @@ export const GUARDS = [
   { guard: "Ken Jou Geld: a raw line, email or balance is never updated",
     from: "allow update: if me(uid) && !(coll in ['lines', 'emails', 'balances']);", to: "allow update: if me(uid);",
     red: /changing a raw line, email or balance/ },
+  { guard: "Ken Jou Geld: a note's changes are read only by its account",
+    from: "allow get, list: if me(uid);", to: "allow get, list: if signedIn();", red: /anyone else reading or listing a note's changes/ },
+  { guard: "Ken Jou Geld: a note's changes are added and deleted only by its account",
+    from: "allow create, delete: if me(uid);", to: "allow create, delete: if signedIn();", red: /anyone else adding or deleting a note's changes/ },
+  { guard: "Ken Jou Geld: a change of a note is never rewritten",
+    from: "allow create, delete: if me(uid);", to: "allow create, update, delete: if me(uid);", red: /rewriting a change of a note/ },
+  { guard: "Ken Jou Geld: only a note has anything kept under it",
+    from: "match /sidequests/ken-jou-geld/users/{uid}/knowledge/{note}/changes/{id} {", to: "match /sidequests/ken-jou-geld/users/{uid}/{coll}/{note}/changes/{id} {",
+    red: /anything else kept under a document/ },
 ];

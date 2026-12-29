@@ -2511,3 +2511,46 @@ describe("Ken Jou Geld: someone else's corner", () => {
     }
   });
 });
+
+// Each change of a note is a document of its own under the note: when, why and the text it replaced.
+describe("Ken Jou Geld: a note's changes", () => {
+  const NOTE = KJG + "ann/knowledge/what-matters-now", AT = NOTE + "/changes";
+  const change = { at: 1, why: "invented", was: "the text before" };
+  beforeEach(async () => { await seed(NOTE, { title: "What matters now", markdown: "now" }); await seed(AT + "/c1", change); });
+
+  test("reads, lists, adds and deletes her own, a note and its change landing together", async () => {
+    const db = user("ann");
+    await assertSucceeds(getDoc(doc(db, AT + "/c1")));
+    await assertSucceeds(getDocs(collection(db, AT)));
+    const b = writeBatch(db);
+    b.set(doc(db, NOTE), { title: "What matters now", markdown: "later" });
+    b.set(doc(db, AT + "/c2"), { ...change, at: 2, was: "now" });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(deleteDoc(doc(db, AT + "/c1")));
+  });
+  test("refused: rewriting a change of a note, her own, by any kind of write", async () => {
+    const db = user("ann");
+    await assertFails(updateDoc(doc(db, AT + "/c1"), { was: "something else" }));
+    await assertFails(setDoc(doc(db, AT + "/c1"), { was: "something else" }, { merge: true }));
+    await assertFails(setDoc(doc(db, AT + "/c1"), { ...change, was: "something else" }));
+  });
+  test("refused: anyone else reading or listing a note's changes", async () => {
+    for (const db of [as(STRANGER), user("cat"), as(OWNER), signedOut()]){
+      await assertFails(getDoc(doc(db, AT + "/c1")));
+      await assertFails(getDocs(collection(db, AT)));
+    }
+  });
+  test("refused: anyone else adding or deleting a note's changes", async () => {
+    for (const db of [as(STRANGER), user("cat"), as(OWNER), signedOut()]){
+      await assertFails(setDoc(doc(db, AT + "/c2"), change));
+      await assertFails(deleteDoc(doc(db, AT + "/c1")));
+    }
+  });
+  test("refused: anything else kept under a document, her own included", async () => {
+    const db = user("ann");
+    for (const p of ["knowledge/what-matters-now/other/x", "lines/l1/changes/x", "rules/r1/changes/x", "knowledge/what-matters-now/changes/c1/more/x"]){
+      await assertFails(setDoc(doc(db, KJG + "ann/" + p), change));
+      await assertFails(getDoc(doc(db, KJG + "ann/" + p)));
+    }
+  });
+});

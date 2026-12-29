@@ -356,6 +356,12 @@ service cloud.firestore {
       allow read, create, delete: if me(uid);
       allow update: if me(uid) && !(coll in ['lines', 'emails', 'balances']);
     }
+    // Each change of a note, with the text it replaced (ken-jou-geld/SPEC.md §8). Kept as it was
+    // written: no update, so a note's past can't be rewritten.
+    match /sidequests/ken-jou-geld/users/{uid}/knowledge/{note}/changes/{id} {
+      allow get, list: if me(uid);
+      allow create, delete: if me(uid);
+    }
 
     // A match with no `rated` field is rated: every match before 2.9.0 moved ratings.
     function rated(m) { return m.get('rated', true) == true; }

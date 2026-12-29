@@ -95,6 +95,11 @@ const item = await text(p, "#itemBody");
 const line = (await docs(p, "mock-uid", "lines")).find(l => l.id === a.id);
 ok(item.includes(line.desc.trim()) && /RAW/i.test(item) && /ON TOP/i.test(item) && /LINKED/i.test(item) && /transfer\s*you/.test(item), "One item: raw word for word, what sits on top and who says so, linked");
 await fits(p, "item");
+const other = (await docs(p, "mock-uid", "lines")).find(l => l.id !== line.id).id, annAt = "users/mock-uid/annotations/" + a.id;
+await tryC(p, (c, [at, to]) => c.save(at, { links: [to, "an-email"] }), [annAt, other]); await p.waitForTimeout(200);
+ok(await p.locator("#itemBody .rows .kj-open").count() === 1 && /such as an email/.test(await text(p, "#itemBody")), "what a session linked it to is shown: a line to open, an email in words");
+await fits(p, "item-linked");
+await tryC(p, (c, at) => c.save(at, { links: [] }), annAt); await p.waitForTimeout(200);
 await p.fill("#note", "An invented note"); await p.locator("#itemBody button", { hasText: "Tag…" }).click(); await p.waitForTimeout(350);
 ok(await p.locator('.sheet .chips button[aria-pressed="true"]').count() === 2, "the sheet opens on the line's own tags");
 await p.locator(".sheet .chips button", { hasText: "away" }).click(); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(300);
@@ -125,10 +130,19 @@ ok(await tryC(admin, c => c.list("users/mock-ann/lines")) === "permission-denied
 // ---- Export, Import, Delete ----
 const items = await accountItems(admin);
 ok(["Export", "Import", "Install on this phone", "Delete all my data", "Sign out"].every(i => items.includes(i)), "the account sheet: " + items.join(", "));
+// A note with two changes under it, as the connector leaves one: Notes isn't a screen yet.
+await admin.evaluate(async () => {
+  const { cloud } = await import("../shared/cloud.js"), at = "users/mock-uid/knowledge/what-matters-now";
+  await cloud.batch([{ set: at, data: { title: "What matters now", markdown: "Invented, third", updatedAt: 3 } },
+    { set: at + "/changes/c1", data: { at: 1, why: "to begin", was: "" } }, { set: at + "/changes/c2", data: { at: 2, why: "clearer", was: "Invented, first" } }]);
+});
+ok(await tryC(admin, c => c.patch("users/mock-uid/knowledge/what-matters-now/changes/c1", { was: "x" })) === "permission-denied", "a change of a note can't be rewritten by its own owner");
+ok(await tryC(ann, c => c.list("users/mock-uid/knowledge/what-matters-now/changes")) === "permission-denied", "…nor read by anyone else");
 const before = await store(admin);
 const [dl] = await Promise.all([admin.waitForEvent("download"), account(admin, "Export")]);
 const saved = await dl.path(), json = JSON.parse(fs.readFileSync(saved));
 ok(json.app === "ken-jou-geld" && json.mine.lines.length === rows.length && json.mine.annotations.length === 1, "Export is one file with every collection");
+ok(json.mine["knowledge/what-matters-now/changes"].map(c => c.was).join("|") === "|Invented, first", "…and what a note said before, under its own name");
 await account(admin, "Delete all my data");
 await admin.locator(".sheet button", { hasText: "Hold to delete" }).click(); await admin.waitForTimeout(200);
 ok((await docs(admin, "mock-uid", "lines")).length === rows.length, "a tap on Delete does nothing");
@@ -181,6 +195,7 @@ await Promise.all([(async () => {
 })(), (async () => {
   const { b, ctx } = await browser();
   let p = await tab(ctx, `${K2}?mock=reset&seed=/__seed/export.json`, "seed");
+  ok(Object.keys(await store(p)).filter(k => k.includes("/users/mock-uid/knowledge/what-matters-now/changes/")).length === 2, "a seed brings a note's changes too");
   ok((await docs(p, "mock-uid", "lines")).length === rows.length && await text(p, "#count") === String(rows.length - 1), "an export opens as a ?mock seed");
   p = await tab(ctx, `${K2}?mock=reset&seed=../shared/proofs/seeds/ken-jou-geld-mock.json&as=ben`, "committed seed");
   ok((await docs(p, "mock-ben", "lines")).length > 100 && Number(await text(p, "#count")) > 0, "the committed seed lands in the corner of whoever opens it");
