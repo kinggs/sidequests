@@ -1,7 +1,7 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card, 0.7.0 email (history). The research, the findings from the first real statement, the
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card, 0.7.0 email, 0.8.0 email brought in by Claude (history). The research, the findings from the first real statement, the
 reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: what is open in Session 7
 (Kenny's steps, then a look at real notices); Session 4 once the connector is added (Owner steps).** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
@@ -60,6 +60,7 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
   must read lenses through it. The queue's question, a rule in words and a proposed rule are there too.
 - **Gaps and standings are worked out on reading.** Only the note that settles a gap is stored
   (`gapId`, an annotation `of: "gap"`), so not every annotation belongs to a line.
+- **An email comes in through `takeIn`** (`functions/emails.js`), whichever way. Compare senders with `sameSender`, never as text.
 - **Never store what `mail()` works out** (an email's sort, account, line). Tie and untie with `tieUp` and `untie`.
 - **Half a transfer is never changed alone:** write what `edited`, `pairUp` or `unpair` returns, all of it.
 - **Lines go into the engine through `withCurrency`** (the app's and the connector's alike): without
@@ -96,9 +97,9 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 6 — built 2026-12-29, 0.6.0, connector 0.3.0: in the history
 
-## Session 7 — Gmail: built 2026-12-29, 0.7.0, connector 0.4.0 (history). Still open
+## Session 7 — Gmail: built 2026-12-29, 0.7.0 and 0.8.0, connector 0.5.0 (history). Still open
 
-- [ ] Kenny's steps, below. Then `make deploy-connector`, if `myMoneyIngest` isn't deployed yet.
+- [ ] Kenny tries Claude's way in (Owner steps): does the search find the mail, are times and labels as expected?
 - [ ] On the first real day, counts only: does Gmail give the snippet, are the notices read, do they find their lines?
 - [ ] Debit orders come as a digest that is cut off: decide with a real week whether its link is enough.
 
@@ -124,7 +125,8 @@ automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices 
 - **The phone's browser:** in online banking there (not the app, which exports no data), try Statements,
   Interim Statements, Export, and say which formats it offers.
 - **The bank's notices:** lower the smallest amount that sends one, if the bank's app has such a setting.
-- **The email feed:** `node ken-jou-geld/tools/ingest-secret.mjs`, then `make deploy-connector`, then the seven steps in `ken-jou-geld/gmail/README.md`.
+- **The email feed:** in a chat with Gmail and My Money, "Bring in my bank emails, then brief me on my money". For one that runs by
+  itself, the seven steps in `ken-jou-geld/gmail/README.md`. Paste `RITUAL.md` into the Project again.
 - **The connector:** add it in Claude as "My Money" (the address: `ken-jou-geld/functions/README.md`; the token: the file
   named there), remove the spike's, and in voice try the name and see whether a write asks first. The gap that begins
   "TEST ENTRY" is the deploy's own: nothing real, never to be copied here.

@@ -12,6 +12,8 @@ export function day(iso){
 // Johannesburg, and a session before breakfast would open on the day before.
 const ZONED = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit" });
 export const dayOf = ms => ZONED.format(ms);
+const TIMED = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit" });
+export const clock = ms => `${day(dayOf(ms))} at ${TIMED.format(ms)}`;
 export const daysBefore = (iso, n) => new Date(Date.parse(iso) - n * 86400000).toISOString().slice(0, 10);
 export const flat = s => String(s ?? "").replace(/\s+/g, " ").trim();
 export const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;

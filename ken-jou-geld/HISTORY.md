@@ -732,3 +732,42 @@ consent screen's exact words were not seen.
 **Tested:** the reader, the engine and the script under `node --test`; the function on the emulator, with a second person's tokens at both doors;
 `shared/proofs/ken-jou-geld-email.mjs`, 53 checks. Guards were taken out one at a time in a copy: 17 in the functions, 14 in the script, 19
 in the app. One got past at first (a rule made in the app not kept on older emails), and has a check now.
+
+---
+
+## A second way in for email: Claude fetches it (2026-12-29, 0.8.0, connector 0.5.0)
+
+**Why.** Kenny, on being given the script's nine set-up steps: "It feels like it went from really simple into super complicated." He asked what a
+friend would have to set up. A pasted script is a hard ask of a second person; connecting Gmail in Claude is one click and Google's own
+read-only consent. He chose both, the script for a feed that runs by itself and this for one that needs nothing.
+
+**What was built:** `email_search` and `add_emails` on `myMoney`; `emails.js`, the one path both ways take, with the filter now on the
+server as well as in the script; which way the mail came and how far it is in, on the heartbeat; the row on Today; the ritual's part before
+the briefing and its monthly check (`SPEC.md` §3, §9, §10). `shared/firestore.rules` didn't change.
+
+**Found while building:**
+- Gmail's connector says it leaves out the dots before the @ in the addresses it returns. An account's notices are held by sender and number, so one
+  bank would have been two, and naming the account by one way would have left the other's notices apart. Senders are compared without those
+  dots now, in the engine, the filter and the script. That is why `engine.js` and `Code.gs` changed.
+- The three-hour warning would have been on every afternoon for someone with no script. Silence between chats is no fault, so it is the script's only.
+- A search gives newest first. Stopping halfway and calling it done would have left a hole that nobody would see. So the mail is gone through
+  in pieces of two days, oldest first, and the feed moves on only from a piece that was finished and could all be read.
+- The last piece of the fortnight ended a moment before "now" and was said to have more after it. A test caught it.
+- Two guards had no case that noticed them gone at first: a search ending in the future, and fetching while the script is running.
+
+**Chosen in the build, all open to change:**
+- What to search for is a small tool of its own and not part of `briefing`. The mail comes first, and the briefing would have had to be read twice.
+- A search is by whole domain for a sender the person has settled, since the dots can't be relied on there either; not at the big public mail hosts.
+- Labels aren't handed over, only the category, with "sent" for the person's own mail.
+- A time without its zone isn't guessed: that email is counted as unreadable and asked for again.
+- When the script and Claude have both been used, the heartbeat tells of the last one only. If the script stops while Claude fetches each morning,
+  Today shows Claude's name and doesn't warn about the script: the mail is in. Google emails the person about a failing script.
+- Ten emails a day is an estimate. Nobody's mail was counted, and none was read for this.
+
+**Not known until the first real try:** the time format, the labels and the five messages a conversation are from Google's documents. That a search by
+seconds works is documented for Gmail itself and not for its connector: if the first fetch finds nothing at all, look there first. Nor is it known whether
+a chat needs the connector refreshed to see the new tools, how long a fetch takes by voice, or whether Claude keeps quiet about it.
+
+**Tested:** the connector's tests on the emulator, 84, with ten new ones; the script's filter and the server's held to one answer over a
+table of cases; `shared/proofs/ken-jou-geld-email.mjs`, 59 checks. 31 guards were taken out one at a time in a copy, 27 in the functions and the engine
+and 4 in the app, and each turned a case red.

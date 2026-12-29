@@ -785,3 +785,24 @@ test("sorting by hand proposes a rule about the sender, which leaves a bill in t
   assert.equal(E.question(e, null, { lenses: [E.MAIL], annOf: annOf() }).lens.id, "mail");
   assert.equal(E.likeness(e), E.likeness(other("f", "2031-05-11", 1, { from: "BILLS@lantern.example" })));
 });
+test("the email feed: hours of silence are the script's fault and never a chat's, and a chat not finished says how far it is", () => {
+  const now = 1e12, h = 3600000;
+  assert.deepEqual(E.mailFeed({ lastOk: now - h }, now), { chat: false, quiet: false, upTo: null });
+  assert.deepEqual(E.mailFeed({ via: "script", lastOk: now - 4 * h, reached: now - 4 * h }, now), { chat: false, quiet: true, upTo: null });
+  assert.deepEqual(E.mailFeed({}, now), { chat: false, quiet: true, upTo: null });
+  assert.deepEqual(E.mailFeed({ via: "chat", lastOk: now - 90 * h, reached: now - 90 * h - 60000 }, now), { chat: true, quiet: false, upTo: null });
+  assert.deepEqual(E.mailFeed({ via: "chat", lastOk: now, reached: now - 50 * h }, now), { chat: true, quiet: false, upTo: now - 50 * h });
+});
+test("the dots before an address's @ never tell two senders apart, and what is after it always does", () => {
+  const dotted = email("d1", { from: "Lantern <my.bills@lantern.example>" }), bare = email("d2", { from: "mybills@lantern.example" }), other = email("d3", { from: "mybills@lanternexample" });
+  assert.equal(E.likeness(dotted), E.likeness(bare)); assert.notEqual(E.likeness(bare), E.likeness(other));
+  assert.ok(E.sameSender(dotted.from, bare.from) && !E.sameSender(bare.from, other.from));
+  for (const from of ["my.bills@lantern.example", "mybills@lantern.example"]){
+    for (const op of ["has", "is"]) assert.ok(E.matches({ from: { [op]: from } }, bare), op + " " + from);
+    assert.ok(E.matches({ from: { has: from } }, dotted) && !E.matches({ from: { has: from } }, other));
+    const accounts = new Map([["a1", { notices: [{ from, tail: "0001" }] }]]);
+    assert.deepEqual([dotted, bare, other].map(e => E.accountOf({ ...e, tail: "0001" }, accounts)), ["a1", "a1", ""]);
+  }
+  assert.ok(!E.matches({ from: { has: "" } }, bare) && !E.matches({ from: {} }, bare));
+  assert.equal(E.draftRule(dotted, ["bill"]).when.from.has, "my.bills@lantern.example");
+});

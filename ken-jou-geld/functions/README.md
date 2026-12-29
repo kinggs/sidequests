@@ -2,14 +2,18 @@
 
 `myMoney` is the connector: it lets Claude work through a person's own Ken Jou Geld data in a session,
 by voice too. What it is for and what each tool does: `ken-jou-geld/SPEC.md` §9. `myMoneyIngest` is the
-email feed's way in (§3): the script in the person's Gmail posts to it ([`../gmail/README.md`](../gmail/README.md)).
+email feed's way in (§3) for the script in the person's Gmail ([`../gmail/README.md`](../gmail/README.md)). Claude can bring the mail in too,
+through `myMoney`; both ways run `emails.js`.
 This file is how the two are built, tested, set up and deployed.
 
 | File | What it is |
 |---|---|
 | `index.js` | The wiring of both: `africa-south1`, two instances at most, a secret each, the database |
 | `connector.js` | One request in, one answer out: sign-in, then POST only, then the tools |
-| `ingest.js` | The same for emails: what is kept of each, and what the script should look for next |
+| `ingest.js` | The same for the script's emails |
+| `emails.js` | **The one path every email takes, from the script or from Claude:** what is kept, its id, the heartbeat, the next search |
+| `filter.js` | What counts as financial, as a test and as a Gmail search |
+| `fetching.js` | The two tools for Claude's way in: `email_search`, `add_emails` |
 | `notice.js` | Reads an email's subject and snippet: a reader for each bank's notices, and an amount and a due date elsewhere |
 | `auth.js` | Whose token is this? |
 | `store.js` | **The only way to the data, and the only guard on it** |
@@ -28,12 +32,13 @@ The Admin SDK walks past `shared/firestore.rules`, so nothing but `store.js` sta
 token and somebody else's money. Every path is built from the uid the token maps to. There is no
 delete. `lines`, `balances`, `emails` and `uploads` are never written, and neither is any
 collection that is not on `WRITABLE`. A note changes only through `keepNote`, which stores what it said
-before in the same transaction. A tool is handed a store and never the database. A new tool
+before in the same transaction. A tool is handed a store (`email_search` and `add_emails` an inbox) and never the database. A new tool
 that writes somewhere new adds that collection to `WRITABLE` and its cases to the tests, in the
 same commit.
 
-`myMoneyIngest` is handed another store, `inboxFor`, with three things to call: add emails that aren't there yet
-(each with the balance it carries), say the feed is alive, and make the filter. It hands no document back. Its token
+`myMoneyIngest` is handed another store, `inboxFor`, with four things to call: add emails that aren't there yet
+(each with the balance it carries), say the feed is alive, ask when it last was, and make the filter. It hands no document back,
+and it is the only way an email is ever written, by the connector's `add_emails` as well. Its token
 isn't in the connector's map, nor the connector's in its own, so a token found in the script opens nothing that reads.
 
 ## Test
@@ -89,8 +94,8 @@ this too**, not only a push. The address stays the same. Never from CI: see `SPE
 
 ## Adding to it
 
-- **What counts as financial** is `WORDS` in `ingest.js` and the person's own rules about emails. The script takes both
-  from the answer to its next request, so neither ever means pasting it again.
+- **What counts as financial** is `WORDS` in `filter.js` and the person's own rules about emails. The script takes both
+  from the answer to its next request, and Claude from `email_search`, so neither ever means pasting anything again.
 - **Another bank's notices:** a reader in `notice.js`, with invented examples in `../notice.test.mjs`. An email already
   stored isn't read again: raw is written once.
 - The versions are exact pins. `zod` is pinned at the version the MCP package already brings.

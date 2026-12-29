@@ -28,7 +28,8 @@ const { RAW, WRITABLE, inboxFor, storeFor } = await import("./store.js");
 const { readTokenMap, whoIs } = await import("./auth.js");
 const { dayOf, daysBefore } = await import("./words.js");
 const { gapId, gaps, withCurrency } = await import("./engine.js");
-const { AT_MOST, WORDS, filterFrom } = await import("./ingest.js");
+const { AT_MOST, WORDS, filterFrom } = await import("./emails.js");
+const { EXCEPT } = await import("./filter.js");
 const db = getFirestore();
 const corner = uid => db.doc(`sidequests/ken-jou-geld/users/${uid}`);
 const ALL = ["accounts", "uploads", "lines", "balances", "emails", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
@@ -147,13 +148,15 @@ describe("what Claude sees", () => {
     assert.equal(res.headers.get("mcp-session-id"), null);
     assert.equal((await res.json()).result.serverInfo.title, "My Money");
   });
-  test("twelve tools, each opening with the spoken name, flagged for what it does, taking no uid or path", async () => {
+  test("fourteen tools, each opening with the spoken name, flagged for what it does, taking no uid or path", async () => {
     const { tools } = (await (await post(ANN, "tools/list")).json()).result;
     assert.deepEqual(Object.fromEntries(tools.map(t => [t.name, t.annotations.readOnlyHint])),
-      { briefing: true, queue: true, find: true, summarise: true, read_note: true,
+      { briefing: true, queue: true, find: true, summarise: true, read_note: true, email_search: true, add_emails: false,
         review: false, save_rule: false, save_lens: false, save_expected: false, save_note: false, note_gap: false, close_session: false });
     // What replaces something says so; what only adds, or keeps what it replaces, says that.
     assert.deepEqual(tools.filter(t => t.annotations.destructiveHint).map(t => t.name).sort(), ["review", "save_expected", "save_lens", "save_rule"]);
+    // Bringing mail in only adds, and a repeat adds nothing: both are true, and tested below.
+    assert.deepEqual((({ readOnlyHint, destructiveHint, idempotentHint }) => [readOnlyHint, destructiveHint, idempotentHint])(tools.find(t => t.name === "add_emails").annotations), [false, false, true]);
     for (const t of tools){
       assert.match(t.description, /^My Money: /);
       if (!t.annotations.readOnlyHint) assert.equal(typeof t.annotations.destructiveHint, "boolean");
@@ -163,7 +166,7 @@ describe("what Claude sees", () => {
   });
   test("the read-only tools write nothing at all", async () => {
     const was = await everything("ann");
-    await ok(ANN, "queue"); await ok(ANN, "find", { text: "grocer" }); await ok(ANN, "read_note"); await ok(ANN, "read_note", { note: "Open questions" });
+    await ok(ANN, "queue"); await ok(ANN, "email_search"); await ok(ANN, "find", { text: "grocer" }); await ok(ANN, "read_note"); await ok(ANN, "read_note", { note: "Open questions" });
     await ok(ANN, "read_note", { note: "What matters now", earlier: true }); await ok(ANN, "briefing"); await ok(ANN, "summarise", { by: ["tag", "weekday"], kind: "all" });
     // Nor do the three that say first what they would do, until they are told to save.
     await ok(ANN, "save_rule", { when: { merchant: { has: "GROCER" } }, then: { tags: ["food"] } });
@@ -288,7 +291,7 @@ describe("nothing is deleted and nothing raw is changed", () => {
   });
   test("no file here deletes, and only the store reaches the database", () => {
     const files = fs.readdirSync(new URL(".", import.meta.url)).filter(f => f.endsWith(".js") && f !== "engine.js");
-    assert.deepEqual(files.sort(), ["auth.js", "changing.js", "common.js", "connector.js", "index.js", "ingest.js", "looking.js", "notes.js", "notice.js", "store.js", "tools.js", "words.js"]);
+    assert.deepEqual(files.sort(), ["auth.js", "changing.js", "common.js", "connector.js", "emails.js", "fetching.js", "filter.js", "index.js", "ingest.js", "looking.js", "notes.js", "notice.js", "store.js", "tools.js", "words.js"]);
     for (const f of files){
       const code = fs.readFileSync(new URL(f, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "");
       assert.doesNotMatch(code, /\.delete\(|recursiveDelete|bulkWriter|\.batch\(/, f);
@@ -849,18 +852,19 @@ describe("the email feed's door", () => {
   });
   test("one odd email never stops the rest", async () => {
     const good = bought("c1c1c1c1c1", recent(1), "10.00", "SHOP");
-    await taken(ANNS_MAIL, [null, 5, "x", {}, { ...good, id: 5 }, { ...good, id: "" }, { ...good, id: "C1C1C1C1C2" }, { ...good, id: "c1c1c1c1c3", at: "today" }, { ...good, id: "c1c1c1c1c4", at: Date.now() + 9e8 }, { id: "c1c1c1c1c5", at: noon(recent(1)) }, good]);
+    await taken(ANNS_MAIL, [null, 5, "x", {}, { ...good, id: 5 }, { ...good, id: "" }, { ...good, id: "C1C1C1C1C2" }, { ...good, id: "c1c1c1c1c3", at: "today" }, { ...good, id: "c1c1c1c1c4", at: Date.now() + 9e8 }, { id: "c1c1c1c1c5", at: noon(recent(1)), subject: "Your invoice" }, good]);
     assert.deepEqual((await corner("ann").collection("emails").get()).docs.map(d => d.id).sort(), ["e1", "mail-c1c1c1c1c1", "mail-c1c1c1c1c5"]);
-    const long = await (await taken(ANNS_MAIL, [{ ...good, id: "c1c1c1c1c6", subject: "s".repeat(2000), snippet: "y".repeat(2000), from: "f".repeat(2000) }]), got("ann", "emails/mail-c1c1c1c1c6"));
+    const long = await (await taken(ANNS_MAIL, [{ ...good, id: "c1c1c1c1c6", subject: "Invoice " + "s".repeat(2000), snippet: "y".repeat(2000), from: "f".repeat(2000) }]), got("ann", "emails/mail-c1c1c1c1c6"));
     assert.deepEqual([long.subject.length, long.snippet.length, long.from.length], [300, 300, 200]);
   });
   test("says when it was heard from, and what went wrong without a word of an email", async () => {
     await taken(ANNS_MAIL, []);
     const fine = await got("ann", "feeds/gmail");
-    assert.deepEqual([fine.kind, fine.account, fine.lastOk, fine.lastError], ["gmail", "", fine.lastTry, ""]);
+    assert.deepEqual([fine.kind, fine.account, fine.lastOk, fine.lastError, fine.via, fine.reached], ["gmail", "", fine.lastTry, "", "script", fine.lastTry]);
     await taken(ANNS_MAIL, [], { error: "gmail" });
     const bad = await got("ann", "feeds/gmail");
     assert.deepEqual([bad.lastOk, bad.lastError], [fine.lastOk, "Gmail could not be searched."]);
+    assert.equal(bad.reached, fine.reached);
     assert.ok(bad.lastTry >= fine.lastTry);
   });
   test("answers with what to look for: the words, the bank's address once an account has it, and rules about emails", async () => {
@@ -871,15 +875,164 @@ describe("the email feed's door", () => {
     const many = filterFrom([], Array.from({ length: 500 }, (_, i) => ({ on: "email", when: { from: { has: `sender-${i}@invented.example` } } })));
     assert.ok(JSON.stringify(many).length <= 8000 && many.senders.length > 50, "it fits in a script's property");
   });
-  test("through its store itself: three things to call, one kind of id, and nothing handed back", async () => {
+  test("through its store itself: four things to call, one kind of id, and nothing handed back", async () => {
     const inbox = inboxFor(db, "ann"), was = await everything("ann");
-    assert.deepEqual(Object.keys(inbox).sort(), ["add", "beat", "filter"]);
+    assert.deepEqual(Object.keys(inbox).sort(), ["add", "beat", "filter", "heard"]);
     for (const uid of ["", null, undefined, "a/b", "..", "ann/lines/l1/x"]) assert.throws(() => inboxFor(db, uid), String(uid));
     for (const id of ["l1", "e1", "b1", "", "..", "mail-a/b", "mail-a/../../ben/lines/x", "../ben", null, 5]) await assert.rejects(async () => inbox.add([{ id, email: { a: 1 }, balance: null }]), String(id));
     for (const email of [{}, { a: undefined }, { a: FieldValue.delete() }, { a: corner("ben") }, null]) await assert.rejects(async () => inbox.add([{ id: "mail-x", email, balance: null }]));
     assert.deepEqual(await everything("ann"), was);
-    assert.equal(await inbox.add([{ id: "mail-x", email: { gmailId: "x" }, balance: null }]), undefined);
-    assert.equal(await inbox.beat(5), undefined);
+    for (const how of [undefined, {}, { via: "post", reached: 1 }, { via: "chat" }, { via: "chat", reached: NaN }, { via: "script", reached: 6 }]) await assert.rejects(async () => inbox.beat(5, how), JSON.stringify(how));
+    assert.deepEqual(await everything("ann"), was);
+    // A count, and the feed's own three facts: no document.
+    assert.equal(await inbox.heard(), null);
+    assert.equal(await inbox.add([{ id: "mail-x", email: { gmailId: "x" }, balance: null }]), 1);
+    assert.equal(await inbox.add([{ id: "mail-x", email: { gmailId: "y" }, balance: null }]), 0);
+    assert.equal(await inbox.beat(5, { via: "chat", reached: 4 }), undefined);
+    assert.deepEqual(await inbox.heard(), { via: "chat", lastOk: 5, reached: 4 });
+  });
+});
+
+// ---- the second way in: Claude hands over what Gmail's own connector found (fetching.js) ----
+
+const HOUR = 3600000, zulu = ms => new Date(ms).toISOString().replace(".000", "");
+// An email of the script's as Claude hands the same one over.
+const asClaude = ({ at, ...e }) => ({ ...e, when: zulu(at) });
+const look = async token => (await ok(token, "email_search")).facts;
+const heard = (uid, over) => put(uid, "feeds/gmail", { kind: "gmail", account: "", lastTry: 1, lastOk: Date.now(), lastError: "", via: "chat", reached: Date.now(), ...over });
+// Hands some over under the search that is due, as if it ended there.
+async function bring(token, emails, more = false){ const { search } = await look(token); return ok(token, "add_emails", { search: search.id, more, emails }); }
+
+describe("emails brought in by Claude", () => {
+  const on = recent(1);
+  const mail = [bought("f1f1f1f1f1", on, "1 234.50", "INVENTED SHOP", { avail: "5 678" }), other("f2f2f2f2f2", on, "Lights <bills@lights.example>", "Your invoice", "R300.00 is due 05/12/2026"),
+    { ...other("f3f3f3f3f3", on, "Shop <hello@shop.example>", "Your receipt"), snippet: "R5.00 " + "y".repeat(400) }];
+  const bare = async uid => { const all = {}; for (const c of ["emails", "balances"]) for (const d of (await corner(uid).collection(c).get()).docs) if (d.id.startsWith("mail-")){ const { _updatedAt, seenAt, ...rest } = d.data(); all[`${c}/${d.id}`] = rest; } return all; };
+
+  test("the same email comes out the same by either way, and one that comes by both is stored once", async () => {
+    await taken(ANNS_MAIL, mail); await bring(BEN, mail.map(asClaude));
+    const script = await bare("ann"), chat = await bare("ben");
+    assert.deepEqual(Object.keys(script).sort(), ["balances/mail-f1f1f1f1f1", "emails/mail-f1f1f1f1f1", "emails/mail-f2f2f2f2f2", "emails/mail-f3f3f3f3f3"]);
+    assert.deepEqual(chat, script);
+    assert.equal(chat["emails/mail-f3f3f3f3f3"].snippet.length, 300);
+    // Now each by the other way too, and one of them saying something else.
+    const raw = [await everything("ann", RAW), await everything("ben", RAW)];
+    await heard("ann", { reached: Date.now() - 24 * HOUR });
+    assert.deepEqual((({ taken, already }) => [taken, already])((await bring(ANN, [...mail, { ...mail[0], subject: "Invoice changed" }].map(asClaude))).facts), [0, 4]);
+    await taken(BENS_MAIL, mail);
+    assert.deepEqual([await everything("ann", RAW), await everything("ben", RAW)], raw);
+  });
+  test("writes the emails, their balances and the heartbeat, and nothing else; answers in counts and no word of an email", async () => {
+    await heard("ann", { reached: Date.now() - 24 * HOUR });
+    const was = await everything("ann"), extra = [other("f4f4f4f4f4", on, "Friend <friend@people.example>", "Lunch at ZEBRAWORD"), { ...other("f5f5f5f5f5", on, "Deals <x@deals.example>", "Invoice ZEBRAWORD"), category: "promotions" }, { ...other("f6f6f6f6f6", on, "me@self.example", "Re: invoice"), category: "SENT" }, { ...other("f7f7f7f7f7", on, "S <s@s.example>", "Invoice"), category: "CATEGORY_UPDATES" }];
+    const { text, facts } = await bring(ANN, [...mail, ...extra].map(asClaude)), now = await everything("ann");
+    assert.deepEqual(Object.keys(now).filter(k => !(k in was)).sort(), ["balances/mail-f1f1f1f1f1", "emails/mail-f1f1f1f1f1", "emails/mail-f2f2f2f2f2", "emails/mail-f3f3f3f3f3", "emails/mail-f7f7f7f7f7"]);
+    assert.deepEqual(Object.keys(was).filter(k => now[k] !== was[k]), ["feeds/gmail"]);
+    assert.equal((await got("ann", "emails/mail-f7f7f7f7f7")).category, "updates");
+    assert.deepEqual([facts.taken, facts.already, facts.notMoney, facts.unread], [4, 0, 3, 0]);
+    assert.match(text, /^4 emails taken, 0 already there, 3 not about money and so not kept\.\nNothing more to fetch/);
+    assert.doesNotMatch(text + JSON.stringify(facts), /ZEBRAWORD|INVENTED|lights|receipt@|5 ?678|1 ?234|f1f1|bank\.example/i);
+    const feed = await got("ann", "feeds/gmail");
+    assert.deepEqual([feed.via, feed.lastError, feed.lastOk], ["chat", "", feed.lastTry]);
+    assert.ok(Date.now() - feed.reached < 60000);
+  });
+  test("a second person's token can't add to the first's corner or read of it", async () => {
+    await attach("ann"); await bring(ANN, mail.map(asClaude));
+    await put("ann", "rules/r9", { name: "x", on: "email", when: { from: { has: "annsecret-lights.example" } }, then: { tags: ["bill"], review: false }, enabled: true, order: 3 });
+    const was = await everything("ann"), { search } = await look(BEN), said = [];
+    const theirs = { ...asClaude(mail[0]), subject: mail[1].subject };
+    for (const id of ["f1f1f1f1f1", "../../ann/emails/x", "mail-f1f1f1f1f1", "users/ann"]) said.push(await ok(BEN, "add_emails", { search: search.id, more: true, emails: [{ ...theirs, id }] }));
+    for (const over of [{ uid: "ann" }, { path: "users/ann" }, { account: "acc1" }]){ await refused(BEN, "add_emails", { search: search.id, more: true, emails: [theirs], ...over }); await refused(BEN, "add_emails", { search: search.id, more: true, emails: [{ ...theirs, ...over }] }); }
+    await refused(BEN, "email_search", { uid: "ann" }); said.push(await ok(BEN, "email_search"));
+    assert.deepEqual(await everything("ann"), was);
+    assert.doesNotMatch(JSON.stringify(said), /ann|bank\.example/i);
+    assert.deepEqual((await corner("ben").collection("emails").get()).docs.map(d => d.id).sort(), ["e1", "mail-f1f1f1f1f1"]);
+    assert.equal((await post(ANNS_MAIL, "tools/call", { name: "add_emails", arguments: { search: search.id, more: false, emails: [] } })).status, 401);
+  });
+  test("refuses more than it should be given, and writes nothing", async () => {
+    const { search: { id: search } } = await look(ANN), one = asClaude(mail[0]), was = await everything("ann");
+    for (const args of [{ emails: Array.from({ length: AT_MOST + 1 }, () => one) }, { emails: [{ ...one, snippet: "x".repeat(1001) }] }, { emails: [{ ...one, subject: "x".repeat(1001) }] }, { emails: [{ ...one, from: "x".repeat(501) }] },
+      { emails: [{ ...one, body: "all of it" }] }, { emails: [{ ...one, category: "x".repeat(41) }] }, { emails: one }, {}, { emails: [], more: undefined }, { emails: [], search: undefined }]) await refused(ANN, "add_emails", { search, more: false, ...args });
+    assert.deepEqual(await everything("ann"), was);
+  });
+  test("one that can't be read is counted, the rest go in, and the feed waits for it", async () => {
+    const { search } = await look(ANN), send = emails => ok(ANN, "add_emails", { search: search.id, more: false, emails });
+    const good = asClaude(mail[0]), { text, facts } = await send([good, { ...good, id: "not one" }, { ...good, id: "f8f8f8f8f8", when: on + "T10:00:00" }, { ...good, id: "f9f9f9f9f9", when: "yesterday" }]);
+    assert.deepEqual([facts.taken, facts.unread, facts.search], [1, 3, null]);
+    assert.match(text, /3 emails couldn't be read: .*Hand those over again/);
+    assert.equal((await got("ann", "feeds/gmail")).reached, search.from - search.from % 1000);
+    assert.equal((await send([{ ...good, id: "f8f8f8f8f8" }, { ...good, id: "f9f9f9f9f9", when: "Sat, 05 Dec 2026 10:00:00 +0200" }])).facts.taken, 2);
+    assert.ok((await got("ann", "feeds/gmail")).reached > search.from);
+  });
+  test("the first search goes back a fortnight, each next one starts where the last ended, and then there is nothing", async () => {
+    const begun = Date.now(), spans = [];
+    let { search, upTo } = await look(ANN);
+    assert.equal(upTo, null);
+    for (let i = 0; search; i++){
+      assert.ok(i < 9, "it never ends");
+      const [, from, to] = /^after:(\d+) before:(\d+) /.exec(search.query).map(Number);
+      assert.equal(search.id, `${from}-${to}`); assert.ok(search.query.includes(EXCEPT));
+      spans.push([from, to, search.last]);
+      ({ search } = (await ok(ANN, "add_emails", { search: search.id, more: false, emails: [] })).facts);
+    }
+    assert.equal(spans.length, 7);
+    assert.ok(Math.abs(spans[0][0] - (begun / 1000 - 14 * 86400)) < 30);
+    for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] <= spans[i - 1][1] - 3599 && spans[i][1] > spans[i - 1][1], "an hour is looked at twice, and no second is missed");
+    assert.deepEqual(spans.map(s => s[2]), [false, false, false, false, false, false, true]);
+    assert.ok(Math.abs(spans.at(-1)[1] - Date.now() / 1000) < 30);
+    assert.match((await ok(ANN, "email_search")).text, /last brought in by Claude in a chat\.\nNothing more to fetch/);
+  });
+  test("a search left half done is given again, and no search leaves a hole", async () => {
+    await heard("ann", { reached: Date.now() - 72 * HOUR });
+    const { search, upTo } = await look(ANN), stay = async () => (await got("ann", "feeds/gmail")).reached;
+    const half = await ok(ANN, "add_emails", { search: search.id, more: true, emails: [asClaude(mail[0])] });
+    assert.match(half.text, /1 email taken.*\nThis search has more/); assert.equal(half.facts.search, null);
+    assert.equal(await stay(), upTo); assert.equal((await look(ANN)).search.id, search.id);
+    // One that starts after what is in, reaches past now, is too long, or is not one at all.
+    const was = await everything("ann"), s = ms => Math.floor(ms / 1000), now = Date.now();
+    for (const id of [`${s(upTo + 1000)}-${s(upTo + HOUR)}`, `${s(now - HOUR)}-${s(now)}`, `${s(upTo - HOUR)}-${s(now + HOUR)}`, `${s(upTo - 90 * HOUR)}-${s(now)}`, `${s(upTo)}-${s(upTo - 1000)}`, "all of it", "1-2", search.query])
+      assert.match((await refused(ANN, "add_emails", { search: id.slice(0, 30), more: false, emails: [asClaude(mail[1])] })).text, /isn't a search My Money gave|Too big|Invalid/i, id);
+    assert.deepEqual(await everything("ann"), was);
+    await heard("ann", { reached: now - 24 * HOUR }); const still = await everything("ann");
+    await refused(ANN, "add_emails", { search: `${s(now - 25 * HOUR)}-${s(now + HOUR)}`, more: false, emails: [asClaude(mail[1])] });
+    assert.deepEqual(await everything("ann"), still);
+    await heard("ann", { reached: upTo });
+    // An older one done again takes nothing back.
+    await ok(ANN, "add_emails", { search: search.id, more: false, emails: [] }); const far = await stay(); assert.ok(far > upTo);
+    await ok(ANN, "add_emails", { search: search.id, more: false, emails: [] }); assert.equal(await stay(), far);
+  });
+  test("with the script running there is nothing to fetch; once it goes quiet Claude carries on from where it stopped", async () => {
+    await taken(ANNS_MAIL, []);
+    assert.match((await ok(ANN, "email_search")).text, /last brought in by the script in Gmail\.\nNothing to fetch: the script in Gmail is running/);
+    const hour = Date.now() - HOUR; await put("ann", "feeds/gmail", { kind: "gmail", account: "", lastTry: hour, lastOk: hour, lastError: "", via: "script", reached: hour });
+    assert.equal((await look(ANN)).search, null);
+    // As it was stored before there were two ways.
+    const then = Date.now() - 5 * HOUR; await put("ann", "feeds/gmail", { kind: "gmail", account: "", lastTry: then, lastOk: then, lastError: "" });
+    const { via, search } = await look(ANN);
+    assert.deepEqual([via, search.from, search.last], ["script", then - HOUR, true]);
+    await bring(ANN, []); assert.equal((await got("ann", "feeds/gmail")).via, "chat");
+    await taken(ANNS_MAIL, []); assert.equal((await got("ann", "feeds/gmail")).via, "script");
+  });
+  test("a sender is the same one with or without the dots Gmail's connector leaves out", async () => {
+    await put("ann", "accounts/acc1", { name: "ANNSECRET BANK cheque 0001", bank: "x", type: "cheque", currency: "ZAR", notices: [{ from: "card.notices@bank.example", tail: "000001" }] });
+    await put("ann", "rules/r9", { name: "x", on: "email", when: { from: { has: "the.lights@power.example" } }, then: { tags: ["bill"], review: false }, enabled: true, order: 3 });
+    await bring(ANN, [{ ...bought("f1f1f1f1f1", on, "10.00", "SHOP", { avail: "900" }), from: "cardnotices@bank.example" }, other("f2f2f2f2f2", on, "thelights@power.example", "Hello from us")].map(asClaude));
+    const { facts } = await ok(ANN, "briefing"), acc = facts.accounts.find(a => a.account.endsWith("0001"));
+    assert.deepEqual([acc.posting?.spent, acc.available?.cents], [1000, 90000]);
+    assert.deepEqual((await ok(ANN, "find", { tag: "bill" })).facts.items.map(i => i.id), ["mail-f2f2f2f2f2", "e1"]);
+    // Only the dots before the @: another domain is another sender.
+    await bring(ANN, []); await heard("ann", { reached: Date.now() - 24 * HOUR });
+    await bring(ANN, [asClaude({ ...bought("f3f3f3f3f3", on, "99.00", "SHOP"), from: "cardnotices@bankexample" })]);
+    assert.equal((await ok(ANN, "briefing")).facts.accounts.find(a => a.account.endsWith("0001")).posting.spent, 1000);
+  });
+  test("the briefing says who brought the mail in and when, and a day without it kindly", async () => {
+    await heard("ann", {}); assert.doesNotMatch((await ok(ANN, "briefing")).text, /mail was last|email feed/);
+    await heard("ann", { lastOk: Date.now() - 30 * HOUR, reached: Date.now() - 30 * HOUR });
+    const { text, facts } = await ok(ANN, "briefing"), feed = facts.feeds.find(f => f.feed === "gmail");
+    assert.match(text, /The mail was last brought in on .*, by Claude, so spending since then may be missing\. With Gmail in this chat, email_search says what to fetch\./);
+    assert.deepEqual([feed.via, feed.stale, feed.upTo], ["chat", true, null]);
+    await heard("ann", { reached: Date.now() - 200 * HOUR });
+    assert.match((await ok(ANN, "briefing")).text, /by Claude, and is in only up to \d+ \w+ \d{4} at \d\d:\d\d, so spending/);
   });
 });
 

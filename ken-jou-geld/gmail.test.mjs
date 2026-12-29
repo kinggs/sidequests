@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { EXCEPT, OUTSIDE, WORDS, filterFrom, queryFor, wants } from "./functions/filter.js";
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 const code = read("gmail/Code.gs"), manifest = JSON.parse(read("gmail/appsscript.json"));
@@ -63,8 +64,8 @@ test("the permission is to read mail, make a request and set a timer: nothing el
 });
 test("no token is in the file, and its first words are words the server looks for", async () => {
   assert.doesNotMatch(code, /[0-9a-f]{32}/i);
-  const server = read("functions/ingest.js"), words = JSON.parse(/WORDS = (\[[\s\S]*?\]);/.exec(server)[1]);
-  assert.deepEqual(account().value("FIRST.words").filter(w => !words.includes(w)), []);
+  const server = read("functions/emails.js");
+  assert.deepEqual(account().value("FIRST.words").filter(w => !WORDS.includes(w)), []);
   assert.equal(account().value("AT_MOST"), Number(/AT_MOST = (\d+)/.exec(server)[1]));
 });
 test("hands over five things about an email and its id, and asks Gmail for no more", () => {
@@ -154,4 +155,38 @@ test("setting up: one timer however often it is run, none with a wrong token, an
   for (const bad of ["", "abc", "Bearer " + TOKEN]){ const o = account({ props: { TOKEN: bad } }); assert.throws(() => o.run("setUp"), /Script Properties, under the name TOKEN/); assert.deepEqual([o.triggers, o.posts], [[], []]); }
   const refused = account({ answer: () => ({ status: 401, body: {} }) });
   assert.throws(() => refused.run("setUp"), /doesn't know this token/); assert.deepEqual(refused.triggers, []);
+});
+
+// ---- the server's half (functions/filter.js), which Claude's way in goes by too ----
+
+test("the script and the server give one answer about every email", () => {
+  const filter = { words: WORDS, senders: [{ from: "first.last@lights.example" }, { from: "shop.example", subject: "your order" }, { from: "old name" }] };
+  const g = account(); g.value("1");
+  const from = ["Lights <first.last@lights.example>", "firstlast@lights.example", "last@lights.example", "firstlast@lightsexample", "Shop <hello@shop.example>", "Old  Name <x@y.example>", ""];
+  const subject = ["Hello", "Your  ORDER is here", "Invoice 44", "your invoices", "R5 t/fer from x", "Billie sings", "Understatement", "Amount due: now", ""];
+  for (const f of from) for (const s of subject) for (const label of ["", "CATEGORY_UPDATES", "CATEGORY_PROMOTIONS", "SENT"]){
+    const mine = wants({ from: f, subject: s, category: label.replace(/^CATEGORY_/, "").toLowerCase() }, filter);
+    const its = g.value(`!OUTSIDE.includes(${JSON.stringify(label)}) && wants(${JSON.stringify({ from: f, subject: s })}, ${JSON.stringify(filter)})`);
+    assert.equal(mine, its, [f, s, label].join(" | "));
+  }
+  assert.equal(wants({ from: from[1], subject: "Hello", category: "" }, filter), true, "with or without the dots");
+  assert.deepEqual(g.value("OUTSIDE").map(l => l.replace(/^CATEGORY_/, "").toLowerCase()).sort(), [...OUTSIDE].sort());
+});
+test("Claude's search leaves out what the script's does, and names every word and sender", () => {
+  const g = account({ props: { UNTIL: String(S - 60) } }); g.run("look");
+  assert.ok(g.asked[0].endsWith(" " + EXCEPT));
+  const { query, left } = queryFor(filterFrom([{ notices: [{ from: "card.notices@bank.example", tail: "1" }] }], [["bills@lights.example"], ["some.one@gmail.com"], ["shop.example", 'your "order" (now)'], ["old name"]]
+    .map(([from, subject]) => ({ on: "email", when: { from: { has: from }, ...(subject && { subject: { has: subject } }) } }))), 100, 200);
+  assert.equal(left, 0);
+  assert.ok(query.startsWith(`after:100 before:200 ${EXCEPT} (subject:(`) && query.endsWith(")"));
+  for (const w of WORDS) assert.ok(query.includes(/ |\//.test(w) ? `"${w}"` : w), w);
+  // By the domain, since the connector's address may have lost its dots; not where that is everybody's.
+  for (const s of [' OR from:"bank.example"', ' OR from:"lights.example"', ' OR from:"some.one@gmail.com"', ' OR (from:"shop.example" subject:"your order now")', ' OR from:"old name"']) assert.ok(query.includes(s), s);
+  assert.doesNotMatch(query, /card\.?notices|bills@/);
+  for (const [open, close] of ["()"]) assert.equal(query.split(open).length, query.split(close).length);
+  assert.equal(query.split('"').length % 2, 1);
+});
+test("a search stays short however many senders there are, and says how many it left out", () => {
+  const { query, left } = queryFor(filterFrom([], Array.from({ length: 300 }, (_, i) => ({ on: "email", when: { from: { has: `x@sender-${i}.example` } } }))), 100, 200);
+  assert.ok(query.length <= 1800 && left > 0 && query.endsWith(")"));
 });

@@ -4,6 +4,9 @@ A small script in the person's own Google account. Every ten minutes it looks at
 Forums, keeps what looks financial, and sends the sender, subject, time, category and Gmail's own snippet of each to
 `myMoneyIngest`. It can read mail and nothing else, and never opens a body. Why it is so: `ken-jou-geld/SPEC.md` §3.
 
+**You may not need it.** Claude can bring the mail in itself, in a chat that has its own Gmail connector and My Money, with nothing more to
+set up (`ken-jou-geld/SPEC.md` §3). This is for a feed that runs by itself all day. Having both is fine: an email that comes by both is stored once.
+
 ## Setting it up, once, on a laptop
 
 The secret and the function come first: `ken-jou-geld/functions/README.md`.
@@ -20,7 +23,7 @@ The secret and the function come first: `ken-jou-geld/functions/README.md`.
    the manifest isn't the one here.
 7. The log says "Set up", how many emails went, and that it looks again every ten minutes.
 
-It worked if Today in the app has an **Email** row under "Statements and email" that says when it was last heard from. The first
+It worked if Today in the app has an **Email** row under "Statements and email" that says the script was last heard from. The first
 look goes back fourteen days.
 
 ## Afterwards

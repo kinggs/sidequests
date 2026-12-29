@@ -96,9 +96,11 @@ function search(from, to, wanted) {
 // A word of the filter as a whole word of the subject, one or more of it; or a sender it names, with the subject it
 // names where it does.
 function wants(email, { words, senders }) {
-  const plain = s => String(s || "").replace(/\s+/g, " ").toLowerCase(), subject = plain(email.subject), from = plain(email.from);
+  const plain = s => String(s || "").replace(/\s+/g, " ").toLowerCase(), subject = plain(email.subject);
+  // The dots before an address's @ never tell two senders apart: the server may have learnt one without them.
+  const undot = s => plain(s).replace(/[^\s<>"@]+(?=@)/g, name => name.replace(/\./g, "")), from = undot(email.from);
   return words.some(w => new RegExp("(^|[^a-z0-9])" + plain(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?([^a-z0-9]|$)").test(subject))
-    || senders.some(s => s.from && from.includes(plain(s.from)) && subject.includes(plain(s.subject)));
+    || senders.some(s => s.from && from.includes(undot(s.from)) && subject.includes(plain(s.subject)));
 }
 
 function post(body) {

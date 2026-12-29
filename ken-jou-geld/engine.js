@@ -228,6 +228,9 @@ function spentBy(lens, lines, annOf){
 
 const tidy = s => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const given = o => Object.entries(o || {}).filter(([, v]) => v !== null && v !== undefined);
+// Gmail's connector for Claude leaves the dots before an address's @ out, and the script in Gmail gives them
+// (§3). So they are never what tells two senders apart. functions/filter.js does the same.
+const undot = s => s.replace(/[^\s<>"@]+(?=@)/g, name => name.replace(/\./g, ""));
 const TEXT = { is: (s, t) => s === t, starts: (s, t) => s.startsWith(t), has: (s, t) => s.includes(t) };
 function says(cond, value){
   const asked = given(cond), s = tidy(value);
@@ -248,7 +251,7 @@ const within = ({ from, to }, day) => from <= to ? day >= from && day <= to : da
 const CONDITIONS = {
   merchant: (c, i) => says(c, i.merchant),
   desc: (c, i) => says(c, i.desc),
-  from: (c, i) => says(c, i.from),
+  from: (c, i) => says(c, i.from) || says(Object.fromEntries(given(c).map(([op, t]) => [op, undot(tidy(t))])), undot(tidy(i.from))),
   subject: (c, i) => says(c, i.subject),
   cents: (c, i) => i.currency === currencyIn(c) && sized(c, i.cents),
   dir: (c, i) => c === "out" ? i.cents < 0 : c === "in" && i.cents > 0,
@@ -333,7 +336,7 @@ function called(item){
   while (words.length > 1 && /\d/.test(words[words.length - 1])) words.pop();
   return { field: "desc", text: words.join(" ") };
 }
-export const likeness = item => { const { field, text } = called(item); return field + ":" + tidy(text); };
+export const likeness = item => { const { field, text } = called(item); return field + ":" + (field === "from" ? undot : String)(tidy(text)); };
 
 // A tag given by hand as a proposed rule: no id and no order until it is saved, or null when there is
 // nothing to propose. It reviews what it tags, or the queue would never shrink. A surprise is
@@ -504,6 +507,13 @@ export function edited(id, ann, annOf){
 // A statement this many days old is said, kindly; the email feed looks every few minutes, so hours without
 // it are worth saying too.
 export const NUDGE = 3, QUIET = 3 * 3600000;
+// How the email feed is doing. `chat`: Claude brought the mail last, and not the script. Hours of silence are a
+// fault of the script's only: between two chats there is nothing to hear. `upTo`: Claude hasn't got to the end
+// yet, and the mail is in up to then.
+export function mailFeed({ via, lastOk, reached }, now){
+  const chat = via === "chat";
+  return { chat, quiet: !chat && !(now - lastOk < QUIET), upTo: chat && lastOk - reached > QUIET ? reached : null };
+}
 
 // One day's lines as steps, oldest first: { id, on, cents, count, balance }. With `seq` each line is
 // a step. Without it the balances give the order: where they form one chain, the day is one step
@@ -600,13 +610,14 @@ export const POSTS = 7, BILLED = 5, REVERSED = 30;   // days: a notice to its li
 export const isNotice = item => typeOf(item) === "email" && item.kind === "notice";
 // The address alone: the name in front of it changes, and anyone may write any name.
 export const addressOf = from => (/<([^<>]+)>\s*$/.exec(String(from ?? "")) || ["", String(from ?? "")])[1].trim().toLowerCase();
+const sender = from => undot(addressOf(from));
+export const sameSender = (a, b) => sender(a) === sender(b);
 
 // Which account a notice is about: the one the person said its sender's number is (`notices` on the account),
 // or "". By the sender as well as the number, or an email from anyone could put money on an account.
 export function accountOf(item, accounts){
   if (!item.tail) return "";
-  const from = addressOf(item.from);
-  for (const [id, a] of accounts) if ((a.notices || []).some(n => n.tail === item.tail && n.from === from)) return id;
+  for (const [id, a] of accounts) if ((a.notices || []).some(n => n.tail === item.tail && sameSender(n.from, item.from))) return id;
   return "";
 }
 // The accounts it might be, for asking: those in its currency, one whose name ends in the same four digits first.
@@ -685,10 +696,10 @@ export function mail({ emails, lines, balances = [], accounts, annOf, rules = []
   // A purchase let go before it posted leaves two notices and no line at all. A reversal names no shop, so it is
   // matched only when a single purchase could be the one.
   const open = notices.filter(x => !x.line && x.ann.status !== "reviewed"), undone = new Map();
-  for (const x of open) if (x.email.what === "purchase") pile(undone, `${addressOf(x.email.from)}|${x.email.tail}|${-x.email.cents}`, x);
+  for (const x of open) if (x.email.what === "purchase") pile(undone, `${sender(x.email.from)}|${x.email.tail}|${-x.email.cents}`, x);
   const reversals = new Map();
   for (const r of open) if (r.email.what === "reversal"){
-    const could = (undone.get(`${addressOf(r.email.from)}|${r.email.tail}|${r.email.cents}`) || []).filter(p => { const d = daysFrom(dayOfEmail(p.email), dayOfEmail(r.email)); return d >= 0 && d <= REVERSED && p.email.at <= r.email.at && (!r.email.card || !p.email.card || r.email.card === p.email.card); });
+    const could = (undone.get(`${sender(r.email.from)}|${r.email.tail}|${r.email.cents}`) || []).filter(p => { const d = daysFrom(dayOfEmail(p.email), dayOfEmail(r.email)); return d >= 0 && d <= REVERSED && p.email.at <= r.email.at && (!r.email.card || !p.email.card || r.email.card === p.email.card); });
     if (could.length === 1) pile(reversals, could[0].email.id, r);
   }
   for (const [id, rs] of reversals) if (rs.length === 1){ const p = of.get(id); p.state = rs[0].state = "reversed"; p.other = rs[0].email.id; rs[0].other = id; }
@@ -717,7 +728,7 @@ export function mail({ emails, lines, balances = [], accounts, annOf, rules = []
     else x.state = x.sort === "confirmation" ? "waiting" : "ask";
     if (x.state === "ask") queue.push(x);
     if (x.sort === "notice" && !x.account && x.ann.status !== "reviewed"){
-      const k = `${addressOf(e.from)}|${e.tail}`, g = unnamed.get(k) || unnamed.set(k, { from: addressOf(e.from), tail: e.tail, currency: e.currency, count: 0, newest: e }).get(k);
+      const k = `${sender(e.from)}|${e.tail}`, g = unnamed.get(k) || unnamed.set(k, { from: addressOf(e.from), tail: e.tail, currency: e.currency, count: 0, newest: e }).get(k);
       g.count++; if (e.at > g.newest.at) g.newest = e;
     }
   }

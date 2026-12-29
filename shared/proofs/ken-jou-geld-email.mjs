@@ -1,9 +1,11 @@
 // Ken Jou Geld, Session 7 (ken-jou-geld/PLAN.md): what the app makes of emails, on invented ones made here
-// and read by the server's own reader (functions/notice.js). Four parts, side by side, each in a browser of its own:
+// and read by the server's own reader (functions/notice.js). Five parts, side by side, each in a browser of its own:
 //   today     whose notices they are is asked once; spent and not yet posted, and the available balance,
 //             stand apart from every total; the line that comes takes its notice; the feeds are said kindly
 //   queue     a notice with no line a week on, an amount that differs, sorting a sender and the rule it offers
 //   item      an email and its line show each other; Not the same is remembered, and an account can let go
+//   claude    the mail brought in by Claude in a chat: which way it came and when, never a warning, and a sender
+//             whose address has lost its dots on that way is still the same one
 //   screens   the new pages, cards and sheets at normal and large text
 //
 //   node shared/proofs/ken-jou-geld-email.mjs
@@ -53,8 +55,11 @@ fs.writeFileSync(file, JSON.stringify(world()));
 const named = [{ from: "notices@bank.example", tail: ONE }], file2 = path.join(dir, "named.json");
 fs.writeFileSync(file2, JSON.stringify(world({ accounts: world().mine.accounts.map(a => a.id === "acc1" ? { ...a, notices: named } : a),
   feeds: [{ id: "statement-acc1", kind: "statement", account: "acc1", lastTry: hours(24), lastOk: hours(24), lastError: "" }, { id: "gmail", kind: "gmail", account: "", lastTry: hours(1), lastOk: hours(5), lastError: "Gmail could not be searched." }] })));
+// The same brought in by Claude: just now, or three days ago with a fortnight only partly done.
+const chat = (name, over) => { const f = path.join(dir, name + ".json"); fs.writeFileSync(f, JSON.stringify(world({ feeds: [{ id: "gmail", kind: "gmail", account: "", lastTry: hours(5), lastOk: hours(5), lastError: "", via: "chat", reached: hours(5), ...over }] }))); return f; };
+const file3 = chat("chat", {}), file4 = chat("half", { lastTry: hours(96), lastOk: hours(96), reached: hours(240) });
 
-const srv = await serve(undefined, { "/__seed/mail.json": file, "/__seed/named.json": file2 }), K = srv.base + "/ken-jou-geld/";
+const srv = await serve(undefined, { "/__seed/mail.json": file, "/__seed/named.json": file2, "/__seed/chat.json": file3, "/__seed/half.json": file4 }), K = srv.base + "/ken-jou-geld/";
 const NEW = K + "?mock=reset&seed=/__seed/mail.json", NAMED = K + "?mock=reset&seed=/__seed/named.json";
 const docs = async (p, coll) => Object.fromEntries(Object.entries(await store(p)).filter(([k]) => k.startsWith(`sidequests/ken-jou-geld/users/mock-uid/${coll}/`)).map(([k, { _updatedAt, ...v }]) => [k.split("/").pop(), v]));
 const raw = async p => JSON.stringify([await docs(p, "lines"), await docs(p, "emails"), await docs(p, "balances")]);
@@ -104,14 +109,14 @@ const onToday = async ctx => {
   ok(/4 emails from the bank.* R 240 See them$/.test((await say(p, "#postingRows li"))), "the line that comes takes its notice by itself: " + await say(p, "#postingRows li"));
   ok(JSON.stringify(await docs(p, "annotations")) === anns, "…and nothing is stored about it");
   const feeds = await say(p, "#feedRows"), warned = await p.locator("#feedRows .kj-wait").count();
-  ok(/4 days ago\. When there's a moment, a new one confirms what the emails say\./.test(feeds) && /Email Last heard from/.test(feeds) && !warned, "a statement four days old is a kind word and no warning, and the email feed says when it was heard from: " + feeds);
+  ok(/4 days ago\. When there's a moment, a new one confirms what the emails say\./.test(feeds) && /Email Last heard from the script in Gmail, \d/.test(feeds) && !warned, "a statement four days old is a kind word and no warning, and the email feed says when it was heard from: " + feeds);
   await C(p, (cloud, id) => cloud.batch([{ delete: `users/${cloud.user.uid}/lines/${id}` }]), "n1"); await p.waitForTimeout(200);
   ok(await raw(p) === was, "no email, line or balance was changed by any of it");
 };
 const queue = async ctx => {
   const p = await tab(ctx, NAMED, "queue"), was = await raw(p), left = await count(p);
   const feeds = await say(p, "#feedRows");
-  ok(/Quiet: last heard from/.test(feeds) && /last try failed: Gmail could not be searched/i.test(feeds) && !/When there's a moment/.test(feeds), "an email feed five hours silent is said, with its trouble, and a statement from yesterday isn't mentioned: " + feeds);
+  ok(/Quiet: last heard from the script in Gmail, /.test(feeds) && /last try failed: Gmail could not be searched/i.test(feeds) && !/When there's a moment/.test(feeds), "an email feed five hours silent is said, with its trouble, and a statement from yesterday isn't mentioned: " + feeds);
   await tabTo(p, "queue");
   ok(/It fell away/.test(await card(p, "Pretend Kiosk").innerText()) && /a week past it/.test(await card(p, "Pretend Kiosk").innerText()), "a notice no line came for asks once whether it fell away");
   ok(/another one than they reserved/.test(await card(p, "Invented Diner").innerText()) && await card(p, "Invented Diner").locator(".kj-half").count() === 1, "one whose amount differs offers the line of the same shop, and only that");
@@ -179,6 +184,21 @@ const item = async ctx => {
   ok(eq((await docs(p, "accounts")).acc2.notices, [{ from: "notices@bank.example", tail: TWO }]), "any account can be chosen by hand");
   ok(await raw(p) === was, "no email, line or balance was changed by any of it");
 };
+const claude = async ctx => {
+  const p = await tab(ctx, K + "?mock=reset&seed=/__seed/chat.json", "claude"), was = await raw(p), feed = () => say(p, "#feedRows");
+  ok(/^Email Last brought in by Claude, \d+ \w+(?: \d{4})?, \d\d:\d\d\.$/.test(await feed()) && !(await p.locator("#feedRows .kj-wait").count()), "mail Claude brought in five hours ago is said with its way and its time, and is no warning: " + await feed());
+  // One more notice from the same bank as the connector gives its address, and the account is named from it.
+  const { id, ...one } = emails.find(e => e.gmailId === "a1");
+  await C(p, (cloud, rows) => cloud.batch(rows.map(([id, data]) => ({ set: `users/${cloud.user.uid}/${id}`, data }))), [["emails/mail-b1", { ...one, gmailId: "b1", from: "not.ices@bank.example", seenAt: one.at + 1, at: one.at + 1 }]]); await p.waitForTimeout(300);
+  ok(/9 emails from the bank about one ending 0001/.test(await say(p, "#postingRows")), "an address with a dot more is no second bank: " + await say(p, "#postingRows"));
+  await p.locator("#postingRows .kj-open", { hasText: "0001" }).click(); await p.waitForTimeout(300); await p.locator(".sheet button.primary").click(); await p.waitForTimeout(400);
+  ok(/FNB cheque 0001 6 emails from the bank/.test(await say(p, "#postingRows")) && !/ending 0001/.test(await say(p, "#postingRows")), "…and naming the account once settles both: " + await say(p, "#postingRows"));
+  await C(p, cloud => cloud.batch([{ delete: `users/${cloud.user.uid}/emails/mail-b1` }])); await p.waitForTimeout(200);
+  ok(await raw(p) === was, "no email, line or balance was changed by any of it");
+  const q = await tab(ctx, K + "?mock=reset&seed=/__seed/half.json", "claude2"), half = await say(q, "#feedRows");
+  ok(/Last brought in by Claude, .*, 4 days ago\. The mail is in up to \d+ \w+.* so far\. Ask Claude to bring in the rest\.$/.test(half) && !(await q.locator("#feedRows .kj-wait").count()), "days without it, or a fortnight half done, is a kind word that says how far it is: " + half);
+  await q.setViewportSize({ width: 360, height: 640 }); await q.addStyleTag({ content: "html{font-size:150%}" }); await q.waitForTimeout(150); await q.locator("#feedRows").scrollIntoViewIfNeeded(); await fits(q, "large-feed-claude");
+};
 const screens = async ctx => {
   const p = await tab(ctx, NEW, "screens");
   await p.setViewportSize({ width: 360, height: 640 }); await p.addStyleTag({ content: "html{font-size:150%}" }); await p.waitForTimeout(150);
@@ -191,6 +211,6 @@ const screens = async ctx => {
   await card(p, "Invented Diner").locator(".kj-open").click(); await p.waitForTimeout(250); await fits(p, "large-email");
   await tabTo(p, "today"); await p.locator("#standRows .kj-open").first().click(); await p.waitForTimeout(300); await fits(p, "large-account");
 };
-await Promise.all([onToday, queue, item, screens].map(inBrowser));
+await Promise.all([onToday, queue, item, claude, screens].map(inBrowser));
 srv.close(); fs.rmSync(dir, { recursive: true, force: true });
 summary();

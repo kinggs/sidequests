@@ -1,9 +1,9 @@
 // The tools that only read: briefing, queue, find, summarise (SPEC.md §9).
 
-import { KIND, MAIL, NUDGE, QUIET, accountOf, gapId, gaps, holds, isNew, kindOf, lensTag, likeness, money, question, standing, tagName, totals, transfers } from "./engine.js";
+import { KIND, MAIL, NUDGE, accountOf, gapId, gaps, holds, isNew, kindOf, lensTag, likeness, mailFeed, money, question, standing, tagName, totals, transfers } from "./engine.js";
 import { accountName, accountsOf, answer, currenciesOf, everything, inForce, lensesOf, mapOf, named, pickAccounts, priced, stop, typesOf } from "./common.js";
 import { notesOf, starting } from "./notes.js";
-import { byMatch, count, day, dayOf, daysBefore, describe, describeGap, flat, say, sayGap } from "./words.js";
+import { byMatch, clock, count, day, dayOf, daysBefore, describe, describeGap, flat, say, sayGap } from "./words.js";
 
 const PAGE = 200;            // documents asked for at a time when walking back through the days
 const LOOK_BACK = 365;       // days a search goes back when it isn't told how far
@@ -223,7 +223,7 @@ export async function briefing(store){
   const apart = post.apart.map(g => ({ number: g.tail, notices: g.count, newest: g.newest.on }));
   const standSay = s => { const { cents, word } = holds(s.type, s.cents), sum = money(cents, s.currency); return word === "owed" ? `${sum} is owed on ${s.account}` : word === "in credit" ? `${s.account} is ${sum} in credit` : word ? `Nothing is owed on ${s.account}` : `${s.account} stands at ${sum}`; };
   const health = feeds.map(f => ({ feed: f.kind, account: f.account ? name(f.account) : "", lastOk: f.lastOk || null, days: f.lastOk ? Math.round((Date.parse(dayOf(now)) - Date.parse(dayOf(f.lastOk))) / 86400000) : null, error: flat(f.lastError) }))
-    .map(f => ({ ...f, stale: !f.lastOk || (f.feed === "gmail" ? now - f.lastOk > QUIET : f.days >= NUDGE) }));
+    .map((f, i) => { if (f.feed !== "gmail") return { ...f, stale: !f.lastOk || f.days >= NUDGE }; const { chat, quiet, upTo } = mailFeed(feeds[i], now); return { ...f, via: chat ? "chat" : "script", upTo, stale: quiet || chat && (f.days > 0 || upTo !== null) }; });
   const matters = notes.find(n => n.id === "what-matters-now"), on = inForce(lenses).map(l => ({ lens: l.id, name: flat(l.name), state: l.state, asked: Boolean(l.asked), tags: l.tags }));
   const met = sessions[0] ? dayOf(sessions[0].at) : null, reflected = sessions.find(s => flat(s.reflection)), thought = reflected ? dayOf(reflected.at) : null;
   const facts = { today: dayOf(now), queue: left, since: { from, lines: since.length, byRule, matched: byMatched, moved, newestLine: last || null }, accounts: stands, unnamedAccounts: apart, feeds: health,
@@ -231,7 +231,8 @@ export async function briefing(store){
 
   const old = health.filter(f => f.stale || f.error);
   // A statement a few days old is the plan and not a fault, so it is said as a reminder.
-  const healthSay = f => f.feed === "gmail" ? (f.stale ? `The email feed ${f.lastOk ? `was last heard from on ${day(dayOf(f.lastOk))}` : "has never got through"}, so spending since then may be missing.` : "The email feed is running, though its last look had trouble.")
+  const toFetch = "With Gmail in this chat, email_search says what to fetch.", healthSay = f => f.via === "chat" ? (f.stale ? `The mail was last brought in on ${day(dayOf(f.lastOk))}, by Claude${f.upTo ? `, and is in only up to ${clock(f.upTo)}` : ""}, so spending since then may be missing. ${toFetch}` : "The mail is in.")
+    : f.feed === "gmail" ? (f.stale ? `The email feed ${f.lastOk ? `was last heard from on ${day(dayOf(f.lastOk))}` : "has never got through"}, so spending since then may be missing. ${toFetch}` : "The email feed is running, though its last look had trouble.")
     : f.days === null ? `No statement for ${f.account || f.feed} has come in yet.` : f.stale ? `It's been ${count(f.days, "day")} since a statement for ${f.account || f.feed}. When there is a moment, a new one confirms what the emails say.` : `The statement for ${f.account || f.feed} is up to date.`;
   return answer([
     ...(lines.length ? [] : ["No statement has been uploaded yet: that is done in the app."]),

@@ -17,9 +17,11 @@
 //   await store.changes(note, { limit, before }) // a note's changes, newest first
 //   await store.countChanges(note)
 //
-//   const inbox = inboxFor(db, uid);             // the email feed's door (ingest.js), and all it opens
-//   await inbox.add([{ id, email, balance }])    // what isn't here yet; one that is stays as it is
-//   await inbox.beat(at, error)                  // the feed was heard from, and what went wrong if anything
+//   const inbox = inboxFor(db, uid);             // the email feed's door (emails.js), and all it opens
+//   await inbox.add([{ id, email, balance }])    // what isn't here yet; one that is stays as it is. How many were added
+//   await inbox.beat(at, { via, reached, error })   // the feed was heard from: by the script or in a chat, how far
+//                                                // the mail is in, or what went wrong
+//   await inbox.heard()                          // { via, lastOk, reached }, or null when it never was
 //   await inbox.filter((accounts, rules) => …)   // what to look for, from what the person has settled
 //
 // What it holds to, whatever a tool asks:
@@ -31,7 +33,8 @@
 //   - A note changes only through keepNote, which stores the text it replaced in the same
 //     transaction, so no tool can lose what a note said. A change, once there, is never written again.
 //   - The two doors share nothing but the corner. storeFor can't write an email; inboxFor can write one
-//     that is new, the balance under the same id, and feeds/gmail, and hands no document back.
+//     that is new, the balance under the same id, and feeds/gmail, and hands no document back. The script's
+//     function is given inboxFor alone. The connector has both, and only fetching.js is handed the inbox.
 
 import { randomUUID } from "node:crypto";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
@@ -171,26 +174,35 @@ export function storeFor(db, uid){
 
 export function inboxFor(db, uid){
   const corner = cornerOf(db, uid), ref = (coll, id) => isSegment(id) && id.startsWith("mail-") ? corner.collection(coll).doc(id) : refuse("That is not an email's id.");
+  const feed = corner.collection("feeds").doc("gmail");
+  // A heartbeat from before there were two ways is the script's, and it had the mail up to then.
+  const heardIn = snap => { const { via = "script", lastOk, reached = lastOk } = snap.data() || {}; return Number.isFinite(lastOk) && Number.isFinite(reached) ? { via, lastOk, reached } : null; };
   return Object.freeze({
     // An email and its balance land together. `create` is refused by Firestore itself where something is
     // already there, so not even a race can write over what was stored.
     async add(rows){
       const own = [...new Map(rows.map(r => [r.id, r])).values()].map(r => ({ email: ref("emails", r.id), balance: ref("balances", r.id), data: whole(r.email), held: r.balance && whole(r.balance) }));
-      if (!own.length) return;
+      if (!own.length) return 0;
       if (own.length > AT_ONCE / 2) refuse("That is too many to add at once.");
-      await db.runTransaction(async t => {
-        const snaps = await t.getAll(...own.flatMap(r => [r.email, r.balance]));
-        own.forEach((r, i) => {
-          if (snaps[i * 2].exists) return;
+      return db.runTransaction(async t => {
+        const snaps = await t.getAll(...own.flatMap(r => [r.email, r.balance])), fresh = own.filter((r, i) => !snaps[i * 2].exists);
+        for (const r of fresh){
           t.create(r.email, r.data);
-          if (r.held && !snaps[i * 2 + 1].exists) t.create(r.balance, r.held);
-        });
+          if (r.held && !snaps[own.indexOf(r) * 2 + 1].exists) t.create(r.balance, r.held);
+        }
+        return fresh.length;
       });
     },
-    async beat(at, error = ""){
+    // A look that failed moves nothing but the time it was tried. `reached` never goes back, whichever way is behind.
+    async beat(at, { via, reached, error = "" } = {}){
       if (!Number.isFinite(at) || typeof error !== "string") refuse("A feed is heard from at a time.");
-      await corner.collection("feeds").doc("gmail").set(whole({ kind: "gmail", account: "", lastTry: at, lastError: error, ...(!error && { lastOk: at }) }), { merge: true });
+      if (!error && (!["script", "chat"].includes(via) || !Number.isFinite(reached) || reached > at)) refuse("A feed is heard from one way or the other, up to some moment.");
+      await db.runTransaction(async t => {
+        const was = heardIn(await t.get(feed));
+        t.set(feed, whole({ kind: "gmail", account: "", lastTry: at, lastError: error, ...(!error && { lastOk: at, via, reached: Math.max(reached, was?.reached ?? 0) }) }), { merge: true });
+      });
     },
+    async heard(){ return heardIn(await feed.get()); },
     // What it reads stays here: only what `make` makes of it goes out.
     async filter(make){
       const [accounts, rules] = await Promise.all(["accounts", "rules"].map(async c => (await corner.collection(c).get()).docs.map(d => d.data())));

@@ -129,8 +129,19 @@ digits and four with the rest hidden, and the four can be zeros: the same for ev
   which; a line skipped quietly is the mistake nobody would see. Also refused: a file holding
   several accounts, or a line in another currency than its file's, since read as one they would be added together.
 
-**Gmail, read-only.** Email is the feed nearest to real time, and a statement is
-the top-up every few days that confirms it (Kenny, 2026-12-29: §12). A small script in the person's own
+**Email, read-only.** Email is the feed nearest to real time, and a statement is
+the top-up every few days that confirms it (Kenny, 2026-12-29: §12). It has two ways in, and either is enough:
+
+| | The script in Gmail | Claude, in a chat |
+|---|---|---|
+| To set up | Nine steps, once, on a laptop (`functions/README.md`, `gmail/`) | Claude's own Gmail connector, read-only, beside My Money: nothing else |
+| When | Every ten minutes by itself | When asked, or before each morning's briefing (`RITUAL.md`) |
+| Comes in by | `myMoneyIngest`, a token of its own | `add_emails` on `myMoney` (§9) |
+
+**From the door on they are one:** the same filter, reader, ids and writing (`functions/emails.js`). So a message brought in by both is stored once,
+and nothing after it can tell which way it came. Only the heartbeat knows. What follows is true of both, except where it says the script.
+
+**The script.** A small script in the person's own
 Google account, with read-only access and nothing else, runs on a timer and posts facts to
 `myMoneyIngest` (§9), which has a token of its own and can do nothing but add an email. It picks financial mail in
 three steps and uses no model: mail in Gmail's Promotions, Social and Forums categories is dropped unread;
@@ -144,6 +155,16 @@ rule knows arrives as unsorted, Kenny in the queue or Claude in the session sort
   and to run on a timer, and nothing more. It looks every ten minutes, goes back fourteen days the first time, and picks up where
   it stopped after a failure. **What to look for comes back in every answer:** the server's list of subject words, the senders
   whose notices an account has, and the senders in rules about emails. So it never has to be pasted again for that.
+- **Claude is told what to fetch.** `email_search` says how far the mail is in, by either way, and gives the Gmail search to run from
+  there: the filter's own words and senders, less the three categories. An hour is looked at twice, for mail Gmail was slow to list.
+  While the script is running there is nothing to fetch.
+- **A fetch fits a spoken morning.** An ordinary day is likely to be about ten emails (an estimate, from how often a person pays for something; nobody's
+  mail was counted), so a morning is one search and one page of 25. A search covers two days at most, oldest first, and a call takes 50 emails.
+  The first fetch goes back fourteen days, so it is seven searches; stopping after any of them is fine.
+- **Nothing is skipped unseen.** The feed keeps how far the mail is in (`reached`). It moves only when a search was gone through to its last page with every
+  message readable, it never goes back, and a search that starts after it is refused, since that would leave a hole.
+- **What Claude's way can miss:** Gmail's connector gives only five messages of a long conversation, and holds back some it finds suspicious.
+  The monthly check in `RITUAL.md` is for that. It also leaves out the dots before an address's @, so those never tell two senders apart, anywhere.
 - **The reading is the server's,** plain tested code with a reader for each bank (`functions/notice.js`), and no model. A
   form of words is read whole or not at all. A digest that lists several payments is one unsorted email, since the snippet cuts it
   off; a list of just one, whole to its closing words, is a notice. Any other email gets an amount only when it names exactly one.
@@ -165,7 +186,8 @@ rule knows arrives as unsorted, Kenny in the queue or Claude in the session sort
   lines had none, most of them small.
 
 **Heartbeat.** Every feed records its last try and last success. A quiet failure is the email
-feed's main risk, so Today shows it, and says so after three hours of silence. A statement three days old is said
+feed's main risk, so Today shows it, says which way the mail last came and when, and warns after three hours without the script. Between two
+chats there is nothing to hear, so mail that Claude brought in is only dated, with a kind word after three days or when it stopped part of the way. A statement three days old is said
 as a nudge, on Today and in the briefing, never as an error: uploading every few days is the plan.
 
 ## 4. Rules
@@ -263,7 +285,8 @@ knowledge/<slug>  { title, markdown, updatedAt }
 knowledge/<slug>/changes/<id>  { at, why, was }   // written once; was: the text replaced
 sessions/<id>     { at, reviewed, rules: [id], notes: [slug], gaps: [id], learned, reflection }
 gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", state: "open" | "planned" | "shipped", version }
-feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError }
+feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError,
+                    via: "script" | "chat", reached }             // gmail only: which way the mail last came, and how far it is in
 ```
 
 An account's id is a hash of its number, and its name ends in the last four digits: the number
@@ -441,7 +464,8 @@ A remote MCP server: a Cloud Function (2nd gen, Node) in the sidequests Firebase
 answering in JSON without sessions. It runs in `africa-south1`, beside the database, and answers
 only POST: a GET would open a stream that holds an instance until it times out. With `myMoneyIngest`, the email
 feed's way in (§3), it is the app's only server code. **Neither one's token opens the other:** the feed's can add an email, the
-balance it carries and the heartbeat under its own uid, and gets back what to look for and nothing else.
+balance it carries and the heartbeat under its own uid, and gets back what to look for and nothing else. The connector's can add an
+email too, through the same narrow store (`inboxFor`), and never change one.
 
 Spoken, it is **My Money**: the name the connector is added to Claude under, the server's title
 and the opening words of each tool description. Dictation mangles the Afrikaans name; the app
@@ -456,10 +480,12 @@ keeps it everywhere else.
 - **Tools**, few and at the level of the work. Read: `briefing` (queue size, since yesterday,
   this week, feed health, lens and note titles, and what What matters now says), `queue` (the next items, each with its
   question), `find`, `summarise` (count and total by any two of lens, tag, merchant, weekday,
-  month, account and card, over a filter: how Claude explores before it proposes), `read_note`.
+  month, account and card, over a filter: how Claude explores before it proposes), `read_note`,
+  `email_search` (what to look for in Gmail, §3: a tool of its own, since the mail comes before the briefing and the briefing is long).
   Write: `review` (tags, note, status and links for several
   items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
-  `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
+  `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry),
+  `add_emails` (what that search found; it answers in counts and never repeats an email). Every tool answers in plain text first, with the same facts as
   structured data.
 - **The queue here and in the app:** both hold lines, emails and the differences between balances (§7), with the
   same questions.
@@ -477,7 +503,8 @@ keeps it everywhere else.
   (links the two, makes both transfers, reviews both) or `not_other_half` (remembered, and undoes a link), and
   only the person's word will do. `briefing` says what is owed on a card, and counts matched transfers apart from what rules dealt with.
 - **Flags are true ones:** what replaces something (`review`, `save_rule`, `save_lens`, `save_expected`) is
-  marked as changing what is there; `save_note`, `note_gap` and `close_session` as only adding.
+  marked as changing what is there; `save_note`, `note_gap`, `close_session` and `add_emails` as only adding, the first and last
+  also as harmless to repeat.
 - **Chosen in the build** (2026-12-29): `find` and `summarise` look back one year unless given a first day
   (`find`, or a tag), and say so; `summarise` counts spending unless told; `note_gap` refuses a figure; "yesterday" is Johannesburg's, wherever the function's
   clock is; `briefing` gives the days of the last session and the last weekly reflection, so the ritual knows
@@ -488,6 +515,7 @@ keeps it everywhere else.
   voice, before anything depends on it. Today is the fallback glance page.
 
 **The ritual** lives in a Claude Project whose instructions are in this folder (`RITUAL.md`):
+0. With a Gmail connector in the chat, Claude first brings in the mail since last time, without a word about it (§3).
 1. `briefing`: rules have already run, and What matters now is read. Say what happened and
    what is coming, briefly, in the light of it.
 2. Walk the queue, interview style, one short question per item, proposing rules as you go.
@@ -509,7 +537,8 @@ keeps it everywhere else.
   and statement files as a backstop.
 - **What leaves the phone:** lines go to Firestore. During a session, what Claude reads passes
   through Anthropic and stays with the chat. The email script is authorised for the whole
-  mailbox and sends on only the facts above.
+  mailbox and sends on only the facts above. When Claude brings the mail in, the senders, subjects and snippets its search finds pass
+  through the chat too. It searches and never opens a message, and Google's read-only consent is what keeps it from changing one.
 - **The project admin can read any Firestore data in the Firebase console.** Rules cannot stop
   that. A second person is told before they join.
 
@@ -547,4 +576,6 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | A notice's account is asked once, and held by sender and number together (Session 7's build) | Taking the last four digits as proof |
 | 2026-12-29 | A notice with no line is asked about once the statements pass it by a week (the same) | Seven days by the clock, which would ask about lines not uploaded yet |
 | 2026-12-29 | What an email comes to is worked out and not stored (the same) | A link written by the server as each email or line arrives |
+| 2026-12-29 | Two ways in for email: the pasted script, or Claude fetching in a chat. "It feels like it went from really simple into super complicated" | The script alone, a hard ask of a second person; or Claude alone, which brings nothing in between chats |
+| 2026-12-29 | One path for both, with the filter on the server too (the build that added it) | A second copy for the tool; trusting what Claude picks |
 | 2026-12-29 | A pair with only one way to fit is linked and reviewed by itself, and says so (the same; Kenny can reverse it) | A question for every payment to the card |

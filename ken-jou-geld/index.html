@@ -218,11 +218,11 @@
   import { phone } from "../shared/phone.js";
   import { ui } from "../shared/ui.js";
   import { StatementError, TYPES, balanceId, chain, readStatement, sentTo, sha256, toCents } from "./statement.js";
-  import { KIND, MAIL, NUDGE, QUIET, SIGNS, addTag, addressOf, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, edited, gapId, gaps, holds, inWords, isNew, isNotice, kindOf, lensTag, likeness,
-    mail, matches, mightBe, money, otherSides, pairUp, partner, question, refuse, rerun, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
+  import { KIND, MAIL, NUDGE, SIGNS, addTag, addressOf, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, edited, gapId, gaps, holds, inWords, isNew, isNotice, kindOf, lensTag, likeness,
+    mail, mailFeed, matches, mightBe, money, otherSides, pairUp, partner, question, refuse, rerun, sameSender, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.7.0";
+  const APP_VERSION = "0.8.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -739,7 +739,7 @@
       return box;
     } });
     if (!id) return;
-    const same = n => n.from === g.from && n.tail === g.tail, ops = [];
+    const same = n => sameSender(n.from, g.from) && n.tail === g.tail, ops = [];
     for (const [a, old] of accounts){
       const notices = (old.notices || []).filter(n => !same(n)).concat(a === id ? [{ from: g.from, tail: g.tail }] : []);
       if (a !== id && notices.length === (old.notices || []).length) continue;
@@ -811,12 +811,14 @@
     figures($("inFig"), t.map(x => money(x.in, x.currency, "round")));
     $("sinceRows").replaceChildren(...(since.length ? since.map(lineRow) : [el("li", "empty", "No lines posted since yesterday.")]));
     // A statement a few days old is the plan and not a fault, so it is said as a reminder. The email feed looks
-    // every few minutes: hours without it are worth a colour.
+    // every few minutes when a script does the looking: hours without it are worth a colour. When Claude brings the
+    // mail in there is nothing to hear between two chats, so that is said and never coloured.
     const gmail = feeds.find(f => f.kind === "gmail"), days = ms => Math.round((Date.parse(isoOf(new Date())) - Date.parse(isoOf(new Date(ms)))) / 86400000);
     $("feedHead").textContent = gmail ? "Statements and email" : "Statements";
     $("feedRows").replaceChildren(...[...feeds.filter(f => f.kind === "statement"), ...(gmail ? [gmail] : [])].map(f => {
-      const li = el("li"), who = el("span", "who"), ofMail = f === gmail, quiet = ofMail && !(Date.now() - f.lastOk < QUIET), old = !ofMail && f.lastOk ? days(f.lastOk) : 0;
-      const l2 = el("div", "l2" + (quiet ? " kj-wait" : ""), ofMail ? (f.lastOk ? `${quiet ? "Quiet: last" : "Last"} heard from ${when(f.lastOk)}` : "Not heard from yet")
+      const li = el("li"), who = el("span", "who"), ofMail = f === gmail, { chat, quiet, upTo } = ofMail ? mailFeed(f, Date.now()) : {}, old = f.lastOk && (!ofMail || chat) ? days(f.lastOk) : 0;
+      const l2 = el("div", "l2" + (quiet ? " kj-wait" : ""), ofMail ? (!f.lastOk ? "Not heard from yet" : chat ? `Last brought in by Claude, ${when(f.lastOk)}${old >= NUDGE ? `, ${old} days ago` : ""}.${upTo ? ` The mail is in up to ${when(upTo)} so far.` : ""}${upTo || old >= NUDGE ? " Ask Claude to bring in the rest." : ""}`
+        : `${quiet ? "Quiet: last" : "Last"} heard from the script in Gmail, ${when(f.lastOk)}`)
         : f.lastOk ? `Last upload ${when(f.lastOk)}${old >= NUDGE ? `, ${old} days ago. When there's a moment, a new one ${gmail ? "confirms what the emails say" : "brings this up to date"}.` : ""}` : "No upload yet");
       l2.style.whiteSpace = "normal";
       who.append(el("div", "l1", ofMail ? "Email" : accountName(f.account)), l2);
