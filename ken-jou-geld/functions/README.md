@@ -1,13 +1,16 @@
-# My Money: Ken Jou Geld's connector
+# My Money: Ken Jou Geld's two functions
 
-One Cloud Function that lets Claude work through a person's own Ken Jou Geld data in a session,
-by voice too. What it is for and what each tool does: `ken-jou-geld/SPEC.md` §9. This file is
-how it is built, tested, set up and deployed.
+`myMoney` is the connector: it lets Claude work through a person's own Ken Jou Geld data in a session,
+by voice too. What it is for and what each tool does: `ken-jou-geld/SPEC.md` §9. `myMoneyIngest` is the
+email feed's way in (§3): the script in the person's Gmail posts to it ([`../gmail/README.md`](../gmail/README.md)).
+This file is how the two are built, tested, set up and deployed.
 
 | File | What it is |
 |---|---|
-| `index.js` | The wiring: `africa-south1`, two instances at most, the secret, the database |
+| `index.js` | The wiring of both: `africa-south1`, two instances at most, a secret each, the database |
 | `connector.js` | One request in, one answer out: sign-in, then POST only, then the tools |
+| `ingest.js` | The same for emails: what is kept of each, and what the script should look for next |
+| `notice.js` | Reads an email's subject and snippet: a reader for each bank's notices, and an amount and a due date elsewhere |
 | `auth.js` | Whose token is this? |
 | `store.js` | **The only way to the data, and the only guard on it** |
 | `tools.js` | The tools as Claude sees them: names, words, flags, what each takes |
@@ -28,6 +31,10 @@ collection that is not on `WRITABLE`. A note changes only through `keepNote`, wh
 before in the same transaction. A tool is handed a store and never the database. A new tool
 that writes somewhere new adds that collection to `WRITABLE` and its cases to the tests, in the
 same commit.
+
+`myMoneyIngest` is handed another store, `inboxFor`, with three things to call: add emails that aren't there yet
+(each with the balance it carries), say the feed is alive, and make the filter. It hands no document back. Its token
+isn't in the connector's map, nor the connector's in its own, so a token found in the script opens nothing that reads.
 
 ## Test
 
@@ -62,6 +69,11 @@ holds only a map from the SHA-256 of each token, in hex, to the uid it belongs t
   function keeps the version of the secret it was deployed with.
 - A map that is missing or can't be read lets nobody in.
 
+The email feed's token works the same way under the secret `KJG_INGEST_TOKENS`, and must be another token.
+`node ken-jou-geld/tools/ingest-secret.mjs`, run once by the maintainer, makes both: the token waits in
+`~/.config/my-money/ingest-token`, and only counts and yes or no are printed. To replace it, delete that file, run the script
+again, deploy, and put the new one in Script Properties.
+
 ## Deploy
 
 From the repo root, as whoever is logged in to the Firebase CLI:
@@ -70,12 +82,17 @@ From the repo root, as whoever is logged in to the Firebase CLI:
 make deploy-connector
 ```
 
-It refuses uncommitted changes, copies `engine.js` in, installs, runs the tests and deploys this function
-and nothing else. It answers at `https://africa-south1-kennys-sidequests.cloudfunctions.net/myMoney`. The app and the function run one engine, so **a change to `ken-jou-geld/engine.js` needs
+It refuses uncommitted changes, copies `engine.js` in, installs, runs the tests and deploys the two functions
+and nothing else (`ONLY=myMoney` or `ONLY=myMoneyIngest` for one: a function whose secret doesn't exist can't be deployed).
+They answer at `https://africa-south1-kennys-sidequests.cloudfunctions.net/myMoney` and `…/myMoneyIngest`. The app and the function run one engine, so **a change to `ken-jou-geld/engine.js` needs
 this too**, not only a push. The address stays the same. Never from CI: see `SPEC.md` §12.
 
 ## Adding to it
 
+- **What counts as financial** is `WORDS` in `ingest.js` and the person's own rules about emails. The script takes both
+  from the answer to its next request, so neither ever means pasting it again.
+- **Another bank's notices:** a reader in `notice.js`, with invented examples in `../notice.test.mjs`. An email already
+  stored isn't read again: raw is written once.
 - The versions are exact pins. `zod` is pinned at the version the MCP package already brings.
 - An error's message is never logged or passed on: Firestore's can carry a path, and a path
   carries a uid.

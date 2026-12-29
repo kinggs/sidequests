@@ -37,7 +37,8 @@ help:
 	@echo "make status   each app's version, its cache name, and whether they match"
 	@echo "make lint-docs  the docs check, first in both gates (under a second): byte budgets in"
 	@echo "              lean-docs.budget, the plan names its history, no dead .md paths, histories only grow"
-	@echo "make deploy-connector  Ken Jou Geld's connector: its tests, then its deploy, as you (firebase login)"
+	@echo "make deploy-connector  Ken Jou Geld's two functions: their tests, then their deploy, as you (firebase login)"
+	@echo "              ONLY=myMoney  or  ONLY=myMoneyIngest  deploys one of them"
 
 check: lint-docs
 	@node --test --test-reporter=dot
@@ -60,6 +61,7 @@ verify-and-fix: check
 # laptop under the maintainer's own login, not by CI: a CI deployer would need a key with broad
 # deploy rights kept in GitHub, a bigger risk than the one it removes (2026-12-29). It deploys what is
 # in this checkout, so it refuses one that isn't committed. `npm test` copies engine.js in again.
+# Both functions go, the connector and the email feed's way in; each needs its own secret to exist first.
 FIREBASE = mise x npm:firebase-tools@15.38.0 -- firebase --project kennys-sidequests --non-interactive
 CONNECTOR = ken-jou-geld/functions
 deploy-connector:
@@ -67,7 +69,7 @@ deploy-connector:
 	cp ken-jou-geld/engine.js $(CONNECTOR)/engine.js
 	cd $(CONNECTOR) && mise x node@22 java@temurin-21 -- npm ci --no-audit --no-fund
 	cd $(CONNECTOR) && mise x node@22 java@temurin-21 -- npm test
-	$(FIREBASE) deploy --only functions:my-money
+	$(FIREBASE) deploy --only functions:my-money$(if $(ONLY),:$(ONLY))
 
 lint-docs:
 	@if [ -n "$(filter lint-docs,$(SKIP))" ]; then echo "Lean-docs check skipped: SKIP."; else bash shared/lint-docs.sh; fi

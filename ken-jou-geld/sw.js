@@ -1,5 +1,5 @@
 // Network-first shell cache. Bump CACHE whenever index.html changes so old copies are dropped.
-const CACHE = "ken-jou-geld-v0.6.0";
+const CACHE = "ken-jou-geld-v0.7.0";
 const SHELL = ["./", "./index.html", "./statement.js", "./engine.js", "./manifest.json", "../shared/theme.css", "../shared/ui.js",
                "../shared/fonts/space-grotesk-600.woff2", "../shared/fonts/space-grotesk-700.woff2"];
 

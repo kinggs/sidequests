@@ -1,9 +1,9 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card (history). The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 7
-(Gmail, moved up by Kenny); Session 4 once he has added the connector (Owner steps).** A shipped session moves to the history with its handover note
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card, 0.7.0 email (history). The research, the findings from the first real statement, the
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: what is open in Session 7
+(Kenny's steps, then a look at real notices); Session 4 once the connector is added (Owner steps).** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -53,13 +53,14 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
   so does a CSV whose last line is already here without one; else a CSV's balances are on its lines.
 - **`n` and `seq` count from the oldest line of the day.** The bank's files run newest first.
 - **Try it:** `ken-jou-geld/tools/invent.mjs` makes the `?mock` seed and statement files to upload
-  (`--files <folder outside the repo>`). The proofs are `shared/proofs/ken-jou-geld-upload.mjs` and `ken-jou-geld-engine.mjs`.
+  (`--files <folder outside the repo>`). The proofs are `shared/proofs/ken-jou-geld-*.mjs`.
 - **A changed or deleted rule means a rerun of all of them** (`rerun`, only what changed is written).
   A changed lens reruns nothing: the next run applies it.
 - **The starting lenses are in `engine.js`** (`withStarters`), stored only once changed: the connector
   must read lenses through it. The queue's question, a rule in words and a proposed rule are there too.
 - **Gaps and standings are worked out on reading.** Only the note that settles a gap is stored
   (`gapId`, an annotation `of: "gap"`), so not every annotation belongs to a line.
+- **Never store what `mail()` works out** (an email's sort, account, line). Tie and untie with `tieUp` and `untie`.
 - **Half a transfer is never changed alone:** write what `edited`, `pairUp` or `unpair` returns, all of it.
 - **Lines go into the engine through `withCurrency`** (the app's and the connector's alike): without
   it no amount condition fits. `totals` and `totalsBy` give a row per currency; name the accounts'
@@ -95,16 +96,11 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 6 — built 2026-12-29, 0.6.0, connector 0.3.0: in the history
 
-## Session 7 — Gmail (next; history, "The Gmail trial")
+## Session 7 — Gmail: built 2026-12-29, 0.7.0, connector 0.4.0 (history). Still open
 
-- [ ] The script in the person's own Google account, read-only scope and nothing else, with `SPEC.md` §3's
-      three steps and no model. `ingest`: its own token, able only to add an email. The heartbeat.
-- [ ] Notices read from subject and snippet: amount, currency, merchant, the account's tail, when; the
-      available balance as a balance of its own kind (§7).
-- [ ] In the engine, tested: a notice finds its line by itself and is in the queue only when none comes in
-      seven days. Bills and renewals are queue items, receipts evidence. Rules per sender.
-- [ ] "Spent, not yet posted" on Today and in `briefing`, for each account, in no total; the nudge at three days.
-- [ ] Notices for an account with no statement yet are kept and shown apart.
+- [ ] Kenny's steps, below. Then `make deploy-connector`, if `myMoneyIngest` isn't deployed yet.
+- [ ] On the first real day, counts only: does Gmail give the snippet, are the notices read, do they find their lines?
+- [ ] Debit orders come as a digest that is cut off: decide with a real week whether its link is enough.
 
 ## Gaps from the mornings
 
@@ -128,6 +124,7 @@ automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices 
 - **The phone's browser:** in online banking there (not the app, which exports no data), try Statements,
   Interim Statements, Export, and say which formats it offers.
 - **The bank's notices:** lower the smallest amount that sends one, if the bank's app has such a setting.
+- **The email feed:** `node ken-jou-geld/tools/ingest-secret.mjs`, then `make deploy-connector`, then the seven steps in `ken-jou-geld/gmail/README.md`.
 - **The connector:** add it in Claude as "My Money" (the address: `ken-jou-geld/functions/README.md`; the token: the file
   named there), remove the spike's, and in voice try the name and see whether a write asks first. The gap that begins
   "TEST ENTRY" is the deploy's own: nothing real, never to be copied here.

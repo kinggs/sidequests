@@ -1,7 +1,7 @@
 # Ken Jou Geld — spec
 
 "Know your money." A private personal finance tool, for Kenny first. This is the app as it will
-be. `PLAN.md` says what is built (so far everything but Notes, email and saying what is expected) and what is next,
+be. `PLAN.md` says what is built (so far everything but Notes and saying what is expected) and what is next,
 `HISTORY.md` has the research and reasons, `BRIEF.md` the why. Where they differ, this spec wins
 (§12 says where).
 
@@ -29,8 +29,10 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   where things stand (each account's balance, and as of when, §7; a tap opens the account, to put its name,
   type or bank right); since yesterday (out, in);
   this week (expected items and bills due, §6); each feed's last
-  success (§3), and a quiet nudge when a statement is three days old ("3 days since a statement");
-  **spent, not yet posted** (§7), an account at a time; **View by**, which totals spending by any lens (§5)
+  success (§3), and a quiet nudge when a statement is three days old ("3 days ago. When there's a moment, a new one confirms
+  what the emails say"); the available balance (§7) on its account's row, under its own name;
+  **spent, not yet posted** (§7), an account at a time, a tap opening its notices, and with them **Which account is
+  this?** for a number no account has yet (§3); **View by**, which totals spending by any lens (§5)
   for this month, last month or everything, and says what refunds took off, so it agrees with Out.
   View by only switches: **Edit tags** beside its heading opens Tags.
   Accounts in two currencies give one figure, and one block of View by, for each (§7).
@@ -43,6 +45,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   or day does not. With nothing asked, the question is whether it looks right. A gap between
   balances (§7) is in the queue too. A line that could be half of a transfer (§7) is asked about that
   first: which line is the same money, or none of these. A tag given by hand is then offered as a rule (§8).
+  An email's card asks what it is (bill, renewal, receipt, confirmation, or nothing to do with money), or which line it is, or
+  whether it fell away, and opens the original in Gmail. Its amount is sky and a line's coral. The filter shows once there is an email.
   **A tag is made where it is used:** a question about a lens ends with **+ New tag**, which opens a
   box on the card. Add puts the tag in that lens, tags the line and reviews it, as any answer does; Undo
   takes back both. When the asked lens has no tags yet, the card offers **Name what this is** instead, the same
@@ -53,7 +57,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   which upload or email it came from), **On top** (tags as chips, grouped by lens, each saying
   "rule", "you" or "matched"; note; status), **Linked** (the email or line it belongs with; for a transfer,
   its other half and **Not the same money**, which undoes it; for a line that could be half of one, the lines
-  that fit and **The same money**).
+  that fit and **The same money**; for an email and its line, each other, **Not the same** and **It's this one**). An email's Raw is
+  its subject, snippet and sender, and how they were read.
 - **Upload.** Choose the file as the bank gives it (a zip holding a CSV or OFX). Before a line is stored
   it says which account the file is for, how many lines and which days; for a card's file it asks (§3). The result says
   how many lines, how many were already here, how many are new, how many the rules dealt with, how many
@@ -124,29 +129,43 @@ digits and four with the rest hidden, and the four can be zeros: the same for ev
   which; a line skipped quietly is the mistake nobody would see. Also refused: a file holding
   several accounts, or a line in another currency than its file's, since read as one they would be added together.
 
-**Gmail, read-only** (not built: Session 7). Email is the feed nearest to real time, and a statement is
+**Gmail, read-only.** Email is the feed nearest to real time, and a statement is
 the top-up every few days that confirms it (Kenny, 2026-12-29: §12). A small script in the person's own
-Google account, with read-only access and nothing else, runs on a timer and posts facts to the connector's
-ingest endpoint, which has a token of its own and can do nothing but add an email. It picks financial mail in
+Google account, with read-only access and nothing else, runs on a timer and posts facts to
+`myMoneyIngest` (§9), which has a token of its own and can do nothing but add an email. It picks financial mail in
 three steps and uses no model: mail in Gmail's Promotions, Social and Forums categories is dropped unread;
 a known sender is kept; for a sender that sends both kinds, a few subject words decide. What is kept: sender,
-subject, date, kind (notice, bill, receipt, confirmation, renewal, unsorted), amount and its currency, the
-tail of the account it names, due date, a snippet of at most 300 characters, and the Gmail message id so the
-original opens in one tap. The body stays in Gmail. Email is sorted by **rules per sender** (§4): a sender no
-rule knows arrives as unsorted, Claude sorts it once in the session and saves the rule.
+subject, when, Gmail's category, a snippet of at most 300 characters, the Gmail message id so the
+original opens in one tap, and what the server read in those: kind (notice or unsorted), amount and its currency, the
+tail of the account it names, due date. The body stays in Gmail. Email is sorted by **rules per sender** (§4): a sender no
+rule knows arrives as unsorted, Kenny in the queue or Claude in the session sorts it once, and the rule is offered.
+
+- **The script is small and dumb,** pasted once (`gmail/`, with its steps). It asks Google to read mail, to make a request
+  and to run on a timer, and nothing more. It looks every ten minutes, goes back fourteen days the first time, and picks up where
+  it stopped after a failure. **What to look for comes back in every answer:** the server's list of subject words, the senders
+  whose notices an account has, and the senders in rules about emails. So it never has to be pasted again for that.
+- **The reading is the server's,** plain tested code with a reader for each bank (`functions/notice.js`), and no model. A
+  form of words is read whole or not at all. A digest that lists several payments is one unsorted email, since the snippet cuts it
+  off; a list of just one, whole to its closing words, is a notice. Any other email gets an amount only when it names exactly one.
+- **Which account a notice is about** is a person's word, given once: the app asks, offers first the account whose name ends in the
+  same four digits, and keeps the sender and the number on that account (`notices`). Both have to match, or anyone's email could
+  put money on an account. Until then the notices are kept, shown apart and in no figure. The account's sheet takes a number off again.
 
 - **A bank's notice** (money spent, paid or received, sent as it happens) is read from its subject and
   snippet without opening the mail. It never enters the queue. It finds its line by itself: the same account
   and amount, within a day of the day bought or up to seven days before the day posted, and only when exactly
-  one line fits. Until then it is **spent, not yet posted** (§7). One with no line after seven days is asked
-  about in the queue once. Where a notice gives the available balance, that is kept as a balance (§7).
+  one line fits. Until then it is **spent, not yet posted** (§7). One with no line once the account's statements reach
+  seven days past it is asked about in the queue once, with any line of the same shop on a day that fits, at another amount. (By
+  the statements and not the clock: a line that hasn't come may only be one not uploaded.) One from before the account's first line waits for nothing.
+  **A reversal** and the one purchase it lets go cancel out when neither has posted. Where a notice gives the available balance, that is kept as a balance (§7).
 - **A bill or a renewal** is a queue item, and feeds what is expected (§6). **A receipt** is evidence on its
-  line. Either is linked when exactly one line matches on amount within five days; otherwise the queue asks.
+  line. Either is linked when exactly one line matches on amount within five days. When two do, or a receipt has none after five days, the queue asks.
+  A bill waits to be seen even when a rule sorted it; a confirmation is never asked about.
 - **Notices are not complete,** so they never replace a statement: in the trial a third of an account's
   lines had none, most of them small.
 
 **Heartbeat.** Every feed records its last try and last success. A quiet failure is the email
-feed's main risk, so Today shows it. A statement three days old is said
+feed's main risk, so Today shows it, and says so after three hours of silence. A statement three days old is said
 as a nudge, on Today and in the briefing, never as an error: uploading every few days is the plan.
 
 ## 4. Rules
@@ -164,6 +183,8 @@ expressions: a rule has to be sayable.
   guess (§5) is the weakest: any rule or decision replaces it.
 - A size in a condition is never negative ("between R 100 and R 200"); in or out says which way. A
   tag it already has is Kenny's, a rule's or the kind, never a guess. An empty rule matches nothing.
+- **A rule about emails** sorts a sender. It has one tag of the built-in list Email (bill, renewal, receipt, confirmation), which only
+  emails have, and by itself leaves a bill or a renewal to be seen. It never touches a bank's notice, or a rule about the bank's address would hide money.
 - Rules run in the order they were made, and within a lens the later one wins. There is no way to reorder them yet.
 - A transfer's link (§7) is not a rule and outlives every run. It beats a rule's kind, or a rule changed later
   would leave half a transfer; a kind given by hand beats it, and undoes it.
@@ -222,12 +243,15 @@ are `YYYY-MM-DD` strings; times are milliseconds.
 
 ```
 accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency,
-                    files: { <hashed number>: <time> } }          // only where a masked number was sent here (§3)
+                    files: { <hashed number>: <time> },           // only where a masked number was sent here (§3)
+                    notices: [{ from, tail }] }                   // whose emails, with which number, are about it (§3)
 uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
 lines/<id>        { account, posted, cents, desc, n, seq, shape: "card" | "other", merchant, card,
                     bought, balance, bankId, upload }            // RAW: written once
-balances/<id>     { account, on, cents, what: "ledger" | "available", source: "upload" | "email" | "me", ref, after } // RAW
-emails/<id>       { gmailId, from, subject, date, kind, cents, currency, account, due, snippet, seenAt }   // RAW
+balances/<id>     { account, on, cents, source: "upload" | "me", ref, after }                   // RAW, the ledger's
+balances/mail-<gmailId>  { account: "", from, tail, what: "available", on, time, at, cents, currency, source: "email", ref }   // RAW
+emails/mail-<gmailId>    { gmailId, from, subject, snippet, category, at, date, seenAt, kind: "notice" | "unsorted", what,
+                    cents, currency, tail, to, card, merchant, on, time, due }                    // RAW: as it was read on arrival
 annotations/<id>  { of: "line" | "email" | "gap", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag | "link:<id>"],
                     note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected,
                     expectedBy }                                  // "me" | "rule:<id>", only with a link
@@ -245,6 +269,11 @@ feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastE
 An account's id is a hash of its number, and its name ends in the last four digits: the number
 itself is stored nowhere (a second card with one masked number: §3). An upload's id is the first 32 characters of its file's hash, so the same file is the
 same upload; sent to a second account, it is hashed with that account and is an upload of its own.
+
+**What an email comes to is worked out on reading** (`mail` in `engine.js`): its sort, its account, its line, whether it is posted.
+Only what a person said is stored, as an annotation (`links`, and `link:<id>` in `not`). So a line that arrives, a rule that changes
+or an account put right settles every email again, and a stored email never has to change. A raw email and its balance carry
+the number the bank wrote and never an account's id.
 
 **An account can be put right** by its owner, from Today. No stored line changes, since a line hangs on the account's id:
 its **name** is only what it is called (two can't share one); its **bank** is only a word on it; its **type** decides how
@@ -283,7 +312,7 @@ currencies is never added together and never converted.**
   currency when the accounts differ, in the order of the codes, and one figure when they do not.
 - **A rule's amount is in a currency.** A rule with an amount condition remembers the currency it
   was made in and matches only lines in that currency (one made before currencies is in rand, and an
-  item with no currency, as an email is so far, fits no amount). Expected items take theirs from the
+  item with no currency, as an email can be, fits no amount). Expected items take theirs from the
   account; one with no account names it, as a rule does.
 - **Moving money between currencies** is two lines, one on each account, linked in a session and tagged as
   transfers: the amounts differ, so nothing matches them. No gain, loss or rate is worked out.
@@ -316,7 +345,7 @@ From those, three answers, all worked out on reading and never stored:
   something coming up; when it does, the two are linked.
 - **Spent, not yet posted:** the bank's notices that have no line yet, added up for each account and shown
   beside its balance with their own heading. They change no balance and no total, and a notice is a
-  reservation: the amount that posts can differ.
+  reservation: the amount that posts can differ. Money moved to another account of Kenny's and money coming in are said apart from what was spent.
 - **A balance says which it is.** The ledger balance is what the statement holds; the available balance is
   what can still be spent, after reservations and with any overdraft or limit. The bank shows both and they
   can be far apart. Statement files give only the ledger balance; a notice gives only the available one. Each
@@ -351,8 +380,7 @@ when a missing upload arrives. The gap itself is worked out, never stored: the n
 it>-<cents>`, so a difference that changes is asked again. Where one figure must be shown: for what happened, the bank's
 statement; for what an account holds, the bank's newest balance; an email outranks neither.
 
-Not built: adjustment entries, a pending line (a notice is a claim, above), the available balance until
-email brings it, prices and valuations.
+Not built: adjustment entries, a pending line (a notice is a claim, above), prices and valuations.
 
 **Export** is one JSON file of every collection, under `mine`, in the `?mock&seed=` shape; a note's changes
 are under `knowledge/<slug>/changes`. **Import** adds raw items and changes of notes that are missing,
@@ -409,10 +437,11 @@ visible and not a promise.
 
 ## 9. The connector and the morning session
 
-A remote MCP server: one Cloud Function (2nd gen, Node) in the sidequests Firebase project,
+A remote MCP server: a Cloud Function (2nd gen, Node) in the sidequests Firebase project,
 answering in JSON without sessions. It runs in `africa-south1`, beside the database, and answers
-only POST: a GET would open a stream that holds an instance until it times out. It is the app's
-only server code.
+only POST: a GET would open a stream that holds an instance until it times out. With `myMoneyIngest`, the email
+feed's way in (§3), it is the app's only server code. **Neither one's token opens the other:** the feed's can add an email, the
+balance it carries and the heartbeat under its own uid, and gets back what to look for and nothing else.
 
 Spoken, it is **My Money**: the name the connector is added to Claude under, the server's title
 and the opening words of each tool description. Dictation mangles the Afrikaans name; the app
@@ -432,8 +461,11 @@ keeps it everywhere else.
   items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
   `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
   structured data.
-- **The queue here and in the app:** both hold lines and the differences between balances (§7), with the
-  same questions. Emails are in the connector's already and join the app's with the email feed.
+- **The queue here and in the app:** both hold lines, emails and the differences between balances (§7), with the
+  same questions.
+- **Emails in a session:** `briefing` says what isn't posted yet and what is available, each on its own, and how many notices are for an
+  account not named yet (naming it is the app's). `review` sorts an email by a tag, or ties it to its line with `links`; an empty list
+  says the line it was given isn't its own.
 - **Trying before saving:** `save_rule`, `save_lens` and `save_expected` say what they would do and write
   nothing, unless called with `save`. So a yes is to "it changes 11 older lines", not to an idea.
 - **Rules over history** are worked out again from what is stored at the moment of writing, so an answer
@@ -512,4 +544,7 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | A balance is the ledger or the available one, each under its own name | One figure called the balance |
 | 2026-12-29 | A card's file asks where it goes, every time, in one tap (Session 6's build, from Kenny's doubt that "they'll automatically go to the right account") | Trusting a masked number that a second card shares |
 | 2026-12-29 | A line's id hashes the account it is stored in (the same) | The number in its file, which would make two cards' lines one |
+| 2026-12-29 | A notice's account is asked once, and held by sender and number together (Session 7's build) | Taking the last four digits as proof |
+| 2026-12-29 | A notice with no line is asked about once the statements pass it by a week (the same) | Seven days by the clock, which would ask about lines not uploaded yet |
+| 2026-12-29 | What an email comes to is worked out and not stored (the same) | A link written by the server as each email or line arrives |
 | 2026-12-29 | A pair with only one way to fit is linked and reviewed by itself, and says so (the same; Kenny can reverse it) | A question for every payment to the card |

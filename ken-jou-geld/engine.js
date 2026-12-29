@@ -30,6 +30,9 @@
 //   inWords(rule, accountName)                         // { when, then }: every rule can be said
 //   touchedBy(ruleId, ann), dealtWith(items, rules, lenses)   // what rules did; what they'd do alone
 //   likeness(item), gapId(gap)                         // a key for lines alike; a gap's annotation id
+//   mail({ emails, lines, balances, accounts, annOf, rules, lenses })   // what every email is, and its line
+//   sortOf(email, ann), accountOf(item, accounts), mightBe(item, accounts), addressOf(from)   // the parts of it
+//   tieUp(email, line, annOf), untie(email, line, annOf)   // an email and a line, said to belong together or not
 //
 // `annOf` is a function from an item's id to its annotation, or to nothing when it has none.
 //
@@ -40,9 +43,12 @@
 // Records, as SPEC.md §7 has them, each with its `id` (cloud.list gives it):
 //   line     { id, account, posted, cents, desc, n, merchant, card, bought, balance }, and `seq`,
 //            its place in the day from the oldest, where the parser gives one; `currency`, from withCurrency
-//   email    { id, gmailId, from, subject, date, cents }: having a gmailId is what makes it one
+//   email    { id, gmailId, from, subject, date, at, kind, what, cents, currency, tail, merchant, on, due }: having a
+//            gmailId is what makes it one. kind is "notice" (the bank's, with its what, tail and on) or "unsorted"
+//   account  { name, type, currency, notices: [{ from, tail }] }: whose notices, by which number, are about it
 //   balance  { id, account, on, cents, source: "upload" | "email" | "me", after }: `after`, where there
-//            is one, is the last line it covers, which places it inside its day
+//            is one, is the last line it covers, which places it inside its day. One whose what is "available"
+//            is of another kind, names its account by from and tail, and is held against nothing
 //   ann      { of, tags: { <tag>: "me" | "rule:<id>" | "guess" }, not, note, status, statusBy, links,
 //            expected, expectedBy }. On the two halves of a transfer, `transfer` is by "link" (it was
 //            matched) or "me:link" (the person said they are one), and `not` can hold "link:<id>"
@@ -79,6 +85,7 @@
 //     of a credit account (a purchase too, whatever its words), and one a rule or the person has
 //     given another kind.
 //   - A match outranks a rule, or a rule changed later would leave half a transfer behind.
+//   - A rule never touches a bank's notice: a rule about the bank's address would hide money not yet posted.
 //   - The bank's balance (a line's own, or an upload's) is the one that counts. An email's or a
 //     typed one is compared with it, and stands only while the bank has given none.
 
@@ -147,7 +154,8 @@ const inForce = lenses => [...lenses.filter(l => l.id !== KIND.id && l.state !==
 // One tag, set by "me", "rule:<id>", "guess" or a link (pairUp). It replaces any other tag of the same lens, unless
 // the item refused it or holds something stronger there: then the annotation comes back as it was.
 export function setTag(ann, tag, by, lenses = LENSES){
-  const mine = rank(by) === 3, rivals = new Set(inForce(lenses).filter(l => l.tags.includes(tag)).flatMap(l => l.tags));
+  const force = ann.of === "email" ? [...inForce(lenses), MAIL] : inForce(lenses);
+  const mine = rank(by) === 3, rivals = new Set(force.filter(l => l.tags.includes(tag)).flatMap(l => l.tags));
   rivals.delete(tag);
   if (!mine){
     if (ann.not.includes(tag)) return ann;
@@ -271,6 +279,7 @@ function apply(rule, ann, lenses){
 // One item on arrival. Each rule sees what the rules before it did.
 export function annotate(item, ann, rules, lenses = LENSES){
   let out = whole(item, ann);
+  if (isNotice(item)) return out;
   for (const r of inOrder(rules))
     if (r.enabled !== false && (r.on || "line") === typeOf(item) && matches(r.when, item, out)) out = apply(r, out, lenses);
   return out;
@@ -318,6 +327,7 @@ export const dealtWith = (items, rules, lenses = LENSES) => items.filter(i => an
 // What a line is called, for finding others like it: its merchant, or its description without the
 // references on the end, which change from month to month while the name does not.
 function called(item){
+  if (typeOf(item) === "email") return { field: "from", text: addressOf(item.from) };
   if (item.merchant) return { field: "merchant", text: item.merchant.trim() };
   const words = String(item.desc ?? "").trim().split(/\s+/);
   while (words.length > 1 && /\d/.test(words[words.length - 1])) words.pop();
@@ -328,10 +338,12 @@ export const likeness = item => { const { field, text } = called(item); return f
 // A tag given by hand as a proposed rule: no id and no order until it is saved, or null when there is
 // nothing to propose. It reviews what it tags, or the queue would never shrink. A surprise is
 // never proposed: a rule that expects one is a contradiction.
+// An email's is about its sender, and leaves a bill or a renewal in the queue: those are for a person to see.
 export function draftRule(item, tags){
-  const { field, text } = called(item), give = tags.filter(t => t !== "surprise");
-  return text && give.length ? { name: text, on: "line", when: { [field]: { starts: text } }, then: { tags: give, review: true }, enabled: true } : null;
+  const { field, text } = called(item), give = tags.filter(t => t !== "surprise"), on = typeOf(item);
+  return text && give.length ? { name: text, on, when: { [field]: on === "email" ? { has: text } : { starts: text } }, then: { tags: give, review: on === "line" || !give.some(t => TOLD.includes(t)) }, enabled: true } : null;
 }
+export const TOLD = ["bill", "renewal"];
 
 const listed = (list, word) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + ` ${word} ` + list[list.length - 1];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -489,6 +501,10 @@ export function edited(id, ann, annOf){
 
 // ---- flows and state (§7) ----
 
+// A statement this many days old is said, kindly; the email feed looks every few minutes, so hours without
+// it are worth saying too.
+export const NUDGE = 3, QUIET = 3 * 3600000;
+
 // One day's lines as steps, oldest first: { id, on, cents, count, balance }. With `seq` each line is
 // a step. Without it the balances give the order: where they form one chain, the day is one step
 // ending on the chain's end; where they don't, the day's money still counts but its balances
@@ -524,7 +540,7 @@ function walk(account, lines, balances){
   for (const l of lines) if (l.account === account) dayOf(l.posted).lines.push(l);
   // A balance that names the last line it covers belongs right after it, the rest at the end of their day.
   const placed = new Map(), here = new Map(lines.filter(l => l.account === account).map(l => [l.id, l]));
-  for (const b of balances) if (b.account === account){
+  for (const b of balances) if (b.account === account && b.what !== "available"){
     if (b.after && here.has(b.after)) placed.set(b.after, [...(placed.get(b.after) || []), b]);
     else dayOf(b.on).said.push(b);
   }
@@ -574,3 +590,152 @@ export const gaps = (account, lines, balances) => walk(account, lines, balances)
 // A gap is worked out, never stored, so what the person says about it is kept under this id. The cents
 // are in it: if the difference changes, it is a new question.
 export const gapId = g => `gap-${g.before}-${g.cents}`;
+
+// ---- emails (§3, §7) ----
+
+// How an email is sorted. Tags like any other, so a rule, the person or a guess can give one, but only an
+// email has them: on a line "bill" is whatever the person means by it.
+export const MAIL = { id: "mail", name: "Email", tags: ["bill", "renewal", "receipt", "confirmation"], builtin: true, asked: true, state: "kept" };
+export const POSTS = 7, BILLED = 5, REVERSED = 30;   // days: a notice to its line, a bill or receipt to its line, a purchase to its reversal
+export const isNotice = item => typeOf(item) === "email" && item.kind === "notice";
+// The address alone: the name in front of it changes, and anyone may write any name.
+export const addressOf = from => (/<([^<>]+)>\s*$/.exec(String(from ?? "")) || ["", String(from ?? "")])[1].trim().toLowerCase();
+
+// Which account a notice is about: the one the person said its sender's number is (`notices` on the account),
+// or "". By the sender as well as the number, or an email from anyone could put money on an account.
+export function accountOf(item, accounts){
+  if (!item.tail) return "";
+  const from = addressOf(item.from);
+  for (const [id, a] of accounts) if ((a.notices || []).some(n => n.tail === item.tail && n.from === from)) return id;
+  return "";
+}
+// The accounts it might be, for asking: those in its currency, one whose name ends in the same four digits first.
+export const mightBe = (item, accounts) => [...accounts].filter(([, a]) => a.currency === item.currency)
+  .map(([id, a]) => ({ id, likely: item.tail.length > 3 && String(a.name).trim().endsWith(item.tail.slice(-4)) })).sort((a, b) => b.likely - a.likely);
+
+// What an email is: "notice", one of MAIL's tags, or "unsorted".
+export const sortOf = (email, ann) => {
+  if (isNotice(email)) return "notice";
+  const has = lensTag(MAIL, ann);
+  return has && has.by !== "guess" ? has.tag : MAIL.tags.includes(email.kind) ? email.kind : "unsorted";
+};
+
+const daysFrom = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+const dayOfEmail = e => e.on || e.date;
+// A shop's name is cut to a different length in a notice and on a statement, so the start of it has to do: two
+// words where both have two, since the first alone is often only "The".
+const sameShop = (a, b) => { const [x, y] = [a, b].map(s => tidy(s).split(" ")), n = Math.min(2, x.length, y.length); return x.slice(0, n).join(" ") === y.slice(0, n).join(" "); };
+const pile = (map, k, x) => map.has(k) ? map.get(k).push(x) : map.set(k, [x]);
+
+// Everything an email is worked out to be, on reading: nothing here is stored, so a line that arrives, a rule
+// that changes or an account put right settles it all again. `accounts` is a Map from an account's id.
+//   of       Map: an email's id -> { email, ann, sort, account, state, line, byHand, fits, near, other }
+//            email has its account's id and ann what today's rules make of it. state is one of
+//              "linked"   its line is here: `line`, by hand or because only that one fits
+//              "waiting"  a notice not posted yet; a receipt or confirmation whose line may still come
+//              "reversed" a purchase and its reversal, neither posted: `other` is the one it goes with
+//              "ask"      in the queue: `fits` are the lines it could be, `near` those that differ in amount
+//              "before"   a notice from before the account's first line
+//              "apart"    a notice for an account nobody has named
+//              "done"     reviewed, by the person or a rule
+//   queue    the emails to ask about, newest first
+//   posting  Map: an account's id -> { currency, spent, moved, in, count, ids }, for notices with no line. The
+//            three are sizes: spent or drawn; sent to another account of the person's; and coming in
+//   apart    [{ from, tail, currency, count, newest }], one for each account nobody has named
+//   onLine   Map: a line's id -> the emails that go with it
+//   available  Map: an account's id -> the newest available balance { cents, currency, on, time, at }
+//
+// A notice's line is on its account, for its amount to the cent, bought within a day of it, or where the bank
+// doesn't say when it was bought, posted up to POSTS days after. It is linked only when that one line fits it and
+// no other notice fits that line. It is asked about once the account's statements reach POSTS days past it: before
+// that, a line that hasn't come may only be one that hasn't been uploaded.
+export function mail({ emails, lines, balances = [], accounts, annOf, rules = [], lenses = LENSES }){
+  const of = new Map(), byId = new Map(lines.map(l => [l.id, l])), byCents = new Map(), reach = new Map(), first = new Map(), onLine = new Map();
+  for (const l of lines){
+    pile(byCents, l.cents, l);
+    if (!(reach.get(l.account) >= l.posted)) reach.set(l.account, l.posted);
+    if (!(first.get(l.account) <= l.posted)) first.set(l.account, l.posted);
+  }
+  for (const b of balances) if (b.source === "upload" && !(reach.get(b.account) >= b.on)) reach.set(b.account, b.on);
+  const all = emails.map(raw => {
+    const email = { ...raw, currency: raw.currency || "", account: accountOf(raw, accounts) }, ann = isNotice(raw) ? whole(raw, annOf(raw.id)) : afresh(raw, annOf(raw.id), rules, lenses);
+    const hand = ann.links.find(id => byId.has(id)), x = { email, ann, sort: sortOf(raw, ann), account: email.account, state: "", line: hand || "", byHand: Boolean(hand), fits: [], near: [], other: "" };
+    of.set(raw.id, x);
+    return x;
+  });
+
+  // Lines spoken for by hand are nobody else's; notices and the rest each keep to their own.
+  const match = (group, fitting) => {
+    const taken = new Set(group.filter(x => x.byHand).map(x => x.line)), wanted = new Map();
+    for (const x of group) if (!x.byHand){
+      x.fits = fitting(x).filter(l => !taken.has(l.id) && !x.ann.not.includes("link:" + l.id));
+      for (const l of x.fits) pile(wanted, l.id, x);
+    }
+    for (const x of group) if (x.fits.length === 1 && wanted.get(x.fits[0].id).length === 1) x.line = x.fits[0].id;
+    for (const x of group) if (x.line) taken.add(x.line);
+    for (const x of group) if (!x.line) x.fits = x.fits.filter(l => !taken.has(l.id));
+    return taken;
+  };
+  const notices = all.filter(x => x.sort === "notice"), others = all.filter(x => x.sort !== "notice" && x.sort !== "unsorted");
+  const inTime = (e, l) => { const d = l.bought ? Math.abs(daysFrom(dayOfEmail(e), l.bought)) : daysFrom(dayOfEmail(e), l.posted); return d >= 0 && d <= (l.bought ? 1 : POSTS); };
+  const taken = match(notices, ({ email: e, account }) => !account ? [] : (byCents.get(e.cents) || []).filter(l => l.account === account && l.currency === e.currency && inTime(e, l)));
+  match(others, ({ email: e }) => !e.cents ? [] : (byCents.get(-Math.abs(e.cents)) || []).filter(l => l.currency === e.currency
+    && [l.posted, l.bought].some(d => d && Math.abs(daysFrom(e.due || e.date, d)) <= BILLED)));
+
+  // A purchase let go before it posted leaves two notices and no line at all. A reversal names no shop, so it is
+  // matched only when a single purchase could be the one.
+  const open = notices.filter(x => !x.line && x.ann.status !== "reviewed"), undone = new Map();
+  for (const x of open) if (x.email.what === "purchase") pile(undone, `${addressOf(x.email.from)}|${x.email.tail}|${-x.email.cents}`, x);
+  const reversals = new Map();
+  for (const r of open) if (r.email.what === "reversal"){
+    const could = (undone.get(`${addressOf(r.email.from)}|${r.email.tail}|${r.email.cents}`) || []).filter(p => { const d = daysFrom(dayOfEmail(p.email), dayOfEmail(r.email)); return d >= 0 && d <= REVERSED && p.email.at <= r.email.at && (!r.email.card || !p.email.card || r.email.card === p.email.card); });
+    if (could.length === 1) pile(reversals, could[0].email.id, r);
+  }
+  for (const [id, rs] of reversals) if (rs.length === 1){ const p = of.get(id); p.state = rs[0].state = "reversed"; p.other = rs[0].email.id; rs[0].other = id; }
+
+  const posting = new Map(), unnamed = new Map(), queue = [], latest = [...reach.values()].sort().at(-1) || "";
+  const past = (day, upTo, n) => Boolean(upTo) && daysFrom(day, upTo) >= n;
+  for (const x of all){
+    const e = x.email, day = dayOfEmail(e);
+    if (x.line){ x.state = "linked"; pile(onLine, x.line, e.id); }
+    else if (x.state === "reversed"){}
+    else if (x.sort === "notice"){
+      if (x.ann.status === "reviewed") x.state = "done";
+      else if (!x.account) x.state = "apart";
+      else if (first.has(x.account) && day < first.get(x.account)) x.state = "before";
+      else {
+        x.state = past(day, reach.get(x.account), POSTS) ? "ask" : "waiting";
+        const row = posting.get(x.account) || posting.set(x.account, { currency: e.currency, spent: 0, moved: 0, in: 0, count: 0, ids: [] }).get(x.account);
+        row[e.cents > 0 ? "in" : e.what === "transfer" ? "moved" : "spent"] += Math.abs(e.cents); row.count++; row.ids.push(e.id);
+        // The amount that posts can differ from the one reserved: the same shop, a day that fits, no notice of its own.
+        if (x.state === "ask" && !x.fits.length && e.merchant) x.near = lines.filter(l => l.account === x.account && Math.sign(l.cents) === Math.sign(e.cents) && inTime(e, l) && !taken.has(l.id)
+          && !x.ann.not.includes("link:" + l.id) && sameShop(l.merchant || l.desc, e.merchant));
+      }
+    }
+    else if (!isNew(x.ann)) x.state = "done";
+    else if (x.sort === "receipt") x.state = x.fits.length > 1 || e.cents && past(e.date, latest, BILLED) ? "ask" : "waiting";
+    else x.state = x.sort === "confirmation" ? "waiting" : "ask";
+    if (x.state === "ask") queue.push(x);
+    if (x.sort === "notice" && !x.account && x.ann.status !== "reviewed"){
+      const k = `${addressOf(e.from)}|${e.tail}`, g = unnamed.get(k) || unnamed.set(k, { from: addressOf(e.from), tail: e.tail, currency: e.currency, count: 0, newest: e }).get(k);
+      g.count++; if (e.at > g.newest.at) g.newest = e;
+    }
+  }
+  const available = new Map();
+  for (const b of balances) if (b.what === "available"){ const id = accountOf(b, accounts); if (id && !(available.get(id)?.at >= b.at)) available.set(id, b); }
+  const newest = (a, b) => cmp(b.date, a.date) || (b.at || 0) - (a.at || 0) || cmp(a.id, b.id);
+  return { of, queue: queue.sort((a, b) => newest(a.email, b.email)), posting, apart: [...unnamed.values()].sort((a, b) => newest(a.newest, b.newest)), onLine, available };
+}
+
+// An email and a line said to belong together, or not to: both annotations, or the email's own, as [{ id, ann }].
+// Saying so reviews the email and leaves the line's review alone.
+export function tieUp(email, line, annOf){
+  const own = whole(email, annOf(email.id)), its = noted(line, annOf);
+  return [{ id: email.id, ann: { ...own, links: [...new Set([...own.links, line])], not: own.not.filter(x => x !== "link:" + line), status: "reviewed", statusBy: "me" } },
+    { id: line, ann: { ...its, links: [...new Set([...its.links, email.id])] } }];
+}
+export function untie(email, line, annOf){
+  const own = whole(email, annOf(email.id)), its = annOf(line), linked = own.links.includes(line);
+  return [{ id: email.id, ann: { ...own, links: own.links.filter(x => x !== line), not: [...new Set([...own.not, "link:" + line])], ...(linked && { status: "new", statusBy: "" }) } },
+    ...(its && its.links.includes(email.id) ? [{ id: line, ann: { ...its, links: its.links.filter(x => x !== email.id) } }] : [])];
+}

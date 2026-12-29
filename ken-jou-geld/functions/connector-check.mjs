@@ -18,13 +18,17 @@ process.env.GCLOUD_PROJECT = "demo-ken-jou-geld";
 const sha = s => createHash("sha256").update(s).digest("hex");
 const ANN = "invented-token-of-ann", BEN = "invented-token-of-ben", EVE = "invented-token-of-nobody";
 process.env.KJG_TOKENS = JSON.stringify({ [sha(ANN)]: "ann", [sha(BEN)]: "ben" });
+// The email feed's door has tokens of its own.
+const ANNS_MAIL = "invented-mail-token-of-ann", BENS_MAIL = "invented-mail-token-of-ben";
+process.env.KJG_INGEST_TOKENS = JSON.stringify({ [sha(ANNS_MAIL)]: "ann", [sha(BENS_MAIL)]: "ben" });
 
-const { myMoney } = await import("./index.js");
+const { myMoney, myMoneyIngest } = await import("./index.js");
 const { getFirestore, FieldValue } = await import("firebase-admin/firestore");
-const { RAW, WRITABLE, storeFor } = await import("./store.js");
+const { RAW, WRITABLE, inboxFor, storeFor } = await import("./store.js");
 const { readTokenMap, whoIs } = await import("./auth.js");
 const { dayOf, daysBefore } = await import("./words.js");
 const { gapId, gaps, withCurrency } = await import("./engine.js");
+const { AT_MOST, WORDS, filterFrom } = await import("./ingest.js");
 const db = getFirestore();
 const corner = uid => db.doc(`sidequests/ken-jou-geld/users/${uid}`);
 const ALL = ["accounts", "uploads", "lines", "balances", "emails", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
@@ -35,7 +39,7 @@ before(async () => {
     let raw = "";
     for await (const c of req) raw += c;
     req.rawBody = Buffer.from(raw); req.body = raw ? JSON.parse(raw) : undefined;   // as Cloud Functions hands it over
-    myMoney(req, res);
+    (req.url === "/ingest" ? myMoneyIngest : myMoney)(req, res);
   }).listen(0, "127.0.0.1");
   await new Promise(r => server.once("listening", r));
   url = `http://127.0.0.1:${server.address().port}/`;
@@ -125,12 +129,14 @@ describe("the door", () => {
     assert.equal(readTokenMap(process.env.KJG_TOKENS).length, 2);
     assert.equal(whoIs("Bearer " + BEN, process.env.KJG_TOKENS), "ben");
   });
-  test("the function is set up as ruled: Johannesburg, two at most, one secret", () => {
-    const e = myMoney.__endpoint;
-    assert.equal(e.platform, "gcfv2");
-    assert.deepEqual([].concat(e.region), ["africa-south1"]);
-    assert.equal(e.maxInstances, 2);
-    assert.deepEqual(e.secretEnvironmentVariables.map(s => s.key), ["KJG_TOKENS"]);
+  test("each function is set up as ruled: Johannesburg, two at most, one secret, and not the other's", () => {
+    for (const [f, secret] of [[myMoney, "KJG_TOKENS"], [myMoneyIngest, "KJG_INGEST_TOKENS"]]){
+      const e = f.__endpoint;
+      assert.equal(e.platform, "gcfv2");
+      assert.deepEqual([].concat(e.region), ["africa-south1"]);
+      assert.equal(e.maxInstances, 2);
+      assert.deepEqual(e.secretEnvironmentVariables.map(s => s.key), [secret]);
+    }
   });
 });
 
@@ -282,7 +288,7 @@ describe("nothing is deleted and nothing raw is changed", () => {
   });
   test("no file here deletes, and only the store reaches the database", () => {
     const files = fs.readdirSync(new URL(".", import.meta.url)).filter(f => f.endsWith(".js") && f !== "engine.js");
-    assert.deepEqual(files.sort(), ["auth.js", "changing.js", "common.js", "connector.js", "index.js", "looking.js", "notes.js", "store.js", "tools.js", "words.js"]);
+    assert.deepEqual(files.sort(), ["auth.js", "changing.js", "common.js", "connector.js", "index.js", "ingest.js", "looking.js", "notes.js", "notice.js", "store.js", "tools.js", "words.js"]);
     for (const f of files){
       const code = fs.readFileSync(new URL(f, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "");
       assert.doesNotMatch(code, /\.delete\(|recursiveDelete|bulkWriter|\.batch\(/, f);
@@ -499,7 +505,8 @@ describe("briefing", () => {
     assert.match(spaces(text), /Since \d+ \w+ \d{4}: 2 lines, 0 dealt with by rules\. £0\.00 out and £0\.00 in, R 128\.45 out and R 0\.00 in\./);
     assert.match(text, /ANNSECRET BANK savings 0002 stands at £50\.00, as of/);
     assert.match(text, /ANNSECRET BANK cheque 0001: no balance has come in yet/);
-    assert.match(text, /The statement for ANNSECRET BANK cheque 0001 was last brought in on 1 Jan 1970, so this may be old/);
+    assert.match(text, /It's been \d+ days since a statement for ANNSECRET BANK cheque 0001\. When there is a moment, a new one confirms what the emails say\./);
+    assert.doesNotMatch(text, /may be old|not yet posted|Available on|email feed/i);
     assert.match(text, /What matters now says:\nANNSECRET first thoughts/);
     assert.deepEqual(facts.lenses.map(l => [l.lens, l.state]), [["what", "kept"], ["expected", "trial"], ["rhythm", "trial"], ["kind", "kept"]]);
     assert.deepEqual([facts.rules, facts.lastSession, facts.lastReflection], [1, "1970-01-01", null]);
@@ -765,4 +772,204 @@ test("the engine here is the app's, to the letter, and a gap has the id the app 
   assert.equal(fs.readFileSync(new URL("engine.js", import.meta.url), "utf8"), fs.readFileSync(new URL("../engine.js", import.meta.url), "utf8"));
   const lines = withCurrency([line("2026-12-01", -100, "A", { id: "a", balance: 900 }), line("2026-12-02", -100, "B", { id: "b", balance: 700 })], () => "ZAR");
   assert.deepEqual(gaps("acc1", lines, []).map(gapId), ["gap-b--100"]);
+});
+
+// ---- the email feed (ingest.js), and what the tools say of an email ----
+
+// The form of words is the bank's; the bank here, the shops, the numbers and the amounts are invented.
+const BANK = "Invented Bank <notices@bank.example>", MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const stamp = on => `${Number(on.slice(8))}${MON[on.slice(5, 7) - 1]} 13:26`;
+const noon = on => Date.parse(on + "T10:00:00Z");
+function bought(id, on, rand, shop, { tail = "000001", avail = "" } = {}){
+  const start = `Invented:-) R${rand} reserved for purchase @ ${shop} from Cheque a/c..${tail} using card..7890.`;
+  return { id, from: BANK, subject: `${start} ${stamp(on)}`, at: noon(on), snippet: `Hello. ${start}${avail && ` Avail R${avail}.`} ${stamp(on)} Please do NOT reply to this email`, category: "updates" };
+}
+const other = (id, on, from, subject, snippet = "") => ({ id, from, subject, at: noon(on), snippet, category: "updates" });
+const send = (token, body, over = {}) => fetch(url + "ingest", { method: "POST", headers: { "content-type": "application/json", ...(token && { authorization: "Bearer " + token }) }, body: typeof body === "string" ? body : JSON.stringify(body), signal: AbortSignal.timeout(10000), ...over });
+const taken = async (token, emails, extra = {}) => { const res = await send(token, { emails, ...extra }); assert.equal(res.status, 200); return res.json(); };
+const NOTICES = { notices: [{ from: "notices@bank.example", tail: "000001" }] };
+const attach = uid => db.doc(`${corner(uid).path}/accounts/acc1`).set(NOTICES, { merge: true });
+
+describe("the email feed's door", () => {
+  test("opens to its own token only, and that token opens nothing else", async () => {
+    const was = [await everything("ann"), await everything("ben")], one = { emails: [bought("a1a1a1a1a1", recent(1), "10.00", "SHOP")] };
+    for (const authorization of [undefined, "", "Bearer", "Bearer " + EVE, "Bearer " + ANN, "Bearer " + BEN, "Bearer ann", "Bearer " + sha(ANNS_MAIL), "Basic " + ANNS_MAIL, `Bearer ${ANNS_MAIL} x`]){
+      const res = await send(null, one, { headers: { "content-type": "application/json", ...(authorization !== undefined && { authorization }) } });
+      assert.equal(res.status, 401, String(authorization));
+      assert.equal(await res.text(), '{"error":"unauthorized"}');
+    }
+    for (const token of [ANNS_MAIL, BENS_MAIL]) for (const method of ["tools/list", "initialize", "tools/call"]) assert.equal((await post(token, method, { name: "find", arguments: {} })).status, 401, method);
+    assert.deepEqual([await everything("ann"), await everything("ben")], was);
+  });
+  test("takes POST only, and only the shape it knows", async () => {
+    const was = await everything("ann");
+    for (const method of ["GET", "DELETE", "PUT", "OPTIONS", "HEAD"]){
+      assert.equal((await fetch(url + "ingest", { method, headers: { authorization: "Bearer " + ANNS_MAIL } })).status, 405, method);
+      assert.equal((await fetch(url + "ingest", { method })).status, 401, method);
+    }
+    const one = bought("a1a1a1a1a1", recent(1), "10.00", "SHOP");
+    for (const body of [{}, [], { emails: {} }, { emails: null }, { emails: [one], uid: "ben" }, { emails: [one], path: "../ben" }, { emails: [], error: "R10 at SHOP" }, { emails: [], error: "toString" },
+      { emails: Array.from({ length: AT_MOST + 1 }, () => one) }, { emails: [{ ...one, junk: "x".repeat(200001) }] }]) assert.equal((await send(ANNS_MAIL, body)).status, 400, JSON.stringify(body).slice(0, 60));
+    assert.deepEqual(await everything("ann"), was);
+  });
+  test("a second person's token writes nothing into the first's corner and learns nothing of it, whatever it sends", async () => {
+    await attach("ann");
+    await put("ann", "rules/r9", { name: "x", on: "email", when: { from: { has: "annsecret-lights.example" } }, then: { tags: ["bill"], review: false }, enabled: true, order: 3 });
+    await taken(ANNS_MAIL, [bought("a1a1a1a1a1", recent(1), "10.00", "ANNSHOP", { avail: "900" })]);
+    const was = await everything("ann"), heard = [], one = bought("a1a1a1a1a1", recent(1), "99.00", "BENSHOP", { avail: "5" });
+    heard.push(await taken(BENS_MAIL, [one]));
+    for (const id of [...CLIMB, "a1a1a1a1a1/../../ann", "l1", "e1", "mail-a1a1a1a1a1", "../../ann/emails/mail-a1a1a1a1a1"]) heard.push(await taken(BENS_MAIL, [{ ...one, id, uid: "ann", path: "users/ann", account: "acc1" }]));
+    assert.deepEqual(await everything("ann"), was);
+    for (const h of heard){ assert.deepEqual(Object.keys(h), ["filter"]); assert.doesNotMatch(JSON.stringify(h), /annsecret|bank\.example|ANN/i); }
+    const mine = (await got("ben", "emails/mail-a1a1a1a1a1"));
+    assert.deepEqual([mine.merchant, mine.cents], ["BENSHOP", -9900]);
+    assert.deepEqual((await corner("ben").collection("emails").get()).docs.map(d => d.id).sort(), ["e1", "mail-a1a1a1a1a1"]);
+    // And through the other door Ben finds his own and not Ann's.
+    assert.match((await ok(BEN, "find", { text: "shop" })).text, /BENSHOP/);
+    assert.doesNotMatch((await ok(BEN, "find", { text: "shop" })).text, /ANNSHOP/);
+    assert.deepEqual((await db.collection("sidequests/ken-jou-geld/users").listDocuments()).map(d => d.id).sort(), ["ann", "ben"]);
+  });
+  test("adds the email, the balance it carries and the heartbeat, and nothing else; again adds and changes nothing", async () => {
+    const was = await everything("ann"), on = recent(1), sent = [bought("b1b1b1b1b1", on, "1 234.50", "INVENTED SHOP", { avail: "5 678" }), other("b2b2b2b2b2", on, "Lights <bills@lights.example>", "Your invoice", "R300.00 is due 05/12/2026")];
+    const said = await taken(ANNS_MAIL, sent), now = await everything("ann");
+    assert.deepEqual(Object.keys(now).filter(k => !(k in was)).sort(), ["balances/mail-b1b1b1b1b1", "emails/mail-b1b1b1b1b1", "emails/mail-b2b2b2b2b2", "feeds/gmail"]);
+    for (const k of Object.keys(was)) assert.equal(now[k], was[k], k + " changed");
+    assert.deepEqual(said, { filter: { words: WORDS, senders: [] } });
+    const { seenAt, snippet, subject, ...email } = await got("ann", "emails/mail-b1b1b1b1b1");
+    assert.deepEqual(email, { gmailId: "b1b1b1b1b1", from: BANK, category: "updates", at: noon(on), date: on, kind: "notice", what: "purchase", cents: -123450, currency: "ZAR", tail: "000001", to: "", card: "7890", merchant: "INVENTED SHOP", on, time: "13:26", due: "" });
+    assert.deepEqual(await got("ann", "balances/mail-b1b1b1b1b1"), { account: "", from: BANK, tail: "000001", what: "available", on, time: "13:26", at: noon(on), cents: 567800, currency: "ZAR", source: "email", ref: "mail-b1b1b1b1b1" });
+    const second = await got("ann", "emails/mail-b2b2b2b2b2");
+    assert.deepEqual([second.kind, second.cents, second.due], ["unsorted", 30000, "2026-12-05"]);
+    // The same two again, one of them saying something else, and twice in one request.
+    const raw = await everything("ann", RAW), feed = await got("ann", "feeds/gmail");
+    await taken(ANNS_MAIL, [sent[0], { ...sent[0], subject: "changed", from: "x" }, sent[1]]);
+    await Promise.all([taken(ANNS_MAIL, sent), taken(ANNS_MAIL, sent)]);
+    assert.deepEqual(await everything("ann", RAW.filter(c => c !== "feeds")), Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith("feeds/"))));
+    assert.ok((await got("ann", "feeds/gmail")).lastOk >= feed.lastOk);
+  });
+  test("one odd email never stops the rest", async () => {
+    const good = bought("c1c1c1c1c1", recent(1), "10.00", "SHOP");
+    await taken(ANNS_MAIL, [null, 5, "x", {}, { ...good, id: 5 }, { ...good, id: "" }, { ...good, id: "C1C1C1C1C2" }, { ...good, id: "c1c1c1c1c3", at: "today" }, { ...good, id: "c1c1c1c1c4", at: Date.now() + 9e8 }, { id: "c1c1c1c1c5", at: noon(recent(1)) }, good]);
+    assert.deepEqual((await corner("ann").collection("emails").get()).docs.map(d => d.id).sort(), ["e1", "mail-c1c1c1c1c1", "mail-c1c1c1c1c5"]);
+    const long = await (await taken(ANNS_MAIL, [{ ...good, id: "c1c1c1c1c6", subject: "s".repeat(2000), snippet: "y".repeat(2000), from: "f".repeat(2000) }]), got("ann", "emails/mail-c1c1c1c1c6"));
+    assert.deepEqual([long.subject.length, long.snippet.length, long.from.length], [300, 300, 200]);
+  });
+  test("says when it was heard from, and what went wrong without a word of an email", async () => {
+    await taken(ANNS_MAIL, []);
+    const fine = await got("ann", "feeds/gmail");
+    assert.deepEqual([fine.kind, fine.account, fine.lastOk, fine.lastError], ["gmail", "", fine.lastTry, ""]);
+    await taken(ANNS_MAIL, [], { error: "gmail" });
+    const bad = await got("ann", "feeds/gmail");
+    assert.deepEqual([bad.lastOk, bad.lastError], [fine.lastOk, "Gmail could not be searched."]);
+    assert.ok(bad.lastTry >= fine.lastTry);
+  });
+  test("answers with what to look for: the words, the bank's address once an account has it, and rules about emails", async () => {
+    await attach("ann");
+    const rule = (id, extra) => put("ann", "rules/" + id, { name: id, on: "email", when: { from: { has: "Bills@Lights.example" } }, then: { tags: ["bill"] }, enabled: true, order: 5, ...extra });
+    await rule("r5", {}); await rule("r6", { enabled: false, when: { from: { has: "off.example" } } }); await rule("r7", { when: { from: { has: "shop.example" }, subject: { starts: "Your  Order" } } }); await rule("r8", { when: { subject: { has: "x" } } });
+    assert.deepEqual((await taken(ANNS_MAIL, [])).filter.senders, [{ from: "notices@bank.example" }, { from: "bills@lights.example" }, { from: "shop.example", subject: "your order" }]);
+    const many = filterFrom([], Array.from({ length: 500 }, (_, i) => ({ on: "email", when: { from: { has: `sender-${i}@invented.example` } } })));
+    assert.ok(JSON.stringify(many).length <= 8000 && many.senders.length > 50, "it fits in a script's property");
+  });
+  test("through its store itself: three things to call, one kind of id, and nothing handed back", async () => {
+    const inbox = inboxFor(db, "ann"), was = await everything("ann");
+    assert.deepEqual(Object.keys(inbox).sort(), ["add", "beat", "filter"]);
+    for (const uid of ["", null, undefined, "a/b", "..", "ann/lines/l1/x"]) assert.throws(() => inboxFor(db, uid), String(uid));
+    for (const id of ["l1", "e1", "b1", "", "..", "mail-a/b", "mail-a/../../ben/lines/x", "../ben", null, 5]) await assert.rejects(async () => inbox.add([{ id, email: { a: 1 }, balance: null }]), String(id));
+    for (const email of [{}, { a: undefined }, { a: FieldValue.delete() }, { a: corner("ben") }, null]) await assert.rejects(async () => inbox.add([{ id: "mail-x", email, balance: null }]));
+    assert.deepEqual(await everything("ann"), was);
+    assert.equal(await inbox.add([{ id: "mail-x", email: { gmailId: "x" }, balance: null }]), undefined);
+    assert.equal(await inbox.beat(5), undefined);
+  });
+});
+
+describe("an email in a session", () => {
+  const items = async () => (await ok(ANN, "queue", { limit: 50 })).facts.items;
+  test("what is spent and not yet posted, and the available balance, are said on their own; a line that comes takes its notice", async () => {
+    await attach("ann");
+    const stood = (await ok(ANN, "briefing")).facts.accounts, was = (await ok(ANN, "summarise", { by: ["kind"], kind: "all" })).facts;
+    await taken(ANNS_MAIL, [bought("d1d1d1d1d1", recent(1), "250.00", "INVENTED DELI", { avail: "4 321" }), bought("d2d2d2d2d2", recent(3), "123.45", "ANNSECRET GROCER")]);
+    const { text, facts } = await ok(ANN, "briefing"), acc = facts.accounts.find(a => a.account.endsWith("0001"));
+    assert.deepEqual(acc.posting, { spent: 25000, moved: 0, in: 0, count: 1 });
+    assert.match(spaces(text), /Not yet posted on ANNSECRET BANK cheque 0001, by 1 notice from the bank: R 250\.00 spent\. It is in no balance or total yet, and what posts can differ\./);
+    assert.match(spaces(text), /Available on ANNSECRET BANK cheque 0001: R 4 321, by the bank's notice of .* at 13:26\. That is what can still be spent, and another figure than the balance\./);
+    // No balance and no total has moved.
+    assert.deepEqual(facts.accounts.map(({ posting, available, ...a }) => a), stood.map(({ posting, available, ...a }) => a));
+    assert.deepEqual((await ok(ANN, "summarise", { by: ["kind"], kind: "all" })).facts, was);
+    assert.ok(!(await items()).some(i => i.id.startsWith("mail-")), "neither is asked about yet");
+    const found = (await ok(ANN, "find", { text: "notices@bank" })).text;
+    assert.match(spaces(found), /R 123\.45 out[^\n]*its line is l1/); assert.match(spaces(found), /R 250\.00 out[^\n]*not posted yet/);
+    // The line comes: nothing is left to say, and nobody was asked.
+    await put("ann", "lines/n1", line(recent(0), -25000, "INVENTED DELI", { bought: recent(1), merchant: "INVENTED DELI" }));
+    assert.equal((await ok(ANN, "briefing")).facts.accounts.find(a => a.account.endsWith("0001")).posting, null);
+  });
+  test("a notice with no line a week on is one thing in the queue, and says which line it might be", async () => {
+    await attach("ann");
+    await put("ann", "lines/n1", line(recent(20), -20500, "INVENTED DINER", { bought: recent(21), merchant: "INVENTED DINER" }));
+    await taken(ANNS_MAIL, [bought("d3d3d3d3d3", recent(21), "180.00", "INVENTED DINER"), bought("d4d4d4d4d4", recent(20), "60.00", "INVENTED KIOSK")]);
+    const q = Object.fromEntries((await items()).filter(i => i.id.startsWith("mail-")).map(i => [i.id, i.question]));
+    assert.match(spaces(q["mail-d3d3d3d3d3"].ask), /^No line came for this amount\. Is it INVENTED DINER, R 205\.00, .*id n1/);
+    assert.match(q["mail-d4d4d4d4d4"].ask, /week past it and no line has come\. Did it fall away\?/);
+    const raw = await everything("ann", RAW);
+    await ok(ANN, "review", { items: [{ id: "mail-d3d3d3d3d3", links: ["n1"] }, { id: "mail-d4d4d4d4d4", by: "person", status: "reviewed", note: "cancelled" }] });
+    assert.ok(!(await items()).some(i => i.id.startsWith("mail-")));
+    assert.deepEqual((await got("ann", "annotations/n1")).links, ["mail-d3d3d3d3d3"]);
+    assert.deepEqual(await everything("ann", RAW), raw);
+  });
+  test("a line found for a notice can be let go of, and stays let go", async () => {
+    await attach("ann");
+    await taken(ANNS_MAIL, [bought("d5d5d5d5d5", recent(3), "123.45", "SOMEWHERE ELSE")]);
+    const state = async () => (await ok(ANN, "find", { text: "somewhere else" })).facts.items[0].line;
+    assert.equal(await state(), "l1");
+    await ok(ANN, "review", { items: [{ id: "mail-d5d5d5d5d5", links: [] }] });
+    assert.equal(await state(), "");
+    assert.deepEqual((await got("ann", "annotations/mail-d5d5d5d5d5")).not, ["link:l1"]);
+    await ok(ANN, "review", { items: [{ id: "l1", links: ["mail-d5d5d5d5d5"] }] });
+    assert.deepEqual([await state(), (await got("ann", "annotations/mail-d5d5d5d5d5")).not], ["l1", []]);
+  });
+  test("a notice for an account nobody has named is apart, in no figure, and says where to name it", async () => {
+    await taken(ANNS_MAIL, [bought("d6d6d6d6d6", recent(1), "10.00", "SHOP", { avail: "700" })]);
+    const { text, facts } = await ok(ANN, "briefing");
+    assert.deepEqual(facts.unnamedAccounts, [{ number: "000001", notices: 1, newest: recent(1) }]);
+    assert.ok(facts.accounts.every(a => a.posting === null && a.available === null));
+    assert.match(text, /1 notice from the bank, the newest of .*, is for an account nobody has named, whose number ends 0001\. The app asks which it is, on Today\./);
+    // The same number in an email from someone else puts nothing on the account.
+    await attach("ann");
+    await taken(ANNS_MAIL, [{ ...bought("d7d7d7d7d7", recent(1), "999.00", "SHOP", { avail: "1" }), from: "Invented Bank <someone@else.example>" }]);
+    const acc = (await ok(ANN, "briefing")).facts.accounts.find(a => a.account.endsWith("0001"));
+    assert.deepEqual([acc.posting.spent, acc.available.cents], [1000, 70000]);
+  });
+  test("an unknown sender is asked about, sorted by one tag, and a rule sorts the next; a bill still waits to be seen", async () => {
+    await put("ann", "annotations/e1", ann({ of: "email", status: "reviewed", statusBy: "me" }));
+    await taken(ANNS_MAIL, [other("e1e1e1e1e1", recent(2), "Lights <bills@lights.example>", "Your invoice", "R300.00 is due"), other("e2e2e2e2e2", recent(1), "News <news@papers.example>", "Payment options", "")]);
+    const q = Object.fromEntries((await items()).map(i => [i.id, i]));
+    assert.match(q["mail-e1e1e1e1e1"].question.ask, /^What is it: bill, renewal, receipt, confirmation, or nothing to do with money\?/);
+    assert.equal(q["mail-e1e1e1e1e1"].open, "https://mail.google.com/mail/#all/e1e1e1e1e1");
+    const dry = await ok(ANN, "save_rule", { on: "email", when: { from: { has: "bills@lights.example" } }, then: { tags: ["bill"] } });
+    assert.match(dry.text, /tag it bill/); assert.doesNotMatch(dry.text, /mark it reviewed|In no lens/);
+    await refused(ANN, "save_rule", { on: "email", when: { from: { has: "x" } }, then: { tags: ["bill", "receipt"] } });
+    await ok(ANN, "save_rule", { on: "email", when: { from: { has: "bills@lights.example" } }, then: { tags: ["bill"] }, save: true });
+    const bill = (await items()).find(i => i.id === "mail-e1e1e1e1e1");
+    assert.deepEqual([bill.sort, bill.question.ask], ["bill", "Expected, and is it right?"]);
+    // One that comes after the rule is sorted at once, with nothing written about it, and is found by its sort.
+    await taken(ANNS_MAIL, [other("e3e3e3e3e3", recent(0), "Lights <bills@lights.example>", "Your next invoice", "")]);
+    assert.equal(await got("ann", "annotations/mail-e3e3e3e3e3"), undefined);
+    assert.deepEqual((await ok(ANN, "find", { tag: "bill" })).facts.items.map(i => i.id), ["mail-e3e3e3e3e3", "mail-e1e1e1e1e1", "e1"]);
+    await ok(ANN, "review", { items: [{ id: "mail-e2e2e2e2e2", by: "person", status: "reviewed" }] });
+    assert.deepEqual((await items()).filter(i => i.kind === "email").map(i => i.id), ["mail-e3e3e3e3e3", "mail-e1e1e1e1e1"]);
+    // One tag of the four, and the second put on takes the place of the first.
+    await ok(ANN, "review", { items: [{ id: "mail-e1e1e1e1e1", by: "person", tags: ["receipt"] }] });
+    assert.deepEqual((await got("ann", "annotations/mail-e1e1e1e1e1")).tags, { receipt: "me" });
+  });
+  test("the feed is said to be quiet after hours, and trouble is said, neither as a fault of the person's", async () => {
+    await taken(ANNS_MAIL, []);
+    assert.doesNotMatch((await ok(ANN, "briefing")).text, /email feed/);
+    await taken(ANNS_MAIL, [], { error: "gmail" });
+    assert.match((await ok(ANN, "briefing")).text, /The email feed is running, though its last look had trouble\. The last try failed: Gmail could not be searched\./);
+    await put("ann", "feeds/gmail", { kind: "gmail", account: "", lastTry: 1, lastOk: Date.now() - 4 * 3600000, lastError: "" });
+    assert.match((await ok(ANN, "briefing")).text, /The email feed was last heard from on .*, so spending since then may be missing\./);
+    const fed = async days => { await put("ann", "feeds/statement-acc1", { kind: "statement", account: "acc1", lastTry: 1, lastOk: Date.now() - days * 86400000, lastError: "" }); return (await ok(ANN, "briefing")).text; };
+    assert.doesNotMatch(await fed(2), /It's been/);
+    assert.match(await fed(3), /It's been 3 days since a statement for ANNSECRET BANK cheque 0001/);
+  });
 });

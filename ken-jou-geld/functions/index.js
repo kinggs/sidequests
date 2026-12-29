@@ -1,13 +1,15 @@
-// Ken Jou Geld's connector: the one Cloud Function (SPEC.md §9, README.md here).
+// Ken Jou Geld's two Cloud Functions (SPEC.md §3 and §9, README.md here): myMoney, the connector to
+// Claude, and myMoneyIngest, the email feed's way in.
 //
-// This file only wires: the settings, the secret and the database. What it does with a request
-// is in connector.js; what it may touch is in store.js.
+// This file only wires: the settings, the secrets and the database. What each does with a request
+// is in connector.js and ingest.js; what each may touch is in store.js.
 
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/https";
 import { makeHandler } from "./connector.js";
+import { makeIngest } from "./ingest.js";
 
 // { "<sha256 of a token, in hex>": "<uid>" }. The function never holds a token.
 const tokens = defineSecret("KJG_TOKENS");
@@ -25,3 +27,15 @@ export const myMoney = onRequest({
   cors: false,               // no page calls this
   secrets: [tokens]
 }, makeHandler({ db, tokenMap: () => tokens.value() }));
+
+// A secret of its own, in the same shape: neither token opens the other's door. Named here as text and not
+// with defineSecret, which would make every deploy, the connector's alone too, wait until it exists.
+export const myMoneyIngest = onRequest({
+  region: "africa-south1",
+  maxInstances: 2,
+  memory: "256MiB",
+  timeoutSeconds: 60,
+  invoker: "public",         // a script in Gmail can't sign in either: the token is the gate
+  cors: false,
+  secrets: ["KJG_INGEST_TOKENS"]
+}, makeIngest({ db, tokenMap: () => process.env.KJG_INGEST_TOKENS }));

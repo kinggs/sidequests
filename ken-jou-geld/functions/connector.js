@@ -8,7 +8,7 @@ import { whoIs } from "./auth.js";
 import { storeFor } from "./store.js";
 import { addTools } from "./tools.js";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 export function makeServer(store){
   const server = new McpServer({ name: "my-money", title: "My Money", version: VERSION }, {

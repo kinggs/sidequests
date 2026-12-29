@@ -20,8 +20,10 @@ part. If not, use the fallback given, or leave the part out. It is already plann
 
 Start with `briefing`. It holds the note "What matters now": let that decide what you raise. Then, in
 under a minute: what is new, what the rules dealt with, what is left, where each account stands and
-as of when, and what is expected this week **(later)**. Leave out whatever it doesn't give you. If the
-newest statement is old, say that first.
+as of when, what the bank's emails say is spent and not yet posted, what is still available, and what is
+expected this week **(later)**. Leave out whatever it doesn't give you. What is available is another figure than the
+balance, and neither is ever added to what isn't posted yet. If it says a statement is a few days old, pass that on
+kindly: it is a reminder and no fault. If it says the email feed is quiet, say that first.
 
 ## 2. The queue
 

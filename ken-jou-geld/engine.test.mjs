@@ -605,3 +605,183 @@ test("a card's balance is said as what is owed; any other account's as it is", (
   assert.deepEqual(E.holds("credit", 0), { cents: 0, word: "nothing owed" });
   assert.deepEqual(E.holds("cheque", -90000), { cents: -90000, word: "" });
 });
+
+// ---- emails (§3, §7) ----
+
+const BANK = "notices@bank.example";
+const accounts = (over = {}) => new Map([["a1", { name: "Pretend cheque 1222", type: "cheque", currency: "ZAR", notices: [{ from: BANK, tail: "111222" }], ...over }], ["a2", { name: "Pretend card", type: "credit", currency: "ZAR" }]]);
+let clock = 0;
+const notice = (id, on, cents, over = {}) => ({ id, gmailId: "g" + id, from: `Bank <${BANK}>`, subject: "A notice", date: on, on, time: "10:00", at: Date.parse(on) + ++clock, kind: "notice",
+  what: cents > 0 ? "received" : "purchase", cents, currency: "ZAR", tail: "111222", to: "", card: "", merchant: "Moonbeam Bakery", due: "", snippet: "", ...over });
+const other = (id, date, cents, over = {}) => ({ id, gmailId: "g" + id, from: "Lantern <bills@lantern.example>", subject: "Your bill", date, at: Date.parse(date), kind: "unsorted", what: "", cents, currency: "ZAR", due: "", snippet: "", ...over });
+const bought = (id, day, posted, cents, over = {}) => line(id, { bought: day, posted, cents, shape: "card", merchant: "MOONBEAM BAKERY", ...over });
+// An old line and a new one that match nothing, so that the statements reach from one to the other.
+const span = (from, to) => [line("old", { posted: from, cents: -1 }), line("new", { posted: to, cents: -2 })];
+const mail = (emails, lines, over = {}) => E.mail(freeze({ emails, lines, balances: [], accounts: accounts(), annOf: annOf(), ...over }));
+const states = m => Object.fromEntries([...m.of].map(([id, x]) => [id, x.state + (x.line ? ":" + x.line : "")]));
+
+test("a notice finds its line: the same account and amount, bought within a day of it", () => {
+  for (const [day, want] of [["2031-05-09", "waiting"], ["2031-05-10", "linked:l"], ["2031-05-11", "linked:l"], ["2031-05-12", "linked:l"], ["2031-05-13", "waiting"]])
+    assert.equal(states(mail([notice("n", day, -500)], [...span("2031-05-01", "2031-05-14"), bought("l", "2031-05-11", "2031-05-14", -500)])).n, want, day);
+  const at = (l, over) => states(mail([notice("n", "2031-05-11", -500)], [...span("2031-05-01", "2031-05-14"), bought("l", "2031-05-11", "2031-05-14", -500, l)], over)).n;
+  assert.equal(at({ cents: -501 }), "waiting");
+  assert.equal(at({ cents: 500 }), "waiting");
+  assert.equal(at({ account: "a2" }), "waiting");
+  assert.equal(at({ currency: "GBP" }), "waiting");
+});
+
+test("a line that doesn't say when it was bought: posted that day or up to seven after, never before", () => {
+  for (const [posted, want] of [["2031-05-10", "waiting"], ["2031-05-11", "linked:l"], ["2031-05-18", "linked:l"], ["2031-05-19", "ask"]])
+    assert.equal(states(mail([notice("n", "2031-05-11", -500, { what: "payment" })], [...span("2031-05-01", posted), line("l", { posted, cents: -500 })])).n, want, posted);
+});
+
+test("a notice is linked only when one line fits, and that line fits no other notice", () => {
+  const lines = [...span("2031-05-01", "2031-05-14"), bought("l1", "2031-05-10", "2031-05-13", -500), bought("l2", "2031-05-11", "2031-05-14", -500)];
+  const two = mail([notice("n", "2031-05-10", -500)], lines);
+  assert.equal(states(two).n, "waiting"); assert.deepEqual(two.of.get("n").fits.map(l => l.id), ["l1", "l2"]);
+  assert.deepEqual(states(mail([notice("n1", "2031-05-10", -500), notice("n2", "2031-05-11", -500)], lines.filter(l => l.id !== "l2"))), { n1: "waiting", n2: "waiting" });
+  // One settled by hand leaves the other with a single line.
+  const tied = Object.fromEntries(E.tieUp(notice("n1", "2031-05-10", -500), "l1", annOf()).map(x => [x.id, x.ann]));
+  assert.deepEqual(states(mail([notice("n1", "2031-05-10", -500), notice("n2", "2031-05-11", -500)], lines, { annOf: annOf(tied) })), { n1: "linked:l1", n2: "linked:l2" });
+});
+
+test("spent, not yet posted: added up for each account, a transfer and money in kept apart, and no total or balance moves", () => {
+  const lines = [...span("2031-05-01", "2031-05-14").map(l => ({ ...l, balance: l.id === "new" ? 9998 : null })), bought("l", "2031-05-12", "2031-05-14", -500)];
+  const emails = [notice("in", "2031-05-14", 700), notice("p1", "2031-05-13", -300), notice("p2", "2031-05-14", -45, { what: "withdrawal" }), notice("t", "2031-05-14", -900, { what: "transfer", to: "9" }), notice("posted", "2031-05-12", -500)];
+  const m = mail(emails, lines);
+  assert.deepEqual(m.posting.get("a1"), { currency: "ZAR", spent: 345, moved: 900, in: 700, count: 4, ids: ["in", "p1", "p2", "t"] });
+  assert.equal(m.posting.has("a2"), false); assert.deepEqual(m.queue, []);
+  assert.deepEqual([...m.onLine], [["l", ["posted"]]]);
+});
+
+test("a notice is asked about only once statements reach seven days past it with no line, and once answered not again", () => {
+  const n = [notice("n", "2031-05-05", -500)];
+  assert.equal(states(mail(n, span("2031-05-01", "2031-05-11"))).n, "waiting");
+  const m = mail(n, span("2031-05-01", "2031-05-12"));
+  assert.deepEqual(m.queue.map(x => x.email.id), ["n"]);
+  assert.equal(m.posting.get("a1").spent, 500, "it still counts until it is answered");
+  // An OFX's balance says how far a file reaches too; an available one says nothing of the kind.
+  const bal = over => ({ id: "b", account: "a1", on: "2031-05-12", cents: 5, source: "upload", ...over });
+  assert.equal(states(mail(n, span("2031-05-01", "2031-05-11"), { balances: [bal()] })).n, "ask");
+  assert.equal(states(mail(n, span("2031-05-01", "2031-05-11"), { balances: [bal({ source: "email", what: "available" })] })).n, "waiting");
+  const done = mail(n, span("2031-05-01", "2031-05-12"), { annOf: annOf({ n: ann({ of: "email", status: "reviewed", statusBy: "me" }) }) });
+  assert.deepEqual([states(done).n, done.queue.length, done.posting.size], ["done", 0, 0]);
+});
+
+test("a notice from before the first line can't be judged: not asked about and not counted", () => {
+  const m = mail([notice("n", "2031-04-20", -500)], span("2031-05-01", "2031-05-14"));
+  assert.deepEqual([states(m).n, m.queue.length, m.posting.size], ["before", 0, 0]);
+});
+
+test("the bank took another amount than the notice said: the line is offered, never linked", () => {
+  const m = mail([notice("n", "2031-05-05", -500)], [...span("2031-05-01", "2031-05-14"), bought("l", "2031-05-05", "2031-05-08", -650), bought("no", "2031-05-05", "2031-05-08", -650, { merchant: "LANTERN" })]);
+  assert.deepEqual([m.of.get("n").state, m.of.get("n").line, m.of.get("n").near.map(l => l.id)], ["ask", "", ["l"]]);
+});
+
+test("an account is found by the sender and the number together, and one nobody named is kept apart", () => {
+  const lines = [...span("2031-05-01", "2031-05-14"), bought("l", "2031-05-11", "2031-05-14", -500)], n = over => notice("n", "2031-05-11", -500, over);
+  const m = mail([n({ tail: "999888" }), notice("n2", "2031-05-12", -600, { tail: "999888" })], lines);
+  assert.deepEqual([states(m), m.queue.length, m.posting.size], [{ n: "apart", n2: "apart" }, 0, 0]);
+  assert.deepEqual(m.apart.map(g => [g.from, g.tail, g.count, g.newest.id]), [[BANK, "999888", 2, "n2"]]);
+  // The same number from anyone else is not the bank's word on the account.
+  assert.equal(states(mail([n({ from: `Bank ${BANK} <trick@elsewhere.example>` })], lines)).n, "apart");
+  assert.equal(states(mail([n({ from: BANK.toUpperCase() })], lines)).n, "linked:l");
+  assert.equal(states(mail([n()], lines, { accounts: accounts({ notices: undefined }) })).n, "apart");
+  assert.deepEqual(E.mightBe(n(), accounts()), [{ id: "a1", likely: true }, { id: "a2", likely: false }]);
+});
+
+test("a purchase let go before it posted: it and its reversal are neither spent nor asked about", () => {
+  const p = notice("p", "2031-05-03", -500, { card: "3344" }), back = over => notice("r", "2031-05-04", 500, { what: "reversal", card: "3344", ...over }), lines = span("2031-05-01", "2031-05-14");
+  const m = mail([p, back()], lines);
+  assert.deepEqual([states(m), m.posting.size, m.queue.length, m.of.get("p").other], [{ p: "reversed", r: "reversed" }, 0, 0, "r"]);
+  assert.equal(states(mail([p, back({ card: "7777" })], lines)).p, "ask");
+  assert.equal(states(mail([p, back({ cents: 501 })], lines)).p, "ask");
+  // Two purchases alike: which was let go can't be known.
+  assert.deepEqual(states(mail([p, notice("p2", "2031-05-03", -500, { card: "3344" }), back()], lines)), { p: "ask", p2: "ask", r: "ask" });
+  // It posted after all: the line is the purchase's, and the reversal waits for its own.
+  assert.deepEqual(states(mail([p, back()], [...lines, bought("l", "2031-05-03", "2031-05-06", -500)])), { p: "linked:l", r: "ask" });
+});
+
+test("no rule touches a notice, whatever it says", () => {
+  const all = [rule("r", { from: { has: "bank.example" } }, { tags: ["bill"], review: true }, { on: "email" })];
+  const n = notice("n", "2031-05-13", -500);
+  assert.equal(E.annotate(n, null, all).status, "new");
+  const m = mail([n], span("2031-05-01", "2031-05-14"), { rules: all });
+  assert.deepEqual([m.of.get("n").sort, m.of.get("n").state, m.posting.get("a1").spent], ["notice", "waiting", 500]);
+});
+
+test("rules sort the rest by sender: a bill is asked about, a receipt is not, an unknown sender is unsorted", () => {
+  const lines = span("2031-05-01", "2031-05-14");
+  const r = tag => [rule("r", { from: { has: "lantern" } }, { tags: [tag] }, { on: "email" })];
+  const got = rules => { const m = mail([other("e", "2031-05-13", 900)], lines, { rules }), x = m.of.get("e"); return [x.sort, x.state, m.queue.length]; };
+  assert.deepEqual(got([]), ["unsorted", "ask", 1]);
+  assert.deepEqual(got(r("bill")), ["bill", "ask", 1]);
+  assert.deepEqual(got(r("renewal")), ["renewal", "ask", 1]);
+  assert.deepEqual(got(r("receipt")), ["receipt", "waiting", 0]);
+  assert.deepEqual(got(r("confirmation")), ["confirmation", "waiting", 0]);
+  // The person's word on this one beats the rule, and one sort replaces another.
+  const mine = E.addTag({ ...E.blank("email") }, "receipt"), m = mail([other("e", "2031-05-13", 900)], lines, { rules: r("bill"), annOf: annOf({ e: mine }) });
+  assert.equal(m.of.get("e").sort, "receipt"); assert.deepEqual(Object.keys(m.of.get("e").ann.tags), ["receipt"]);
+  // On a line the same words are ordinary tags, which exclude nothing.
+  assert.deepEqual(Object.keys(E.addTag(E.addTag(E.blank("line"), "bill"), "receipt").tags), ["bill", "receipt"]);
+  // A guess sorts nothing.
+  assert.equal(mail([other("e", "2031-05-13", 900)], lines, { annOf: annOf({ e: E.setTag(E.blank("email"), "bill", "guess") }) }).of.get("e").sort, "unsorted");
+});
+
+test("a bill or a receipt is evidence on its line: the same amount within five days, when only one fits", () => {
+  const sorted = tag => ({ rules: [rule("r", { from: { has: "lantern" } }, { tags: [tag] }, { on: "email" })] });
+  const at = (posted, e = {}, tag = "bill") => states(mail([other("e", "2031-05-10", 900, e)], [...span("2031-05-01", "2031-05-14"), line("l", { posted, cents: -900 })], sorted(tag))).e;
+  assert.equal(at("2031-05-15"), "linked:l"); assert.equal(at("2031-05-05"), "linked:l"); assert.equal(at("2031-05-16"), "ask"); assert.equal(at("2031-05-04"), "ask");
+  assert.equal(at("2031-05-22", { due: "2031-05-20" }), "linked:l");
+  assert.equal(at("2031-05-10", { currency: "GBP" }), "ask"); assert.equal(at("2031-05-10", { currency: "" }), "ask"); assert.equal(at("2031-05-10", { cents: null }), "ask");
+  assert.equal(at("2031-05-10", {}, "receipt"), "linked:l");
+  const two = [line("l1", { posted: "2031-05-10", cents: -900 }), line("l2", { posted: "2031-05-11", cents: -900, account: "a2" })];
+  const m = mail([other("e", "2031-05-10", 900)], two, sorted("receipt"));
+  assert.deepEqual([m.of.get("e").state, m.of.get("e").fits.map(l => l.id)], ["ask", ["l1", "l2"]]);
+  // A receipt with no line is asked about once statements are five days past it, and one with no amount never.
+  assert.equal(states(mail([other("e", "2031-05-10", 900)], span("2031-05-01", "2031-05-14"), sorted("receipt"))).e, "waiting");
+  assert.equal(states(mail([other("e", "2031-05-10", 900)], span("2031-05-01", "2031-05-15"), sorted("receipt"))).e, "ask");
+  assert.equal(states(mail([other("e", "2031-05-10", null)], span("2031-05-01", "2031-05-15"), sorted("receipt"))).e, "waiting");
+  // A notice and a receipt can share a line, and an unsorted email is matched with none.
+  const both = mail([notice("n", "2031-05-10", -900, { what: "payment" }), other("e", "2031-05-10", 900)], [...span("2031-05-01", "2031-05-14"), line("l", { posted: "2031-05-10", cents: -900 })], sorted("receipt"));
+  assert.deepEqual(both.onLine.get("l"), ["n", "e"]);
+  assert.equal(states(mail([other("e", "2031-05-10", 900)], [line("l", { posted: "2031-05-10", cents: -900 })])).e, "ask");
+});
+
+test("a bill reviewed before it is paid still finds its line", () => {
+  const over = { rules: [rule("r", { from: { has: "lantern" } }, { tags: ["bill"] }, { on: "email" })], annOf: annOf({ e: ann({ of: "email", status: "reviewed", statusBy: "me" }) }) };
+  assert.equal(states(mail([other("e", "2031-05-10", 900)], span("2031-05-01", "2031-05-14"), over)).e, "done");
+  assert.equal(states(mail([other("e", "2031-05-10", 900)], [line("l", { posted: "2031-05-12", cents: -900 })], over)).e, "linked:l");
+});
+
+test("an email tied to a line by hand, and let go: never matched with that one by itself again", () => {
+  const n = notice("n", "2031-05-10", -500), lines = [...span("2031-05-01", "2031-05-14"), bought("l", "2031-05-10", "2031-05-13", -500)];
+  const apply = (list, was = {}) => ({ ...was, ...Object.fromEntries(list.map(x => [x.id, x.ann])) });
+  const off = apply(E.untie(n, "l", annOf()));
+  assert.deepEqual([Object.keys(off), off.n.not, states(mail([n], lines, { annOf: annOf(off) })).n], [["n"], ["link:l"], "waiting"]);
+  const on = apply(E.tieUp(n, "l", annOf(off)), off);
+  assert.deepEqual([on.n.links, on.n.not, on.n.status, on.l.links, on.l.status, states(mail([n], lines, { annOf: annOf(on) })).n], [["l"], [], "reviewed", ["n"], "new", "linked:l"]);
+  const again = apply(E.untie(n, "l", annOf(on)), on);
+  assert.deepEqual([again.n.links, again.l.links, again.n.status], [[], [], "new"]);
+  // It is no transfer: the line's other half is still only a line.
+  assert.equal(E.partner("l", annOf(on)), "");
+});
+
+test("the available balance is the newest notice's, by its account, and no other balance ever meets it", () => {
+  const av = (id, at, cents, over = {}) => ({ id, account: "", from: `Bank <${BANK}>`, tail: "111222", what: "available", source: "email", on: "2031-05-10", time: "10:00", at, cents, currency: "ZAR", ...over });
+  const balances = [av("x", 5, 100), av("y", 9, 300), av("z", 7, 200), av("w", 99, 5, { tail: "999888" })], lines = [line("l", { posted: "2031-05-09", balance: 5000 })];
+  const m = mail([], lines, { balances });
+  assert.deepEqual([...m.available].map(([id, b]) => [id, b.cents]), [["a1", 300]]);
+  // Even one that named its account outright.
+  const named = [...balances, av("v", 100, 1, { account: "a1" })];
+  assert.equal(E.standing("a1", lines, named).cents, 5000); assert.deepEqual(E.gaps("a1", lines, named), []);
+  assert.deepEqual(E.standing("a1", [], named), { known: false });
+});
+
+test("sorting by hand proposes a rule about the sender, which leaves a bill in the queue", () => {
+  const e = other("e", "2031-05-10", 900);
+  assert.deepEqual(E.draftRule(e, ["bill"]), { name: "bills@lantern.example", on: "email", when: { from: { has: "bills@lantern.example" } }, then: { tags: ["bill"], review: false }, enabled: true });
+  assert.equal(E.draftRule(e, ["confirmation"]).then.review, true);
+  assert.equal(E.question(e, null, { lenses: [E.MAIL], annOf: annOf() }).lens.id, "mail");
+  assert.equal(E.likeness(e), E.likeness(other("f", "2031-05-11", 1, { from: "BILLS@lantern.example" })));
+});

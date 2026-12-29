@@ -673,3 +673,62 @@ may come for both accounts; the lines settle it when they post.
 
 **Tested:** `shared/proofs/ken-jou-geld-card.mjs`, 56 checks. Fifteen breakages were each made in a copy, and it caught every
 one. The connector's own tests have six more, for its half.
+
+---
+
+*Moved from the plan on 2026-12-29, when it was built:*
+
+## Session 7 — Gmail (next; history, "The Gmail trial")
+
+- [ ] The script in the person's own Google account, read-only scope and nothing else, with `SPEC.md` §3's
+      three steps and no model. `ingest`: its own token, able only to add an email. The heartbeat.
+- [ ] Notices read from subject and snippet: amount, currency, merchant, the account's tail, when; the
+      available balance as a balance of its own kind (§7).
+- [ ] In the engine, tested: a notice finds its line by itself and is in the queue only when none comes in
+      seven days. Bills and renewals are queue items, receipts evidence. Rules per sender.
+- [ ] "Spent, not yet posted" on Today and in `briefing`, for each account, in no total; the nudge at three days.
+- [ ] Notices for an account with no statement yet are kept and shown apart.
+
+*(The boxes as they stood. All five are built; what waits is in the plan.)*
+
+### Session 7 handover (2026-12-29, 0.7.0, connector 0.4.0)
+
+**What the bank's notices look like** (the fixed words only, read with the three read tools; nothing filled in was kept).
+The subject is one sentence and the snippet repeats it with the available balance put in, so nothing needs opening. The sender's
+address is not in the bank's own domain, so no address is in the code: it is learnt when a person says whose notices they are. The
+account's number shows as its last six digits. For a card that is the account's tail and not the card's own. Debit orders come as a list
+that the snippet cuts off.
+
+**What was built:** the script in Gmail (`gmail/`), `myMoneyIngest` with a store and a token of its own, a reader for the notices, `mail()` in
+the engine, and what the app and the connector say of it (`SPEC.md` §2, §3, §7, §9). No change to the rules was needed: `emails` and
+`balances` could already be created and never updated.
+
+**Found while building:**
+- An email's annotation goes by its id, and a line's by its own, in one collection. So an email's id is `mail-` and Gmail's, or one
+  could have landed on the other.
+- Seven days by the clock would have asked about every notice whenever a statement was a week late. It counts from what the statements reach.
+- A shop's first word alone ("The", or a chain's name) offered the wrong line. Two words, where both names have two.
+- Naming the new secret with `defineSecret` would have stopped the connector from being deployed until that secret exists. It is named as text.
+- `gmail.metadata` is a narrower permission, but Google refuses a search with it, so reading is the least that works. The request names the fields
+  it wants back, and no body is among them.
+
+**Chosen in the build, all open to change:**
+- Every ten minutes; fourteen days back the first time; quiet after three hours.
+- A list of just one payment, whole to its closing words, is read as a notice.
+- A reversal cancels a purchase only when exactly one could be meant.
+- Moved to another account, and coming in, are said apart from spent.
+- A notice from before the account's first line waits for nothing.
+- A hand sort reviews the email. Its rule leaves the next bill or renewal in the queue, and reviews the next receipt or confirmation.
+- "Nothing to do with money" offers a rule too, or one newsletter would ask every week.
+- Only the app puts a number to an account; the connector says there is one to name.
+
+**Could be better:** the same amount at the same shop on consecutive days fits two lines either way round, so both notices are asked about.
+Taking the exact day first would settle most of them.
+
+**Not known until real mail arrives:** Google's documents don't promise a snippet in the reply the script asks for. Without one the notices
+are still read, from the subject, and only the available balance would be missing. The script was tested with Google's part played by hand, and the
+consent screen's exact words were not seen.
+
+**Tested:** the reader, the engine and the script under `node --test`; the function on the emulator, with a second person's tokens at both doors;
+`shared/proofs/ken-jou-geld-email.mjs`, 53 checks. Guards were taken out one at a time in a copy: 17 in the functions, 14 in the script, 19
+in the app. One got past at first (a rule made in the app not kept on older emails), and has a check now.

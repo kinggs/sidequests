@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
   /* Coral marks what the app has to say (the queue's count, an amount); sky is for what came from an
-     email, from Session 7 on. SPEC.md §2; everything shared is theme.css. */
+     email. SPEC.md §2; everything shared is theme.css. */
   :root{ --accent:var(--coral); --accent-ink:var(--coral-ink); --accent-soft:var(--coral-soft);
          --accent-2:var(--sky);  --accent-2-ink:var(--sky-ink);  --accent-2-soft:var(--sky-soft) }
   .kj-count{display:flex;align-items:baseline;gap:14px;margin:6px 0 16px}
@@ -61,8 +61,13 @@
   .kj-item .row>button.kj-half{padding:10px 14px;text-align:left;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
   .kj-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
   .kj-head .sect{margin:0}
-  .kj-link{flex:none;padding:0 4px;background:none;color:var(--text-2);text-decoration:underline;text-underline-offset:4px}
+  .kj-link{display:inline-flex;align-items:center;min-height:var(--tap);font-weight:600;flex:none;padding:0 4px;background:none;color:var(--text-2);text-decoration:underline;text-underline-offset:4px}
   .kj-off .full{color:var(--dim)}
+  /* What an email says, wherever it shows: its amount is a claim and not a line's. */
+  .kj-mail .amt,.kj-mail .kj-stand{color:var(--accent-2)!important}
+  .kj-item .kj-link{margin:0 14px}
+  #queueOf{margin-top:10px}
+  #postingPart{margin-top:24px}
   /* A rule or a lens in its list: words that wrap, never cut short. */
   .kj-open .full{white-space:normal;overflow-wrap:anywhere;font-weight:600}
   .kj-right{flex:none;text-align:right}
@@ -125,6 +130,10 @@
       <div id="breaks"></div>
       <h2 class="lbl sect">Where things stand</h2>
       <ul class="rows" id="standRows"></ul>
+      <div id="postingPart">
+        <h2 class="lbl sect">Spent, not yet posted</h2>
+        <ul class="rows" id="postingRows"></ul>
+      </div>
       <h2 class="lbl sect">Since yesterday</h2>
       <div class="tiles kj-two">
         <div class="tile"><b id="outFig"></b><span class="lbl">Out</span></div>
@@ -139,7 +148,7 @@
         <button type="button" data-span="all">All</button>
       </div>
       <div id="viewOut"></div>
-      <h2 class="lbl sect">Statements</h2>
+      <h2 class="lbl sect" id="feedHead">Statements</h2>
       <ul class="rows" id="feedRows"></ul>
       <button class="wide" id="uploadBtn" style="margin-top:12px">Upload a statement</button>
     </div>
@@ -150,6 +159,11 @@
       <button type="button" data-q="new">To review</button>
       <button type="button" data-q="done">Reviewed</button>
     </div>
+    <div class="seg hidden" id="queueOf">
+      <button type="button" data-of="">All</button>
+      <button type="button" data-of="line">Bank</button>
+      <button type="button" data-of="email">Email</button>
+    </div>
     <div class="echo hidden" id="echoHost" role="status"></div>
     <div id="offerHost"></div>
     <div id="queueList"></div>
@@ -159,6 +173,12 @@
   <section class="hidden" id="itemPage">
     <div class="kj-bar"><button class="back quiet" id="itemBack">Back</button></div>
     <div id="itemBody"></div>
+  </section>
+
+  <section class="hidden" id="postingPage">
+    <div class="kj-bar"><button class="back quiet" id="postingBack">Back</button><h2>Not yet posted</h2></div>
+    <p class="note" id="postingSay"></p>
+    <ul class="rows" id="postingList" style="margin-top:14px"></ul>
   </section>
 
   <section class="hidden" id="rulesPage">
@@ -198,11 +218,11 @@
   import { phone } from "../shared/phone.js";
   import { ui } from "../shared/ui.js";
   import { StatementError, TYPES, balanceId, chain, readStatement, sentTo, sha256, toCents } from "./statement.js";
-  import { KIND, SIGNS, addTag, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, edited, gapId, gaps, holds, inWords, isNew, kindOf, lensTag, likeness,
-    matches, money, otherSides, pairUp, partner, question, refuse, rerun, signOf, standing, tagName, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, withCurrency, withStarters } from "./engine.js";
+  import { KIND, MAIL, NUDGE, QUIET, SIGNS, addTag, addressOf, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, edited, gapId, gaps, holds, inWords, isNew, isNotice, kindOf, lensTag, likeness,
+    mail, matches, mightBe, money, otherSides, pairUp, partner, question, refuse, rerun, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.6.0";
+  const APP_VERSION = "0.7.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -215,7 +235,6 @@
   const ALL = ["accounts", "uploads", ...RAW, "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
   const mine = path => `users/${cloud.user.uid}/${path}`;
   const STEP = 400;          // writes in one batch; Firestore's own limit has been 500
-  const STALE = 2 * 86400000;   // a statement older than two days is a feed gone quiet
   const PAGE = 30;
 
   // ---- state (declared up here: start() runs before the code below it) ----
@@ -223,6 +242,8 @@
   let waiting = new Set();   // collections not heard from yet: until then the count would be a guess
   let page = "today", itemId = null, queueTab = "new", shown = PAGE, busy = false;
   let rules = [], lenses = withStarters([]), balances = [];
+  let emails = [], letters = new Map(), postKept = null;   // emails, by id too, and what they come to (post, below)
+  let queueOf = "";          // the queue's filter: "", "line" or "email"
   let kin = new Map();       // lines alike, by engine.js's likeness: what the queue's question leans on
   let gapsKept = null;       // the gaps between balances, worked out once per change of the facts
   let offer = null;          // the rule proposed from the last tag given by hand
@@ -239,7 +260,9 @@
   const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoOf(d); };
   const day = iso => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MON[m - 1]}${y === new Date().getFullYear() ? "" : " " + y}`; };
   const when = ms => { const d = new Date(ms); return `${day(isoOf(d))}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-  const nameOf = l => l.merchant || l.desc.replace(/\s+/g, " ").trim() || "No description";
+  const WHAT = { purchase: "Bought", payment: "Paid", received: "Came in", transfer: "Moved to another account", withdrawal: "Drawn", reversal: "Let go" };
+  const senderOf = e => (/^\s*"?([^"<]+?)"?\s*</.exec(e.from) || ["", e.from])[1] || "No sender";
+  const nameOf = l => l.gmailId ? (isNotice(l) && (l.merchant || WHAT[l.what])) || l.subject || senderOf(l) : l.merchant || l.desc.replace(/\s+/g, " ").trim() || "No description";
   const accountName = id => (accounts.get(id) || {}).name || "An account";
   const typeOf = id => (accounts.get(id) || {}).type || "";
   const currencyOf = id => (accounts.get(id) || {}).currency || "";
@@ -260,6 +283,7 @@
   function write(id, ann){
     // Known here at once, so the next tap builds on it and not on what the cloud last said.
     ann ? anns.set(id, ann) : anns.delete(id);
+    postKept = null;
     // `set` replaces the whole annotation: a merge would leave a removed tag behind.
     cloud.batch([ann ? { set: mine(`annotations/${id}`), data: ann } : { delete: mine(`annotations/${id}`) }])
       .catch(e => toast("Couldn't save: " + failed(e)));
@@ -268,6 +292,7 @@
   function writeAll(list){
     const was = list.map(({ id }) => [id, annOf(id) || null]);
     for (const { id, ann } of list) anns.set(id, ann);
+    postKept = null;
     cloud.batch(list.map(({ id, ann }) => ({ set: mine(`annotations/${id}`), data: ann }))).catch(e => toast("Couldn't save: " + failed(e)));
     return () => { for (const [id, ann] of was) write(id, ann); };
   }
@@ -278,7 +303,9 @@
     const back = writeAll(edited(line.id, { ...ann, status: "reviewed", statusBy: "me" }, annOf));
     ui.echo($("echoHost"), { who: say, say: nameOf(line), undo: () => { offer = null; back(); undone(); } });
   }
-  // The person's word on the two halves of a transfer (SPEC.md §7): these are one, or none of these is.
+  // What every email is and which line it goes with (engine.js, mail): worked out on reading, once per change.
+  const post = () => postKept || (postKept = mail({ emails, lines, balances, accounts, annOf, rules, lenses }));
+  // The person's word on the two halves of a transfer (SPEC.md §7), or on an email and its line: these are one, or none is.
   function answerSide(line, list, say){
     offer = null;
     const back = writeAll(list);
@@ -306,16 +333,16 @@
   // Rules changed, or were asked to run: everything any rule did comes off and today's rules go on
   // afresh. All batches are handed over at once, so with no signal they wait in the cloud's own queue.
   function applyRules(next, first = []){
-    const changed = rerun(lines, annOf, next, lenses);
+    const changed = rerun([...lines, ...emails], annOf, next, lenses);
     rules = next;
     ui.echo($("echoHost"), null);   // an Undo from before the run would put back what the run just changed
     for (const { id, ann } of changed) anns.set(id, ann);
     Promise.all(pack([first, ...changed.map(({ id, ann }) => [{ set: mine(`annotations/${id}`), data: ann }])]).map(b => cloud.batch(b)))
       .catch(e => toast("Couldn't save it all: " + failed(e) + ". Run the rules over history to finish."));
     render();
-    return changed.length;
+    return changed;
   }
-  const changedSay = n => n ? `${count(n, "line")} changed` : "No line changed";
+  const changedSay = list => { const n = list.filter(x => byId.has(x.id)).length, m = list.length - n; return n || m ? `${[n && count(n, "line"), m && count(m, "email")].filter(Boolean).join(" and ")} changed` : "No line changed"; };
   function saveRule(rule, from){
     const { id = newId(), ...doc } = rule;
     doc.order ??= Math.max(0, ...rules.map(r => r.order || 0)) + 1;
@@ -335,17 +362,18 @@
     if (!draft) return null;
     const alone = annotate(line, null, rules, lenses);
     if (draft.then.tags.every(t => has(alone.tags, t))) return null;
-    const mixed = [KIND, ...lenses].some(lens => lens.state !== "retired" && draft.then.tags.some(t => lens.tags.includes(t)
+    const mixed = [KIND, MAIL, ...lenses].some(lens => lens.state !== "retired" && draft.then.tags.some(t => lens.tags.includes(t)
       && (kin.get(likeness(line)) || []).some(o => { const h = o.id !== line.id && lensTag(lens, annOf(o.id)); return h && h.by === "me" && h.tag !== t; })));
     return mixed ? null : { draft, line };
   }
+  const kindred = rule => rule.on === "email" ? [emails, "email"] : [lines, "line"];   // what a rule is about
   function offerCard(){
     if (!offer) return [];
     // Counted now, with the answer that led here already in place.
-    const { draft, line } = offer, words = inWords(draft, accountName), n = dryRun(draft, lines, annOf, rules, lenses).count;
+    const { draft, line } = offer, words = inWords(draft, accountName), [its, one] = kindred(draft), n = dryRun(draft, its, annOf, rules, lenses).count;
     const c = el("div", "card"), row = el("div", "row"), say = el("p", "", `When ${words.when}, ${words.then}.`);
     say.style.overflowWrap = "anywhere";
-    c.append(el("p", "lbl", "Always?"), say, el("p", "note", n ? `It would change ${count(n, "other line")}.` : "It changes no line here now, and deals with the next ones."));
+    c.append(el("p", "lbl", "Always?"), say, el("p", "note", n ? `It would change ${count(n, "other " + one)}.` : `It changes no ${one} here now, and deals with the next ones.`));
     row.append(button("Change it…", "quiet", async () => { if (await editRule(draft, "tag", line.currency)){ offer = null; render(); } }),
       button("Make it a rule", "", () => { offer = null; saveRule(draft, "tag"); }));
     c.append(row); c.style.marginTop = "10px";
@@ -413,13 +441,14 @@
   // A rule's sheet. What it can't edit (a second text condition, a link) it keeps and says in words.
   // Resolves true once something was saved or deleted.
   async function editRule(rule, from = "hand", currency = ""){
-    const w = rule.when || {}, field0 = ["merchant", "desc"].find(k => w[k]) || "merchant", op0 = Object.keys(w[field0] || {})[0] || "starts";
+    const ofMail = rule.on === "email", fields = ofMail ? [["from", "Sender"], ["subject", "Subject"]] : [["merchant", "Merchant"], ["desc", "Description"]], [its, one] = kindred(rule);
+    const w = rule.when || {}, field0 = fields.map(([k]) => k).find(k => w[k]) || fields[0][0], op0 = Object.keys(w[field0] || {})[0] || "starts";
     const kept = structuredClone(w);
     if (kept[field0]){ delete kept[field0][op0]; if (!Object.keys(kept[field0]).length) delete kept[field0]; }
     for (const k of ["dir", "cents", "weekday", "days", "account", "card", "tag"]) delete kept[k];
     const d = { field: field0, op: op0, dir: w.dir || "", weekday: new Set([].concat(w.weekday ?? [])), account: w.account || "", card: w.card || "",
       review: Boolean((rule.then || {}).review), enabled: rule.enabled !== false };
-    let give = ((rule.then || {}).tags || []).reduce((a, t) => addTag(a, t, lenses), blank("line"));   // one tag per lens, as on a line
+    let give = ((rule.then || {}).tags || []).reduce((a, t) => addTag(a, t, lenses), blank(ofMail ? "email" : "line"));   // one tag per lens, as on a line
     // The currency of its amount: the one it was made in, else its line's, else the newest line's. An
     // account in the conditions settles it.
     d.currency = w.cents ? currencyIn(w.cents) : currency || (lines[0] || {}).currency || currencyIn();
@@ -469,13 +498,13 @@
         say.textContent = words && Object.keys(made.when).length ? `When ${words.when}, ${words.then}.` : "";
         save.disabled = Boolean(problem);
         if (problem) return void (touch.textContent = problem);
-        const fits = lines.filter(l => matches(made.when, l, annOf(l.id))), { count: n, examples } = dryRun(made, lines, annOf, rules, lenses);
-        const names = [...new Set((n ? examples.map(id => byId.get(id)) : fits.slice(0, 3)).map(nameOf))].join(", ");
-        touch.textContent = !d.enabled ? `Switched off. Saving changes ${count(n, "line")}.` : `It fits ${count(fits.length, "line")} here, and saving changes ${group(n)}.${names ? ` Such as ${names}.` : ""}`;
+        const fits = its.filter(l => !isNotice(l) && matches(made.when, l, annOf(l.id))), { count: n, examples } = dryRun(made, its, annOf, rules, lenses);
+        const names = [...new Set((n ? examples.map(id => byId.get(id) || letters.get(id)) : fits.slice(0, 3)).map(nameOf))].join(", ");
+        touch.textContent = !d.enabled ? `Switched off. Saving changes ${count(n, one)}.` : `It fits ${count(fits.length, one)} here, and saving changes ${group(n)}.${names ? ` Such as ${names}.` : ""}`;
       }
       for (const i of [text, min, max, dayFrom, dayTo, tagged]) i.addEventListener("input", soon);
       const chips = el("div", "chips"), drawTags = () => {
-        chips.replaceChildren(...[...new Set([...Object.keys(give.tags), ...inForce().flatMap(l => l.tags), ...tagsInUse(), ...KIND.tags])].map(t => {
+        chips.replaceChildren(...[...new Set(ofMail ? [...MAIL.tags, ...Object.keys(give.tags)] : [...Object.keys(give.tags), ...inForce().flatMap(l => l.tags), ...tagsInUse(), ...KIND.tags])].map(t => {
           const b = button(t, "", () => { give = has(give.tags, t) ? dropTag(give, t) : addTag(give, t, lenses); drawTags(); look(); });
           b.setAttribute("aria-pressed", String(has(give.tags, t)));
           return b;
@@ -506,10 +535,10 @@
         ...(cards.length ? [el("p", "lbl", "Card"), oneOf(cards, x => "Ends " + x, "card")] : []),
         ...(accs.length > 1 || d.account ? [el("p", "lbl", "Account"), oneOf(accs, accountName, "account")] : []), labelled("Already tagged", tagged));
       if (w.weekday || w.days || w.card || w.account || w.tag) open.classList.add("hidden"); else more.classList.add("hidden");
-      box.append(el("p", "lbl", "When"), segOf([["merchant", "Merchant"], ["desc", "Description"]], d.field, x => { d.field = x; look(); }),
+      box.append(el("p", "lbl", "When"), segOf(fields, d.field, x => { d.field = x; look(); }),
         segOf([["is", "Is"], ["starts", "Starts with"], ["has", "Contains"]], d.op, x => { d.op = x; look(); }), text,
-        segOf([["", "Out or in"], ["out", "Out"], ["in", "In"]], d.dir, x => { d.dir = x; look(); }), amounts, inWhich, open, more,
-        el("p", "lbl", "Then tag it"), chips, adder.form,
+        ...(ofMail ? [] : [segOf([["", "Out or in"], ["out", "Out"], ["in", "In"]], d.dir, x => { d.dir = x; look(); })]), amounts, inWhich, ...(ofMail ? [] : [open, more]),
+        el("p", "lbl", ofMail ? "Then it is a" : "Then tag it"), chips, ...(ofMail ? [] : [adder.form]),
         el("p", "lbl", "And"), segOf([[true, "Mark it reviewed"], [false, "Leave it in the queue"]], d.review, x => { d.review = x; look(); }),
         ...(rule.id ? [segOf([[true, "Switched on"], [false, "Switched off"]], d.enabled, x => { d.enabled = x; look(); })] : []),
         el("p", "lbl", "What it would do"), say, touch, save);
@@ -662,7 +691,13 @@
     const old = accounts.get(id);
     const next = await ui.sheet({ title: old.name, text: "Its lines stay as they are, whatever you change here.", body: close => {
       const box = el("div", "kj-form"), name = textInput("Its name", old.name), bank = textInput("The bank's name", old.bank), msg = el("p", "note");
-      let type = old.type;
+      let type = old.type, notices = old.notices || [];
+      const bankMail = el("div", "chips"), drawMail = () => bankMail.replaceChildren(...(old.notices || []).map(n => {
+        const b = button("Ends " + n.tail.slice(-4), "", () => { notices = notices.includes(n) ? notices.filter(x => x !== n) : [...notices, n]; drawMail(); });
+        b.setAttribute("aria-pressed", String(notices.includes(n)));
+        return b;
+      }));
+      drawMail();
       name.maxLength = bank.maxLength = 40; name.autocapitalize = "sentences"; bank.autocapitalize = "words"; msg.setAttribute("aria-live", "polite");
       const pick = t => {
         // A name that still says the old type follows the new one, and drops the zeros of a card's hidden number.
@@ -671,11 +706,13 @@
       };
       box.append(el("p", "lbl", "Name"), name, el("p", "lbl", "Type"), segOf(Object.entries(TYPES).map(([t, w]) => [t, cap(w)]), type, pick),
         el("p", "note", "A credit card's balance is said as what is owed, and what it buys is never taken for a transfer."),
-        el("p", "lbl", "Bank"), bank, msg, button("Save", "primary big", () => {
+        el("p", "lbl", "Bank"), bank,
+        ...((old.notices || []).length ? [el("p", "lbl", "The bank's emails about it"), bankMail, el("p", "note", "The number in those emails. Take one off and Today asks again which account it is.")] : []),
+        msg, button("Save", "primary big", () => {
           const n = name.value.replace(/\s+/g, " ").trim(), b = bank.value.replace(/\s+/g, " ").trim();
           if (!n || !b) return void (msg.textContent = n ? "Say which bank it is." : "Give it a name first.");
           if (taken(n, id)) return void (msg.textContent = `Another account is called ${n}.`);
-          close({ name: n, type, bank: b });
+          close({ name: n, type, bank: b, ...(old.notices && { notices }) });
         }));
       return box;
     } });
@@ -687,8 +724,34 @@
     toast("Saved." + matchedSay(n));
   }
 
+  // The number in a bank's emails, put to an account once (SPEC.md §3). It goes by who sent them as well, and an
+  // account that had it gives it up. Nothing raw changes, so it can be put right at any time.
+  async function nameAccount(g){
+    const could = mightBe(g.newest, accounts);
+    const id = await ui.sheet({ title: "Which account is this?", text: `The bank writes it as ending ${g.tail.slice(-4)}. ${count(g.count, "email")} about it, the newest of ${day(g.newest.on)}: ${nameOf(g.newest)}, ${money(g.newest.cents, g.newest.currency)}.`, body: close => {
+      const box = el("div", "kj-form"), chips = el("div", "chips"), put = button("", "primary big", () => close(to));
+      let to = could[0] && could[0].likely ? could[0].id : null;
+      const draw = () => { [...chips.children].forEach((b, i) => b.setAttribute("aria-pressed", String(could[i].id === to))); put.disabled = !to; put.textContent = to ? `It's ${accountName(to)}` : "Choose the account"; };
+      for (const c of could) chips.append(button(accountName(c.id), "", () => { to = c.id; draw(); }));
+      box.append(...(could.length ? [chips, el("p", "note", "Asked once. From then on every email with that number, from the same sender, goes to it."), put]
+        : [el("p", "note", `No account here is in ${g.currency} yet. Upload a statement for it first; the emails are kept until then.`)]));
+      draw();
+      return box;
+    } });
+    if (!id) return;
+    const same = n => n.from === g.from && n.tail === g.tail, ops = [];
+    for (const [a, old] of accounts){
+      const notices = (old.notices || []).filter(n => !same(n)).concat(a === id ? [{ from: g.from, tail: g.tail }] : []);
+      if (a !== id && notices.length === (old.notices || []).length) continue;
+      accounts.set(a, { ...old, notices }); ops.push({ save: mine(`accounts/${a}`), data: { notices } });
+    }
+    cloud.batch(ops).catch(e => toast("Couldn't save: " + failed(e)));
+    render();
+    toast(`Those emails are about ${accountName(id)}.`);
+  }
+
   // ---- the screens ----
-  const PAGES = ["today", "queue", "item", "upload", "tags", "rules"];
+  const PAGES = ["today", "queue", "item", "posting", "upload", "tags", "rules"];
   function go(to, id = null){
     if (to === page && id === itemId) return;
     history.pushState({ page: to, id }, "");
@@ -705,6 +768,7 @@
 
   function render(){
     const user = cloud.user, gated = !user;
+    postKept = null;
     $("gate").classList.toggle("hidden", !gated);
     $("opening").classList.toggle("hidden", gated || !waiting.size);
     $("tabs").classList.toggle("hidden", gated);
@@ -712,7 +776,7 @@
     document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.page === page; b.classList.toggle("sel", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
     if (gated || waiting.size) return;
     const typing = [...boxes.values()].map(b => b.input).find(i => i === document.activeElement), at = typing && [typing.selectionStart, typing.selectionEnd];
-    ({ today: renderToday, queue: renderQueue, item: renderItem, tags: renderTags, rules: renderRules, upload(){} })[page]();
+    ({ today: renderToday, queue: renderQueue, item: renderItem, posting: renderPosting, tags: renderTags, rules: renderRules, upload(){} })[page]();
     if (typing && typing.isConnected){ typing.focus({ preventScroll: true }); typing.setSelectionRange(...at); }
   }
 
@@ -720,27 +784,42 @@
     $("firstRun").classList.toggle("hidden", !!lines.length);
     $("todayBody").classList.toggle("hidden", !lines.length);
     if (!lines.length) return;
-    const broken = openGaps(), n = lines.filter(l => isNew(annOf(l.id))).length + broken.length;
+    const broken = openGaps(), said = post(), n = lines.filter(l => isNew(annOf(l.id))).length + broken.length + said.queue.length;
     $("count").textContent = group(n);
     $("countSay").textContent = n === 1 ? "thing to look at" : n ? "things to look at" : "all looked at";
     $("clearBtn").classList.toggle("hidden", !n);
     $("breaks").replaceChildren(...breakCards(broken));
     $("standRows").replaceChildren(...[...accounts.keys()].map(id => {
       const s = standing(id, lines, balances), said = s.known && holds(typeOf(id), s.cents), as = s.known && `as of ${day(s.on)}, ${SOURCE[s.source] || s.source}${s.after ? `, and ${count(s.after, "line")} since` : ""}`;
-      const li = openRow(accountName(id), [s.known ? cap(said.word ? `${said.word}, ${as}` : as) : "No balance has come in yet"], () => editAccount(id)), right = el("span", "kj-right");
+      // What can still be spent is another figure than the balance: under its own name, with its age.
+      const free = post().available.get(id), can = free && `Available ${money(free.cents, free.currency, "short")}, by the bank's email of ${day(free.on)}${free.time ? ", " + free.time : ""}`;
+      const li = openRow(accountName(id), [s.known ? cap(said.word ? `${said.word}, ${as}` : as) : "No balance has come in yet", can], () => editAccount(id)), right = el("span", "kj-right");
       right.append(el("div", "kj-stand" + (s.known ? "" : " off"), s.known ? money(said.cents, currencyOf(id), "round") : "Not known"), el("div", "l2", "Edit"));
       li.firstChild.append(right);
       return li;
     }));
+    $("postingPart").classList.toggle("hidden", !said.posting.size && !said.apart.length);
+    $("postingRows").replaceChildren(...[...said.posting].map(([id, p]) => {
+      const sum = c => money(c, p.currency, "round"), li = openRow(accountName(id), [`${count(p.count, "email")} from the bank, in no total yet`, p.moved && `${sum(p.moved)} moved to another account`, p.in && `${sum(p.in)} coming in`], () => go("posting", id)), right = el("span", "kj-right");
+      right.append(el("div", "kj-stand", sum(p.spent)), el("div", "l2", "See them"));
+      li.firstChild.append(right); li.classList.add("kj-mail");
+      return li;
+    }), ...said.apart.map(g => openRow("Which account is this?", [`${count(g.count, "email")} from the bank about one ending ${g.tail.slice(-4)}, the newest of ${day(g.newest.on)}`], () => nameAccount(g))));
     renderView();
     const from = yesterday(), since = lines.filter(l => l.posted >= from), t = totals(since, annOf, currencies());
     figures($("outFig"), t.map(x => money(x.out, x.currency, "round")));
     figures($("inFig"), t.map(x => money(x.in, x.currency, "round")));
     $("sinceRows").replaceChildren(...(since.length ? since.map(lineRow) : [el("li", "empty", "No lines posted since yesterday.")]));
-    $("feedRows").replaceChildren(...feeds.filter(f => f.kind === "statement").map(f => {
-      const li = el("li"), who = el("span", "who"), stale = !f.lastOk || Date.now() - f.lastOk > STALE;
-      const l2 = el("div", "l2" + (stale ? " kj-wait" : ""), f.lastOk ? `${stale ? "Getting old: last" : "Last"} upload ${when(f.lastOk)}` : "No upload yet");
-      who.append(el("div", "l1", accountName(f.account)), l2);
+    // A statement a few days old is the plan and not a fault, so it is said as a reminder. The email feed looks
+    // every few minutes: hours without it are worth a colour.
+    const gmail = feeds.find(f => f.kind === "gmail"), days = ms => Math.round((Date.parse(isoOf(new Date())) - Date.parse(isoOf(new Date(ms)))) / 86400000);
+    $("feedHead").textContent = gmail ? "Statements and email" : "Statements";
+    $("feedRows").replaceChildren(...[...feeds.filter(f => f.kind === "statement"), ...(gmail ? [gmail] : [])].map(f => {
+      const li = el("li"), who = el("span", "who"), ofMail = f === gmail, quiet = ofMail && !(Date.now() - f.lastOk < QUIET), old = !ofMail && f.lastOk ? days(f.lastOk) : 0;
+      const l2 = el("div", "l2" + (quiet ? " kj-wait" : ""), ofMail ? (f.lastOk ? `${quiet ? "Quiet: last" : "Last"} heard from ${when(f.lastOk)}` : "Not heard from yet")
+        : f.lastOk ? `Last upload ${when(f.lastOk)}${old >= NUDGE ? `, ${old} days ago. When there's a moment, a new one ${gmail ? "confirms what the emails say" : "brings this up to date"}.` : ""}` : "No upload yet");
+      l2.style.whiteSpace = "normal";
+      who.append(el("div", "l1", ofMail ? "Email" : accountName(f.account)), l2);
       if (f.lastError){ const e = el("div", "l2 kj-wait", "The last try failed: " + f.lastError); e.style.whiteSpace = "normal"; who.append(e); }
       li.append(who);
       return li;
@@ -808,6 +887,52 @@
     return { text: `${cap(q.tag)}? ${why}`, answers: [...(two ? [sheet("Tag…", "quiet"), say(other)] : [sheet("Something else…", "quiet")]), say(q.tag)], ...more };
   }
   const takeOut = (id, tag) => { const lens = lenses.find(l => l.id === id); if (lens) saveLens({ ...lens, tags: lens.tags.filter(t => t !== tag) }); };
+  // An email's row, and its card in the queue. What the email is, is the engine's to say (post).
+  const gmailLink = e => { const a = el("a", "kj-link", "Open in Gmail"); a.href = `https://mail.google.com/mail/?authuser=${encodeURIComponent((cloud.user && cloud.user.email) || "0")}#all/${encodeURIComponent(e.gmailId)}`; a.target = "_blank"; a.rel = "noopener"; return a; };
+  const claimOf = e => e.cents === null || e.cents === undefined ? "" : money(isNotice(e) ? e.cents : Math.abs(e.cents), e.currency);
+  const isWord = x => x.sort === "notice" ? WHAT[x.email.what] : x.sort === "unsorted" ? "Not sorted yet" : cap(x.sort);
+  function openMail(x){
+    const e = x.email, b = button("", "kj-open", () => go("item", e.id)), who = el("span", "who"), name = nameOf(e), word = isWord(x);
+    who.append(el("div", "l1", name), el("div", "l2", [day(e.on || e.date), word !== name && word, isNotice(e) ? x.account && accounts.size > 1 && accountName(x.account) : senderOf(e), e.due && "due " + day(e.due)].filter(Boolean).join(" · ")));
+    b.append(who, el("span", "amt", claimOf(e)));
+    return b;
+  }
+  const mailRow = x => { const li = el("li", "kj-line kj-mail"); li.append(openMail(x)); return li; };
+  const tie = (x, line) => answerSide(x.email, tieUp(x.email, line, annOf), "Its line");
+  const noneOf = (x, list) => { const a = list.reduce((a, l) => ({ ...a, not: [...new Set([...a.not, "link:" + l.id])] }), annOf(x.email.id) || blank("email")); review(x.email, a, "None of these"); };
+  // An email about nothing that matters: settled, and the next from that sender can be too.
+  function notMoney(x){
+    review(x.email, annOf(x.email.id) || blank("email"), "Nothing to do with money");
+    const from = addressOf(x.email.from);
+    if (from) offer = { draft: { name: from, on: "email", when: { from: { has: from } }, then: { tags: [], review: true }, enabled: true }, line: x.email };
+    render();
+  }
+  const sortAs = (x, t) => review(x.email, addTag(annOf(x.email.id) || blank("email"), t, lenses), cap(t));
+  function askingMail(x){
+    const e = x.email, right = label => button(label, "", () => review(e, annOf(e.id) || blank("email"), label));
+    const theLine = l => button(`${day(l.bought || l.posted)}, ${accountName(l.account)}: ${nameOf(l)}, ${money(l.cents, l.currency)}`, "wide kj-half", () => tie(x, l.id));
+    if (x.sort === "unsorted"){
+      const q = question(e, x.ann, { lenses: [MAIL], rules, alike: kin.get(likeness(e)) || [], annOf });
+      return { text: q.tag ? `A ${q.tag}? ${q.because === "guess" ? "That's a guess." : "One like it was."}` : "What is it?", answers: [...MAIL.tags.map(t => button(cap(t), "", () => sortAs(x, t))), button("Nothing to do with money", "wide quiet", () => notMoney(x))] };
+    }
+    if (x.fits.length > 1) return { text: "More than one line fits. Which is it?", answers: [...x.fits.map(theLine), button("None of these", "wide quiet", () => noneOf(x, x.fits))] };
+    if (x.near.length) return { text: "No line came for this amount. Shops sometimes take another one than they reserved: is it this?", answers: [...x.near.map(theLine), button(x.near.length > 1 ? "None of these" : "Not the same", "wide quiet", () => noneOf(x, x.near))] };
+    if (x.sort === "notice") return { text: "The statements are a week past it, and no line has come. A shop may have let it go.", answers: [button("Leave it for now", "quiet", () => go("item", e.id)), right("It fell away")] };
+    return { text: x.sort === "receipt" ? "No line fits it. Does it look right?" : "Expected, and does it look right?", answers: [button("Something else…", "quiet", () => go("item", e.id)), right("Looks right")] };
+  }
+  function mailItem(x){
+    const c = el("div", "kj-item kj-mail"), row = el("div", "row");
+    c.append(openMail(x));
+    if (queueTab === "new"){ const { text, answers } = askingMail(x); c.append(el("p", "kj-ask", text)); row.append(...answers); c.append(row); }
+    c.append(gmailLink(x.email));
+    return c;
+  }
+  // The bank's notices with no line yet, for one account.
+  function renderPosting(){
+    const p = post().posting.get(itemId);
+    $("postingSay").textContent = p ? `${accountName(itemId)}. The bank's emails said these, and no statement has them yet. They are in no total and change no balance, and what posts can differ.` : "Nothing is waiting to post there now.";
+    $("postingList").replaceChildren(...(p ? p.ids.map(id => post().of.get(id)).sort((a, b) => (b.email.at || 0) - (a.email.at || 0)).map(mailRow) : []));
+  }
   function gapItem(g){
     const a = annOf(gapId(g)), c = el("div", "card" + (a ? "" : " kj-card")), p = el("p", "", gapSay(g)), row = el("div", "row");
     p.style.fontWeight = "600";
@@ -820,15 +945,20 @@
   function renderQueue(){
     document.querySelectorAll("#queueSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.q === queueTab)));
     const inTab = id => isNew(annOf(id)) === (queueTab === "new");
+    $("queueOf").classList.toggle("hidden", !emails.length);
+    if (!emails.length) queueOf = "";
+    document.querySelectorAll("#queueOf button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.of === queueOf)));
+    const said = post(), letter = queueTab === "new" ? said.queue : [...said.of.values()].filter(x => !isNew(x.ann)).sort((a, b) => (b.email.at || 0) - (a.email.at || 0));
     // Lines are newest first already; a gap goes with the day it showed up on, before that day's lines.
-    const list = [...allGaps().filter(g => inTab(gapId(g))).map(gap => ({ gap, on: gap.to })), ...lines.filter(l => inTab(l.id)).map(line => ({ line, on: line.posted }))]
+    const list = [...(queueOf === "email" ? [] : [...allGaps().filter(g => inTab(gapId(g))).map(gap => ({ gap, on: gap.to })), ...lines.filter(l => inTab(l.id)).map(line => ({ line, on: line.posted }))]), ...(queueOf === "line" ? [] : letter.map(x => ({ x, on: x.email.date })))]
       .sort((a, b) => a.on < b.on ? 1 : a.on > b.on ? -1 : 0);
     const { sides } = transfers(lines, annOf, typeOf);
     $("offerHost").replaceChildren(...offerCard());
     $("moreBtn").classList.toggle("hidden", list.length <= shown);
-    if (!list.length) return $("queueList").replaceChildren(el("p", "empty", queueTab === "done" ? "Nothing reviewed yet." : lines.length ? "The queue is clear." : "Nothing here yet. Upload a statement from Today."));
-    $("queueList").replaceChildren(...list.slice(0, shown).map(({ gap, line: l }) => {
+    if (!list.length) return $("queueList").replaceChildren(el("p", "empty", queueTab === "done" ? "Nothing reviewed yet." : queueOf ? "Nothing of that kind to look at." : lines.length ? "The queue is clear." : "Nothing here yet. Upload a statement from Today."));
+    $("queueList").replaceChildren(...list.slice(0, shown).map(({ gap, x, line: l }) => {
       if (gap) return gapItem(gap);
+      if (x) return mailItem(x);
       const c = el("div", "kj-item"), row = el("div", "row"), tags = tagRow(l, true);
       c.append(openButton(l));
       if (tags.children.length) c.append(tags);
@@ -857,8 +987,9 @@
     $("shareSay").textContent = lines.length ? `${group(n)} of ${count(lines.length, "line")}, with no help` : "of the lines, once there are some";
     $("runBtn").classList.toggle("hidden", !rules.length || !lines.length);
     $("ruleRows").replaceChildren(...(rules.length ? rules.map(r => {
-      const words = inWords(r, accountName), did = [...anns.values()].filter(a => touchedBy(r.id, a)).length, from = r.from || {};
-      return openRow(cap(words.when), [cap(words.then) + ".", (r.enabled === false ? "Switched off. " : "") + `${did ? "Touched " + count(did, "line") : "No line touched"}, ${FROM[from.how] || "made here"}${from.at ? " on " + day(isoOf(new Date(from.at))) : ""}.`], () => editRule(r));
+      // An email a rule sorted as it came carries nothing of it yet: it is worked out, so it is counted there.
+      const words = inWords(r, accountName), [, one] = kindred(r), did = (one === "email" ? [...post().of.values()].map(x => x.ann) : [...anns.values()]).filter(a => touchedBy(r.id, a)).length, from = r.from || {};
+      return openRow(cap(words.when), [cap(words.then) + ".", (r.enabled === false ? "Switched off. " : "") + `${did ? "Touched " + count(did, one) : `No ${one} touched`}, ${FROM[from.how] || "made here"}${from.at ? " on " + day(isoOf(new Date(from.at))) : ""}.`], () => editRule(r));
     }) : [el("li", "empty", "No rules yet. Tag a line in the queue and one is offered, or make one here.")]));
   }
   // Tags (SPEC.md §5): a card for each lens, its tags on it. The heading opens the editor; a tag is added in place.
@@ -883,12 +1014,57 @@
       ...part("Retired", ...(gone.children.length ? [gone] : [])));
   }
 
+  // The person's note on an item, with the button that has to wait for it.
+  function noteBox(item){
+    const of = item.gmailId ? "email" : "line", a = annOf(item.id) || blank(of), label = el("label", "", "Note"), note = el("textarea");
+    // On a touch screen the note only loses focus after the tap: save it first, or the tap's own
+    // write would be built on an annotation without it.
+    const act = (text, cls, fn) => button(text, cls, () => { note.blur(); fn(); });
+    note.id = "note"; label.htmlFor = "note"; note.value = a.note; note.maxLength = 2000;
+    // Saved when you leave the box, the page or the app: there is no Save to forget.
+    let kept = a.note;
+    note.addEventListener("blur", () => { const v = note.value.trim(); if (v === kept) return; kept = v; write(item.id, { ...(annOf(item.id) || blank(of)), note: v }); });
+    return { label, note, act };
+  }
+  const STATE = { waiting: x => x.sort === "notice" ? "Not posted yet: no statement has a line for it. It is in no total." : "No line fits it yet.", reversed: () => "It was let go again before it posted, so nothing was spent.",
+    before: () => "It is from before this account's first line, so nothing waits on it.", apart: () => "The bank's emails give a number nobody has put to an account yet. Today asks which it is.", ask: () => "It is in the queue.", done: () => "No line goes with it." };
+  function renderMail(x, out){
+    const e = x.email, raw = el("div", "card kj-mail"), facts = el("dl", "kj-facts"), a = x.ann, top = el("div", "card"), linked = el("div", "card"), { label, note, act } = noteBox(e);
+    const fact = (k, v) => { if (v) facts.append(el("dt", "", k), el("dd", "", v)); };
+    raw.append(el("p", "lbl", "Raw: what the email said"), el("p", "kj-raw", e.subject || "No subject"), ...(e.snippet ? [el("p", "note", e.snippet)] : []));
+    fact("From", e.from); fact("Came", e.at ? when(e.at) : day(e.date)); fact("Amount", claimOf(e)); fact("Due", e.due && day(e.due));
+    if (isNotice(e)){ fact("Read as", WHAT[e.what]); fact("Account", x.account ? accountName(x.account) : "ends " + e.tail.slice(-4) + ", not named yet"); fact("Card", e.card && "ends " + e.card); }
+    raw.append(facts, gmailLink(e));
+    top.append(el("p", "lbl", "On top: yours to change"));
+    if (!isNotice(e)){
+      const chips = el("div", "chips");
+      for (const t of MAIL.tags){ const b = act(cap(t), "", () => sortAs(x, t)); b.setAttribute("aria-pressed", String(x.sort === t)); chips.append(b); }
+      top.append(el("p", "note", x.sort === "unsorted" ? "Not sorted yet. What is it?" : `Sorted by ${byWord((lensTag(MAIL, a) || { by: "the reader" }).by)}.`), chips);
+    }
+    const row = el("div", "row");
+    row.append(isNew(a) ? act("Looks right", "", () => write(e.id, { ...(annOf(e.id) || blank("email")), status: "reviewed", statusBy: "me" }))
+      : act("Back to the queue", "", () => write(e.id, { ...a, status: "new", statusBy: "me" })));
+    top.append(label, note, el("p", "note", a.status === "reviewed" ? "Reviewed by you." : a.status === "auto" ? "Reviewed by a rule." : "Not reviewed yet."), row);
+    if (!isNotice(e)) for (const draft of [draftRule(e, MAIL.tags.filter(t => a.tags[t] === "me"))]) if (draft){ const b = act("Make a rule from this…", "quiet wide", () => editRule(draft, "tag", e.currency)); b.style.marginTop = "12px"; top.append(b); }
+    linked.append(el("p", "lbl", "Linked"));
+    const under = (text, cls, list) => { const b = act(text, cls, () => { writeAll(list()); render(); }); b.style.marginTop = "12px"; return b; }, rowOf = l => { const u = el("ul", "rows"); u.append(lineRow(l)); return u; };
+    if (x.line) linked.append(el("p", "note", x.byHand ? "Its line, as you said." : "Its line: the only one that fits."), rowOf(byId.get(x.line)), under("Not the same", "quiet wide", () => untie(e, x.line, annOf)));
+    else {
+      const other = x.other && post().of.get(x.other);
+      linked.append(el("p", "note", (STATE[x.state] || STATE.done)(x)));
+      if (other){ const u = el("ul", "rows"); u.append(mailRow(other)); linked.append(u); }
+      for (const l of [...x.fits, ...x.near]) linked.append(el("p", "note", x.fits.includes(l) ? "This line fits it." : "The same shop on a day that fits, at another amount."), rowOf(l), under("It's this one", "wide", () => tieUp(e, l.id, annOf)));
+    }
+    out.replaceChildren(raw, top, linked);
+  }
+
   function renderItem(){
-    const l = byId.get(itemId), out = $("itemBody");
+    const l = byId.get(itemId) || letters.get(itemId), out = $("itemBody");
     if (!l) return out.replaceChildren(el("p", "empty", "That line isn't here any more."));
     // Someone is typing a note: a write landing now must not take the words away.
     if (document.activeElement && document.activeElement.id === "note" && out.dataset.id === l.id) return;
     out.dataset.id = l.id;
+    if (l.gmailId) return renderMail(post().of.get(l.id), out);
     const a = annOf(l.id) || blank("line"), up = uploads.get(l.upload);
     const raw = el("div", "card"), facts = el("dl", "kj-facts");
     const fact = (k, v) => { if (v) facts.append(el("dt", "", k), el("dd", "", v)); };
@@ -910,17 +1086,10 @@
     top.append(el("p", "lbl", "On top: yours to change"), lens(KIND.name, [[kind.tag, kind.by]]));
     for (const [n, ts] of inLens) top.append(lens(n.name + (n.state === "trial" ? " (on trial)" : ""), ts.map(t => [t, a.tags[t]])));
     if (others.length) top.append(lens("Tags", others.map(t => [t, a.tags[t]])));
-    const row = el("div", "row"), label = el("label", "", "Note"), note = el("textarea");
-    // On a touch screen the note only loses focus after the tap: save it first, or the tap's own
-    // write would be built on an annotation without it.
-    const act = (text, cls, fn) => button(text, cls, () => { note.blur(); fn(); });
+    const row = el("div", "row"), { label, note, act } = noteBox(l);
     row.append(act("Tag…", "quiet", async () => { const v = await tagSheet(l); if (v) writeAll(edited(l.id, { ...v, status: "reviewed", statusBy: "me" }, annOf)); }),
       isNew(a) ? act("Looks right", "", () => write(l.id, { ...(annOf(l.id) || blank("line")), status: "reviewed", statusBy: "me" }))
         : act("Back to the queue", "", () => write(l.id, { ...annOf(l.id), status: "new", statusBy: "me" })));
-    note.id = "note"; label.htmlFor = "note"; note.value = a.note; note.maxLength = 2000;
-    // Saved when you leave the box, the page or the app: there is no Save to forget.
-    let kept = a.note;
-    note.addEventListener("blur", () => { const v = note.value.trim(); if (v === kept) return; kept = v; write(l.id, { ...(annOf(l.id) || blank("line")), note: v }); });
     top.append(label, note, el("p", "note", a.status === "reviewed" ? "Reviewed by you." : a.status === "auto" ? a.statusBy === "link" ? "Reviewed: matched with its other half." : "Reviewed by a rule." : "Not reviewed yet."), row);
     const draft = draftRule(l, Object.keys(a.tags).filter(t => a.tags[t] === "me"));
     if (draft){ const b = act("Make a rule from this…", "quiet wide", () => editRule(draft, "tag", l.currency)); b.style.marginTop = "12px"; top.append(b); }
@@ -931,13 +1100,14 @@
     const rowsOf = list => { const u = el("ul", "rows"); u.append(...list); return u; };
     const under = (text, cls, fn) => { const b = act(text, cls, () => { writeAll(fn()); render(); }); b.style.marginTop = "12px"; return b; };
     linked.append(el("p", "lbl", "Linked"));
-    // What it is linked to may be an email, which this app doesn't load yet.
-    if (a.links.length) linked.append(rowsOf(a.links.map(id => byId.has(id) ? lineRow(byId.get(id)) : el("li", "empty", "Something that isn't a bank line, such as an email."))));
+    const its = (post().onLine.get(l.id) || []).map(id => post().of.get(id)), rest = a.links.filter(id => !letters.has(id));
+    if (rest.length) linked.append(rowsOf(rest.map(id => byId.has(id) ? lineRow(byId.get(id)) : el("li", "empty", "Something that isn't here any more."))));
+    for (const x of its) linked.append(el("p", "note", x.sort === "notice" ? "The bank's email about it." : `Its ${x.sort === "unsorted" ? "email" : x.sort}.`), rowsOf([mailRow(x)]), under("Not the same", "quiet wide", () => untie(x.email, l.id, annOf)));
     if (half) linked.append(el("p", "note", "The same money, out of one of your accounts and into another. So it is a transfer, and counts as neither spending nor income."),
       under("Not the same money", "quiet wide", () => unpair(l.id, half, annOf)));
     for (const o of could) linked.append(el("p", "note", "This could be its other half: the same amount, in another of your accounts, within a few days."),
       rowsOf([lineRow(o)]), under("The same money", "wide", () => pairUp(l.id, o.id, annOf, "me:link")));
-    if (!a.links.length && !could.length) linked.append(el("p", "note", "Nothing linked to this line."));
+    if (!rest.length && !its.length && !could.length) linked.append(el("p", "note", "Nothing linked to this line."));
     out.replaceChildren(raw, top, linked);
   }
 
@@ -1171,10 +1341,11 @@
   tap($("newRuleBtn"), () => editRule({ when: {}, then: { review: true } })); tap($("newLensBtn"), () => editLens(null));
   tap($("runBtn"), () => { const n = applyRules(rules), two = matchAll(); render(); toast(changedSay(n) + (two ? "." : "") + matchedSay(two)); });
   document.querySelectorAll("#viewSpan button").forEach(b => tap(b, () => { viewSpan = b.dataset.span; renderView(); }));
-  tap($("itemBack"), () => history.back()); tap($("uploadBack"), () => history.back());
+  tap($("itemBack"), () => history.back()); tap($("uploadBack"), () => history.back()); tap($("postingBack"), () => history.back());
   tap($("moreBtn"), () => { shown += PAGE; render(); });
   document.querySelectorAll("#tabs button").forEach(b => tap(b, () => go(b.dataset.page)));
   document.querySelectorAll("#queueSeg button").forEach(b => tap(b, () => { queueTab = b.dataset.q; shown = PAGE; render(); }));
+  document.querySelectorAll("#queueOf button").forEach(b => tap(b, () => { queueOf = b.dataset.of; shown = PAGE; render(); }));
   for (const [id, fn] of [["stFile", upload], ["importFile", importAll]])
     $(id).addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) fn(f); });
   // A note half typed when the phone goes in a pocket.
@@ -1203,11 +1374,12 @@
     unsubs.forEach(u => { try { u(); } catch {} });
     unsubs = []; run++; me = null;
     lines = []; byId = new Map(); anns = new Map(); accounts = new Map(); uploads = new Map(); feeds = [];
+    emails = []; letters = new Map(); queueOf = "";
     rules = []; lenses = withStarters([]); balances = []; kin = new Map(); gapsKept = null; offer = null; viewLens = ""; boxes = new Map();
-    waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds", "rules", "lenses", "balances"] : []);
+    waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds", "rules", "lenses", "balances", "emails"] : []);
     history.replaceState({ page: "today", id: null }, "");
     page = "today"; itemId = null;
-    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren(); $("offerHost").replaceChildren(); $("ruleRows").replaceChildren(); $("lensRows").replaceChildren();
+    $("uploadOut").replaceChildren(); $("itemBody").replaceChildren(); $("queueList").replaceChildren(); $("offerHost").replaceChildren(); $("ruleRows").replaceChildren(); $("lensRows").replaceChildren(); $("postingList").replaceChildren();
     mountAccount();
     render();
     if (!user) return;
@@ -1218,6 +1390,7 @@
       annotations(rows){ anns = asMap(rows); },
       accounts(rows){ accounts = asMap(rows); inCurrencies(); },
       balances(rows){ balances = rows; gapsKept = null; },
+      emails(rows){ emails = rows.map(({ _updatedAt, ...e }) => e); letters = new Map(emails.map(e => [e.id, e])); inKin(); },
       rules(rows){ rules = rows.map(({ _updatedAt, ...r }) => r).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.id < b.id ? -1 : 1)); },
       lenses(rows){ lenses = withStarters(rows.map(({ _updatedAt, ...r }) => r)); },
       uploads(rows){ uploads = asMap(rows); },
@@ -1232,8 +1405,10 @@
 
   // Lines and accounts arrive apart, and a line's currency is its account's: put together on either.
   function inCurrencies(){
-    lines = withCurrency(lines, currencyOf); byId = new Map(lines.map(l => [l.id, l])); gapsKept = null;
-    kin = new Map(); for (const l of lines){ const k = likeness(l); kin.has(k) ? kin.get(k).push(l) : kin.set(k, [l]); }
+    lines = withCurrency(lines, currencyOf); byId = new Map(lines.map(l => [l.id, l])); gapsKept = null; inKin();
+  }
+  function inKin(){
+    kin = new Map(); for (const l of [...lines, ...emails]){ const k = likeness(l); kin.has(k) ? kin.get(k).push(l) : kin.set(k, [l]); }
   }
 
   // ---- offline shell ----

@@ -97,7 +97,7 @@ ok(item.includes(line.desc.trim()) && /RAW/i.test(item) && /ON TOP/i.test(item) 
 await fits(p, "item");
 const other = (await docs(p, "mock-uid", "lines")).find(l => l.id !== line.id).id, annAt = "users/mock-uid/annotations/" + a.id;
 await tryC(p, (c, [at, to]) => c.save(at, { links: [to, "an-email"] }), [annAt, other]); await p.waitForTimeout(200);
-ok(await p.locator("#itemBody .rows .kj-open").count() === 1 && /such as an email/.test(await text(p, "#itemBody")), "what a session linked it to is shown: a line to open, an email in words");
+ok(await p.locator("#itemBody .rows .kj-open").count() === 1 && /isn't here any more/.test(await text(p, "#itemBody")), "what a session linked it to is shown: a line to open, and words for what is gone");
 await fits(p, "item-linked");
 await tryC(p, (c, at) => c.save(at, { links: [] }), annAt); await p.waitForTimeout(200);
 await p.fill("#note", "An invented note"); await p.locator("#itemBody button", { hasText: "Tag…" }).click(); await p.waitForTimeout(350);

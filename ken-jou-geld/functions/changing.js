@@ -5,18 +5,20 @@
 // a rule can touch years of lines, and the person says yes to that and not to the idea.
 
 import * as logger from "firebase-functions/logger";
-import { KIND, addTag, blank, currencyIn, dropTag, dryRun, edited, gapId, gaps, inWords, matchExpected, matches, money, pairUp, partner, refuse, rerun, setTag, tagName, unpair, unsettled } from "./engine.js";
+import { KIND, MAIL, TOLD, addTag, blank, currencyIn, dropTag, dryRun, edited, gapId, gaps, inWords, matchExpected, matches, money, pairUp, partner, refuse, rerun, setTag, tagName, unpair, unsettled } from "./engine.js";
 import { accountName, accountsOf, answer, currenciesOf, everything, inForce, lensesOf, named, oneAccount, stop } from "./common.js";
 import { AT_ONCE } from "./store.js";
 import { count, day, describe, flat, say } from "./words.js";
 
 const has = (o, k) => Object.hasOwn(o || {}, k);
+// How an email is sorted is a lens that only emails have (engine.js, MAIL).
+const lensesFor = (about, lenses) => about === "email" ? [...inForce(lenses), MAIL] : inForce(lenses);
 const cleanTags = list => [...new Set(list.map(t => tagName(t) || stop(`"${flat(t)}" can't be a tag: it has no letters or figures.`)))];
 // Two tags of one lens exclude each other, so asking for both is a slip to settle and not to guess at.
-function noRivals(tags, lenses){
-  for (const l of inForce(lenses)){ const two = l.tags.filter(t => tags.includes(t)); if (two.length > 1) stop(`${two.join(" and ")} are both in ${flat(l.name)}, and an item has only one of them. Choose one.`); }
+function noRivals(tags, lenses, about = "line"){
+  for (const l of lensesFor(about, lenses)){ const two = l.tags.filter(t => tags.includes(t)); if (two.length > 1) stop(`${two.join(" and ")} are both in ${flat(l.name)}, and an item has only one of them. Choose one.`); }
 }
-const newTags = (tags, lenses) => { const own = tags.filter(t => !inForce(lenses).some(l => l.tags.includes(t))); return own.length ? ` In no lens: ${own.join(", ")}.` : ""; };
+const newTags = (tags, lenses, about = "line") => { const own = tags.filter(t => !lensesFor(about, lenses).some(l => l.tags.includes(t))); return own.length ? ` In no lens: ${own.join(", ")}.` : ""; };
 const chunks = list => Array.from({ length: Math.ceil(list.length / AT_ONCE) }, (_, i) => list.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
 const nameOf = x => flat(x.merchant || x.desc || x.subject) || "no description";
 const suchAs = (ids, items) => { const names = [...new Set(ids.map(id => nameOf(items.find(i => i.id === id))))]; return names.length ? ` Such as ${names.join(", ")}.` : ""; };
@@ -41,7 +43,7 @@ export async function review(store, { items }){
   const linked = [...new Set(items.flatMap(i => [...(i.links || []), ...halves(i)]))], wanted = [...ids, ...linked];
   const [lines, emails, before, lenses, accounts] = await Promise.all([store.loadMany("lines", wanted), store.loadMany("emails", wanted), store.loadMany("annotations", wanted), lensesOf(store), accountsOf(store)]);
   const kindOfItem = id => lines.has(id) ? "line" : emails.has(id) ? "email" : null, itemOf = id => lines.get(id) || emails.get(id);
-  for (const i of items) noRivals(i.tags, lenses);
+  for (const i of items) noRivals(i.tags, lenses, kindOfItem(i.id) || "line");
   const odd = wanted.filter(id => !kindOfItem(id)), open = new Map();
   if (odd.length){
     const all = odd.some(id => id.startsWith("gap-")) ? await everything(store) : null;
@@ -70,6 +72,8 @@ export async function review(store, { items }){
     if (i.status !== "new" && !flat(i.note)) stop("A difference between balances is settled by a note saying what it was. Nothing was saved.");
   }
 
+  // An email's line is worked out until someone says which it is, so letting go of that one is said too.
+  const post = items.some(i => i.links && emails.has(i.id)) ? (await everything(store)).post.of : new Map();
   // Links are kept on both items, so what an item was linked to before may have to let go of it.
   const touched = [...new Set([...ids, ...linked, ...ids.flatMap(id => partner(id, seen) || []), ...items.flatMap(i => i.links ? (before.get(i.id) || {}).links || [] : [])])];
   if (touched.length > AT_ONCE) stop("That is too much at once. Send fewer items. Nothing was saved.");
@@ -102,9 +106,14 @@ export async function review(store, { items }){
       const status = i.status || (!guess && (i.tags.length || i.untag.length) ? "reviewed" : null);
       if (status) a = { ...a, status, statusBy: "me" };
       if (i.links){
-        for (const gone of a.links.filter(x => !i.links.includes(x))) if (was.has(gone) || next.has(gone)) next.set(gone, { ...at(gone), links: at(gone).links.filter(x => x !== i.id) });
-        for (const to of i.links){ const o = { ...blank(kindOfItem(to)), ...at(to) }; next.set(to, { ...o, links: [...new Set([...o.links, i.id])] }); }
+        // An email told a line isn't its own keeps that, or the same line would be found for it again.
+        const isEmail = kindOfItem(i.id) === "email", gone = a.links.filter(x => !i.links.includes(x)), found = post.get(i.id)?.line;
+        const apart = (o, id) => ({ ...o, not: [...new Set([...o.not, "link:" + id])] }), together = (o, id) => ({ ...o, not: o.not.filter(x => x !== "link:" + id) });
+        for (const id of gone) if (was.has(id) || next.has(id)){ const o = { ...at(id), links: at(id).links.filter(x => x !== i.id) }; next.set(id, o.of === "email" && !isEmail ? apart(o, i.id) : o); }
+        for (const to of i.links){ const o = { ...blank(kindOfItem(to)), ...at(to) }; next.set(to, together({ ...o, links: [...new Set([...o.links, i.id])] }, i.id)); }
         a = { ...a, links: [...new Set(i.links)] };
+        for (const to of i.links) a = together(a, to);
+        if (isEmail) for (const id of [...gone, ...(found && !i.links.includes(found) ? [found] : [])]) a = apart(a, id);
       }
       put(edited(i.id, a, annAt));
       const now = next.get(i.id);
@@ -118,7 +127,7 @@ export async function review(store, { items }){
     if (r.otherHalf) return `- ${nameOf(x)}, ${day(x.posted)}, and ${nameOf(lines.get(r.otherHalf))}, ${day(lines.get(r.otherHalf).posted)}: one transfer, and both are reviewed.`;
     return `- ${nameOf(x)}, ${day(x.posted || x.date)}: ${i.not_other_half.length ? "not the same money as what was asked about; " : ""}${tags.length ? tags.join(", ") : "no tags"}${r.reviewed ? "; reviewed" : i.status === "new" ? "; back in the queue" : ""}${r.kept.length ? `; left as it was for ${r.kept.join(", ")}, since a decision or a rule beats a guess` : ""}.`;
   };
-  return answer([`Saved. ${count(reviewed, "item")} reviewed.${newTags([...new Set(items.flatMap(i => i.tags))], lenses)}`, ...results.map(line)].join("\n"), { reviewed, items: results });
+  return answer([`Saved. ${count(reviewed, "item")} reviewed.${newTags([...new Set(items.flatMap(i => i.tags))], lenses, items.some(i => emails.has(i.id)) ? "email" : "line")}`, ...results.map(line)].join("\n"), { reviewed, items: results });
 }
 
 // ---- rules ----
@@ -140,7 +149,6 @@ function amounts({ min, max, currency }, account, accounts){
 function whenOf(said, on, accounts){
   const wrong = Object.keys(said).filter(k => (on === "email" ? ["merchant", "desc", "account", "card", "dir"] : ["from", "subject"]).includes(k));
   if (wrong.length) stop(`${wrong.join(" and ")} can't be asked of ${on === "email" ? "an email" : "a bank line"}, so it would never match.`);
-  if (on === "email" && said.cents) stop("An email's amount has no known currency yet, so an amount would never match one.");
   const when = {}, account = said.account ? oneAccount(accounts, said.account) : null;
   for (const k of ["merchant", "desc", "from", "subject"]) if (said[k]){
     const c = Object.fromEntries(Object.entries(said[k]).map(([op, t]) => [op, flat(t)]));
@@ -179,9 +187,10 @@ export async function saveRule(store, { id, name, on, when, then, enabled, save 
   if (old && about !== (old.on || "line") && !when) stop("A rule for the other kind of item needs its when said again.");
   if (then){
     const tags = cleanTags(then.tags);
-    noRivals(tags, lenses);
+    noRivals(tags, lenses, about);
     if (then.expected && !(await store.load("expected", then.expected))) stop(`There is no expected item ${flat(then.expected)}.`);
-    next.then = { tags, review: then.review, ...(then.expected && { expected: then.expected }) };
+    // A bill dealt with by a rule would never be seen, and seeing it is the point.
+    next.then = { tags, review: then.review ?? !(about === "email" && tags.some(t => TOLD.includes(t))), ...(then.expected && { expected: then.expected }) };
   }
   if (!(next.then.tags || []).length && !next.then.review && !next.then.expected) stop("Say what it does: a tag, or mark it reviewed.");
   const words = inWords(next, accountName(accounts));
@@ -194,7 +203,7 @@ export async function saveRule(store, { id, name, on, when, then, enabled, save 
   const { count: would, examples } = dryRun({ ...next, id: old?.id }, items, annOf, rules, lenses);
   const facts = { rule: old?.id || null, name: next.name, says: said, fits, wouldChange: would, saved: false };
   const what = about === "email" ? "email" : "line";
-  if (!save) return answer(`${said} It fits ${count(fits, what)} so far, and saving it would change ${count(would, what)}.${suchAs(examples, items)}${newTags(next.then.tags || [], lenses)} Nothing is saved yet.`, facts);
+  if (!save) return answer(`${said} It fits ${count(fits, what)} so far, and saving it would change ${count(would, what)}.${suchAs(examples, items)}${newTags(next.then.tags || [], lenses, about)} Nothing is saved yet.`, facts);
 
   let rule = old?.id;
   const order = old ? old.order : Math.max(0, ...rules.map(r => r.order || 0)) + 1;

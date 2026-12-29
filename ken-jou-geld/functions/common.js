@@ -1,6 +1,6 @@
 // What the tools share: how they answer, what they load, and how a name is turned into a record.
 
-import { KIND, withCurrency, withStarters } from "./engine.js";
+import { KIND, mail, withCurrency, withStarters } from "./engine.js";
 import { flat } from "./words.js";
 
 // A sentence for Claude to pass on. Anything else that goes wrong is logged and not described.
@@ -21,8 +21,9 @@ export const lensesOf = async store => withStarters(await store.list("lenses"));
 export async function everything(store){
   const [accounts, rawLines, emails, balances, anns, rules, lenses] = await Promise.all([accountsOf(store), store.list("lines"), store.list("emails"),
     store.list("balances"), store.list("annotations"), store.list("rules"), lensesOf(store)]);
-  const lines = priced(rawLines, accounts), on = mapOf(anns);
-  return { accounts, lines, emails, balances, rules, lenses, items: [...lines, ...emails], annOf: id => on.get(id) };
+  const lines = priced(rawLines, accounts), on = mapOf(anns), annOf = id => on.get(id);
+  // `post` is what each email is and which line it goes with, worked out here as the app does.
+  return { accounts, lines, emails, balances, rules, lenses, items: [...lines, ...emails], annOf, post: mail({ emails, lines, balances, accounts, annOf, rules, lenses }) };
 }
 export const typesOf = accounts => id => accounts.get(id)?.type || "";
 export const accountName = accounts => id => flat(accounts.get(id)?.name) || "an account";

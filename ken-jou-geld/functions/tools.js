@@ -58,11 +58,11 @@ export function addTools(server, store){
   // ---- read ----
 
   add("briefing", "The briefing", READ,
-    "start a session with this. How fresh the statements are, how many things wait in the queue, what was posted since yesterday, where each account stands and as of when, what the note What matters now says, the other notes, the lenses, and when the last session and weekly reflection were. It doesn't say what is due this week.",
+    "start a session with this. How fresh the statements and the email feed are, how many things wait in the queue, what was posted since yesterday, where each account stands and as of when, what the bank's emails say is spent but not yet posted, the available balance, what the note What matters now says, the other notes, the lenses, and when the last session and weekly reflection were. It doesn't say what is due this week.",
     {}, briefing);
 
   add("queue", "The queue", READ,
-    "what still waits to be reviewed, newest first, with how many are left: bank lines, emails, and differences between balances. Each line and email comes with the question to ask about it. One question is whether two lines are the same money moving between the person's own accounts.",
+    "what still waits to be reviewed, newest first, with how many are left: bank lines, emails, and differences between balances. Each line and email comes with the question to ask about it. A bank's email about money spent is here only when no line has come for it in a week. An email is a claim and not a payment. One question is whether two lines are the same money moving between the person's own accounts.",
     { limit: limit(50, 10) }, queue);
 
   add("find", "Find lines and emails", READ,
@@ -92,21 +92,21 @@ export function addTools(server, store){
     { items: z.array(z.strictObject({
       id: words(200, "The item's id, as another tool gave it"),
       by: z.enum(["person", "guess"]).optional().describe("Who decided. Needed with tags, untag or status"),
-      tags: z.array(tag).max(20).default([]).describe("Tags to put on. One replaces any other of its lens"),
+      tags: z.array(tag).max(20).default([]).describe("Tags to put on. One replaces any other of its lens. An email is sorted by one of bill, renewal, receipt or confirmation"),
       untag: z.array(tag).max(20).default([]).describe("Tags to take off. One the person takes off stays off"),
       note: z.string().trim().max(2000).optional().describe("The whole note on this item, replacing the one there. A difference between balances is settled by one"),
       status: z.enum(["reviewed", "new"]).optional().describe("reviewed: it looks right. new: back in the queue. Left out, tags from the person mark it reviewed"),
-      links: z.array(z.string().min(1).max(200)).max(10).optional().describe("Ids of everything it belongs with, such as its email. Replaces the links there; an empty list takes them off"),
+      links: z.array(z.string().min(1).max(200)).max(10).optional().describe("Ids of everything it belongs with, such as an email's line. Replaces the links there; an empty list takes them off, and says of an email that the line it was given isn't its own"),
       other_half: words(200, "Id of the line that is the same money in another of the person's accounts. Both become one transfer, which no total counts, and both are reviewed").optional(),
       not_other_half: z.array(z.string().min(1).max(200)).max(50).default([]).describe("Ids the queue asked about that are not the same money. It is not asked again, and two that were linked are let go")
     })).min(1).max(50) }, review);
 
   add("save_rule", "Save a rule", CHANGES,
-    "make a rule that does this from now on, and to older items too, or change one. Call it first without save, to hear in words what it does and how many items it would change; read that out; call it again with save only after a yes. The person's own decisions are never touched by a rule. To stop a rule, set enabled to false.",
+    "make a rule that does this from now on, and to older items too, or change one. Call it first without save, to hear in words what it does and how many items it would change; read that out; call it again with save only after a yes. The person's own decisions are never touched by a rule. A rule about emails sorts a sender, by one tag: bill, renewal, receipt or confirmation. It never touches a bank's notices. To stop a rule, set enabled to false.",
     { id: words(200, "The rule to change; left out, a new one").optional(), name: words(60, "A short name; left out, it takes one from what it looks for").optional(),
       on: z.enum(["line", "email"]).optional().describe("What it is about; a bank line unless said"),
       when: when.optional(),
-      then: z.strictObject({ tags: z.array(tag).max(10).default([]), review: z.boolean().default(true).describe("Mark it reviewed, so it never waits in the queue"),
+      then: z.strictObject({ tags: z.array(tag).max(10).default([]), review: z.boolean().optional().describe("Mark it reviewed, so it never waits in the queue. It does unless told not to, except an email sorted as a bill or a renewal"),
         expected: words(200, "Id of the expected item this is").optional() }).optional(),
       enabled: z.boolean().optional(), save }, saveRule);
 

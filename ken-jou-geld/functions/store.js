@@ -17,6 +17,11 @@
 //   await store.changes(note, { limit, before }) // a note's changes, newest first
 //   await store.countChanges(note)
 //
+//   const inbox = inboxFor(db, uid);             // the email feed's door (ingest.js), and all it opens
+//   await inbox.add([{ id, email, balance }])    // what isn't here yet; one that is stays as it is
+//   await inbox.beat(at, error)                  // the feed was heard from, and what went wrong if anything
+//   await inbox.filter((accounts, rules) => …)   // what to look for, from what the person has settled
+//
 // What it holds to, whatever a tool asks:
 //   - Every path is sidequests/ken-jou-geld/users/<uid>/<one known collection>/<one id>. An id with
 //     a slash in it would climb out, so an id is checked and never cleaned.
@@ -25,6 +30,8 @@
 //   - What the bank or an email said is never written. Nor is anything not on WRITABLE.
 //   - A note changes only through keepNote, which stores the text it replaced in the same
 //     transaction, so no tool can lose what a note said. A change, once there, is never written again.
+//   - The two doors share nothing but the corner. storeFor can't write an email; inboxFor can write one
+//     that is new, the balance under the same id, and feeds/gmail, and hands no document back.
 
 import { randomUUID } from "node:crypto";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
@@ -53,9 +60,22 @@ function needPlain(v){
   refuse("Only plain data can be stored.");
 }
 
-export function storeFor(db, uid){
+// One person's corner. Every path in this file starts here.
+function cornerOf(db, uid){
   if (!isSegment(uid)) refuse("No person, no store.");
-  const corner = db.collection("sidequests").doc("ken-jou-geld").collection("users").doc(uid);
+  return db.collection("sidequests").doc("ken-jou-geld").collection("users").doc(uid);
+}
+// As the app stores it: the fields, and when it was written. The id is the document's name only.
+function whole(data){
+  if (!data || Object.getPrototypeOf(data) !== Object.prototype) refuse("Only plain data can be stored.");
+  const { id: _, _updatedAt, ...rest } = data;
+  if (!Object.keys(rest).length) refuse("An empty document would be a delete by another name.");
+  needPlain(rest);
+  return { ...rest, _updatedAt: FieldValue.serverTimestamp() };
+}
+
+export function storeFor(db, uid){
+  const corner = cornerOf(db, uid);
 
   const col = coll => KNOWN.has(coll) ? corner.collection(coll) : refuse("There is no such collection.");
   const ref = (coll, id) => isSegment(id) ? col(coll).doc(id) : refuse("That is not an id.");
@@ -66,14 +86,6 @@ export function storeFor(db, uid){
   }
   const newId = () => randomUUID().replace(/-/g, "").slice(0, 16);   // as the app names its own
   const past = note => ref("knowledge", note).collection("changes");
-  // As the app stores it: the fields, and when it was written. The id is the document's name only.
-  function whole(data){
-    if (!data || Object.getPrototypeOf(data) !== Object.prototype) refuse("Only plain data can be stored.");
-    const { id: _, _updatedAt, ...rest } = data;
-    if (!Object.keys(rest).length) refuse("An empty document would be a delete by another name.");
-    needPlain(rest);
-    return { ...rest, _updatedAt: FieldValue.serverTimestamp() };
-  }
   const row = snap => { const { _updatedAt, ...rest } = snap.data(); return { ...rest, id: snap.id }; };
   // A field is a name, or a list of names for one inside a map: ["tags", "groceries"].
   const field = f => new FieldPath(...[].concat(f));
@@ -154,5 +166,35 @@ export function storeFor(db, uid){
       return (await q.get()).docs.map(row);
     },
     async countChanges(note){ return (await past(note).count().get()).data().count; }
+  });
+}
+
+export function inboxFor(db, uid){
+  const corner = cornerOf(db, uid), ref = (coll, id) => isSegment(id) && id.startsWith("mail-") ? corner.collection(coll).doc(id) : refuse("That is not an email's id.");
+  return Object.freeze({
+    // An email and its balance land together. `create` is refused by Firestore itself where something is
+    // already there, so not even a race can write over what was stored.
+    async add(rows){
+      const own = [...new Map(rows.map(r => [r.id, r])).values()].map(r => ({ email: ref("emails", r.id), balance: ref("balances", r.id), data: whole(r.email), held: r.balance && whole(r.balance) }));
+      if (!own.length) return;
+      if (own.length > AT_ONCE / 2) refuse("That is too many to add at once.");
+      await db.runTransaction(async t => {
+        const snaps = await t.getAll(...own.flatMap(r => [r.email, r.balance]));
+        own.forEach((r, i) => {
+          if (snaps[i * 2].exists) return;
+          t.create(r.email, r.data);
+          if (r.held && !snaps[i * 2 + 1].exists) t.create(r.balance, r.held);
+        });
+      });
+    },
+    async beat(at, error = ""){
+      if (!Number.isFinite(at) || typeof error !== "string") refuse("A feed is heard from at a time.");
+      await corner.collection("feeds").doc("gmail").set(whole({ kind: "gmail", account: "", lastTry: at, lastError: error, ...(!error && { lastOk: at }) }), { merge: true });
+    },
+    // What it reads stays here: only what `make` makes of it goes out.
+    async filter(make){
+      const [accounts, rules] = await Promise.all(["accounts", "rules"].map(async c => (await corner.collection(c).get()).docs.map(d => d.data())));
+      return make(accounts, rules);
+    }
   });
 }
