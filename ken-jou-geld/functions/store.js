@@ -1,0 +1,113 @@
+// The only way to the data (SPEC.md §9 and §10).
+//
+// The Admin SDK walks past the security rules, so THIS FILE IS THE WHOLE ACCESS CONTROL. Nothing
+// else in the folder may import from firebase-admin/firestore or be handed the database, apart
+// from index.js and connector.js, which only pass it here.
+//
+//   const store = storeFor(db, uid);             // uid: from the token's map, never from a tool
+//   await store.load(coll, id)                   // { id, ...fields } or null
+//   await store.loadMany(coll, ids)              // Map of id -> the same, missing ones left out
+//   await store.list(coll, { where, orderBy, desc, limit, after })
+//                                                // after: the last row of the page before
+//   await store.count(coll, where)               // counted by the database, not read
+//   await store.create(coll, data)               // a new document; its id comes back
+//   await store.change(coll, id, was => next)    // the whole document, in a transaction; null: leave it
+//
+// What it holds to, whatever a tool asks:
+//   - Every path is sidequests/ken-jou-geld/users/<uid>/<one known collection>/<one id>. An id with
+//     a slash in it would climb out, so an id is checked and never cleaned.
+//   - There is no delete, and none can be smuggled in: only plain data is written, so no
+//     FieldValue gets through, and a document can't be emptied.
+//   - What the bank or an email said is never written. Nor is anything not on WRITABLE.
+
+import { randomUUID } from "node:crypto";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
+
+// Written once, by the app. `uploads` is not refused by the rules, but it is evidence all the same.
+export const RAW = Object.freeze(["lines", "balances", "emails", "uploads"]);
+const REST = ["accounts", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
+const KNOWN = new Set([...RAW, ...REST]);
+
+// Only what a tool here writes today. The engine tools will need `annotations`, `rules`, `lenses`
+// and `expected`: each is added with the tool that writes it, and its case in connector-check.mjs.
+export const WRITABLE = Object.freeze(["knowledge", "sessions", "gaps"]);
+
+export class StoreError extends Error {}
+const refuse = msg => { throw new StoreError(msg); };
+
+// One part of a path, as Firestore allows it. Used for the uid too.
+export const isSegment = s => typeof s === "string" && s.length > 0 && Buffer.byteLength(s) <= 1500
+  && !s.includes("/") && s !== "." && s !== ".." && !/^__.*__$/s.test(s);
+
+function needPlain(v){
+  if (v === null || typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) return;
+  if (Array.isArray(v)) return v.forEach(needPlain);
+  if (typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) return Object.values(v).forEach(needPlain);
+  refuse("Only plain data can be stored.");
+}
+
+export function storeFor(db, uid){
+  if (!isSegment(uid)) refuse("No person, no store.");
+  const corner = db.collection("sidequests").doc("ken-jou-geld").collection("users").doc(uid);
+
+  const col = coll => KNOWN.has(coll) ? corner.collection(coll) : refuse("There is no such collection.");
+  const ref = (coll, id) => isSegment(id) ? col(coll).doc(id) : refuse("That is not an id.");
+  function mayWrite(coll){
+    if (RAW.includes(coll)) refuse("What the bank or an email said is never changed.");
+    if (!WRITABLE.includes(coll)) refuse("The connector doesn't write there.");
+  }
+  // As the app stores it: the fields, and when it was written. The id is the document's name only.
+  function whole(data){
+    if (!data || Object.getPrototypeOf(data) !== Object.prototype) refuse("Only plain data can be stored.");
+    const { id: _, _updatedAt, ...rest } = data;
+    if (!Object.keys(rest).length) refuse("An empty document would be a delete by another name.");
+    needPlain(rest);
+    return { ...rest, _updatedAt: FieldValue.serverTimestamp() };
+  }
+  const row = snap => { const { _updatedAt, ...rest } = snap.data(); return { ...rest, id: snap.id }; };
+  // A field is a name, or a list of names for one inside a map: ["tags", "groceries"].
+  const field = f => new FieldPath(...[].concat(f));
+  const filtered = (coll, where) => where.reduce((q, [f, op, value]) => q.where(field(f), op, value), col(coll));
+
+  return Object.freeze({
+    async load(coll, id){
+      const snap = await ref(coll, id).get();
+      return snap.exists ? row(snap) : null;
+    },
+    async loadMany(coll, ids){
+      const refs = [...new Set(ids)].map(id => ref(coll, id));
+      const snaps = refs.length ? await db.getAll(...refs) : [];
+      return new Map(snaps.filter(s => s.exists).map(s => [s.id, row(s)]));
+    },
+    async list(coll, { where = [], orderBy, desc = true, limit, after } = {}){
+      let q = filtered(coll, where);
+      if (orderBy){
+        const way = desc ? "desc" : "asc";
+        q = q.orderBy(orderBy, way).orderBy(FieldPath.documentId(), way);
+        if (after) q = q.startAfter(after[orderBy], after.id);
+      }
+      if (limit) q = q.limit(limit);
+      return (await q.get()).docs.map(row);
+    },
+    async count(coll, where = []){
+      return (await filtered(coll, where).count().get()).data().count;
+    },
+    // Refused by Firestore itself if the id were ever taken: a create never replaces.
+    async create(coll, data){
+      mayWrite(coll);
+      const id = randomUUID().replace(/-/g, "").slice(0, 16);   // as the app names its own
+      await ref(coll, id).create(whole(data));
+      return id;
+    },
+    async change(coll, id, fn){
+      mayWrite(coll);
+      const at = ref(coll, id);
+      return db.runTransaction(async t => {
+        const snap = await t.get(at), next = fn(snap.exists ? row(snap) : null);
+        if (next === null) return false;
+        t.set(at, whole(next));
+        return true;
+      });
+    }
+  });
+}
