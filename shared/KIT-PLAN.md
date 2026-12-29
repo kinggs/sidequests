@@ -32,7 +32,7 @@ same day; where it changes an earlier row, the earlier row says so.
 | New apps | A menu of kit parts (`KIT.md`) that `/sidequest` offers. |
 | Offline | A nice-to-have, not a requirement. The pool hall has signal. |
 | **Review** | |
-| Blaze | **No.** No card, no server code. Ratings are a cache that can be rebuilt from matches. Triggers to reopen it are in Parked. |
+| Blaze | **Yes, from 2026-12-29** (Kenny): pay-as-you-go, with a budget alert. Server code only for Ken Jou Geld's connector; every other app stays static. Until then it was "**No.** No card, no server code" (2026-10-01), and what that protected still holds for the kit: ratings are a cache that can be rebuilt from matches. What would add more server code is in Parked. |
 | QR lifetime | **24 hours.** Opening My QR mints a fresh code when the last is over a day old. No **New code** button. |
 | A friendship | **One document per pair**, `/friendships/<uidA>_<uidB>`, created only with the other side's live code. Not two lists. Why: it can't be half-made or forged, and a rule can ask "are these two connected?" with one `exists()`. |
 | Your live code | Private (`/profiles/<uid>/private/main`), never in the profile. Why: the profile is readable by anyone who has your uid, so a code there lets them friend you unseen. |
@@ -292,10 +292,11 @@ some level"); the club's staff list is `staff/<uid>`, gettable by any account.
   first), so any staff phone logs them. Until then, staff reopen the app after a confirmed match.
 - **Rack It reads Cuescore** (next fixture, league results): specced in `rack-it/CUESCORE.md`, the
   first step towards Leagues below.
-- **Blaze.** Reopen when one of these happens: a rating is tampered with and Rebuild isn't
-  enough; push notifications are wanted ("confirm your match"); automatic backups are
-  wanted (Firestore's scheduled backups need Blaze but no code). Until then the backup is
-  each app's Export.
+- **More server code.** The plan itself changed on 2026-12-29 (Decisions), so this entry no
+  longer asks "Blaze?" but "a function?". Add one when a rating is tampered with and Rebuild
+  isn't enough, or when push notifications are wanted ("confirm your match"). The third
+  trigger, automatic backups, needed no code and was switched on the same day: weekly, kept
+  eight weeks. Each app's Export stays the backup a person holds themselves.
 - **Leagues** (Rack It): the owner's, with a name, venue, season, its own QR and a table; a
   League row in setup makes the match rated. Designed: the pack's `CONNECT.md` §5 and frame 8f. Needs a
   code that outlives 24 hours, which is the Groups item below.
@@ -311,8 +312,8 @@ some level"); the club's staff list is `staff/<uid>`, gettable by any account.
   printed QR until this exists.
 - Blocking. Remove now holds, because the old code has expired by the next day.
 - Moving a claimed household person to a different Google account (what Unclaim did).
-- **App Check**, if strangers' sign-ups ever threaten the free quota (50,000 reads and 20,000
-  writes a day, 1 GiB stored). Every app is open to any account from Session 9.
+- **App Check**, if strangers' sign-ups ever run past the free quota (50,000 reads and 20,000
+  writes a day, 1 GiB stored), which since 2026-12-29 costs money where it used to stop the app. Every app is open to any account from Session 9.
 - A standalone Connect app at `connect/`, for people who only want the QR.
 - iPhone: the home-screen app and Safari keep separate sign-ins, so an iPhone scan always
   lands in Safari. Note it and leave it.

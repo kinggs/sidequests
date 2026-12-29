@@ -29,7 +29,8 @@ How it was built: `shared/KIT-HISTORY.md` (Sessions 0 to 9). What's proposed nex
   sign-in methods (email link, Apple, phone) can then be added later without moving data.
 - An account has a **profile**: full name (from Google, editable) and a photo (Google's, or
   one taken in the app, shrunk to a 192 px JPEG and stored in the profile document).
-  ⚠ Firebase Storage would need the paid Blaze plan, so the photo stays in Firestore.
+  ⚠ The photo stays in Firestore: Firebase Storage would be a second rules file, a second
+  deploy and a second offline path. (The paid plan stopped being the reason on 2026-12-29.)
 - **One admin.** The owner (the `/members` document with `role: "owner"`, set in the Firebase
   console) sees every record in every app and keeps the household people list. There is no
   household tier and no allowlist (Session 9): everyone else, Melanie included, is an account that
@@ -204,5 +205,9 @@ A friendship is one document for the pair (lower uid first), created by one of t
 other's live code. It is the only proof two accounts are connected: a rule checks it with
 one `exists()`. The card under `friends/` is only your notes about them.
 
-No server code and no paid plan: `KIT-PLAN.md` Decisions, and Parked for what would reopen
-that.
+**The plan and server code** (Kenny, 2026-12-29, replacing "no paid plan and no server code" of
+2026-10-01): pay-as-you-go, with a budget alert. Server code only for Ken Jou Geld's connector;
+every other app stays static. The free quotas used to shut a product off and now bill, so the
+alert is the guard: it emails and stops nothing. The database is backed up every Sunday and each
+copy is kept eight weeks; a deleted record lives on in those copies until they expire.
+`KIT-PLAN.md` Decisions has the reasons, and Parked what would add more server code.

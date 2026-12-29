@@ -1153,3 +1153,5 @@ from an Export overrides the owner's own line, so the consent sheet's None must 
 `export.json` before the next run.
 
 2026-11-27 — In earlier entries, “the owner” means Kenny in personal attributions. The application role `owner` keeps its technical meaning.
+
+2026-12-29 — The project moved to the pay-as-you-go plan, and server code is allowed only for Ken Jou Geld's connector (Kenny; `shared/KIT-PLAN.md`, Decisions). Earlier entries here that give "no server code" or "no paid plan" as a reason (the refresh with no schedule, the one-off seed, the Import as the seed) were true when written, and their conclusions stand: this app stays static. The whole database, this app's included, is now backed up every Sunday and each copy is kept eight weeks.

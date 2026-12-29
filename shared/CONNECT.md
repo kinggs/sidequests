@@ -82,7 +82,8 @@ It) **anyone in the game may tap anything**.
   open, on hide and with every score. Avatars under the match bar, "Melanie last seen 3 min
   ago". No "looking", no stale dot, no Nudge, no Remove. Why: six tables of three phones for
   three hours of 15-second heartbeats is about 13,000 writes and 39,000 reads, against free
-  limits of 20,000 and 50,000 a day.
+  limits of 20,000 and 50,000 a day. (Since 2026-12-29 going past them costs money; it used
+  to stop the app.)
 - **No watchers.** A game holds its players and at most one scorer.
 
 **Turn games** (Zombie Dice, Session 9): only the current player's phone and the starter's are
