@@ -1,201 +1,45 @@
-// The connector's tools (SPEC.md §9): text first, and the same facts as structured data.
+// The connector's tools as Claude sees them (SPEC.md §9): names, words, flags and what each takes.
+// What they do is in looking.js (read), changing.js (write) and notes.js.
 //
-// Built here: queue, find, read_note, save_note, note_gap, close_session. A tool gets a store that
-// can reach one person's corner and nothing else (store.js): no tool takes a uid or a path.
-// Claude sorts tools into read-only and write by their flags, so READ and WRITE must stay true.
+// A tool gets a store that can reach one person's corner and nothing else (store.js): none takes a
+// uid or a path. Claude sorts tools by their flags, so READ, ADDS and CHANGES must stay true.
 
 import * as logger from "firebase-functions/logger";
 import { z } from "zod";
+import { review, saveExpected, saveLens, saveRule } from "./changing.js";
+import { Say } from "./common.js";
+import { briefing, find, queue, summarise } from "./looking.js";
+import { closeSession, noteGap, readNote, saveNote } from "./notes.js";
 import { StoreError } from "./store.js";
-import { count, day, dayOf, describe, flat, say } from "./words.js";
 
 const READ = { readOnlyHint: true, openWorldHint: false };
-// Adds or keeps: nothing a tool writes loses what was there before it.
-const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+// Adds or keeps: what was there before is still there after.
+const ADDS = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+// Replaces what was there: a tag, a note on an item, a rule's words. Never a raw fact, never a delete.
+// The same call twice leaves what one leaves.
+const CHANGES = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
-const PAGE = 200;            // documents asked for at a time when walking back through the days
-const LOOK_BACK = 365;       // days a search goes back when it isn't told how far
 const NOTE_MAX = 20000;      // characters in one note
-const DOC_MAX = 900000;      // bytes: Firestore stops at 1 MiB, and a note carries its whole history
-
-// A sentence for Claude to pass on. Anything else that goes wrong is logged and not described.
-class Say extends Error {}
-const stop = msg => { throw new Say(msg); };
-const answer = (text, facts) => ({ content: [{ type: "text", text }], structuredContent: facts });
-
-const KINDS = {
-  line: { coll: "lines", date: "posted", text: l => [l.merchant, l.desc] },
-  email: { coll: "emails", date: "date", text: e => [e.from, e.subject, e.snippet] }
-};
-const newer = kind => (a, b) => {
-  const d = KINDS[kind].date;
-  return a[d] < b[d] ? 1 : a[d] > b[d] ? -1 : (b.seq || 0) - (a.seq || 0);   // seq counts from the oldest in its day
-};
-const newest = (a, b) => a.on < b.on ? 1 : a.on > b.on ? -1 : 0;
-
-// Lines or emails, newest first, a page at a time, so nobody reads years to see this morning. The
-// database orders by day only (day and seq together would need an index), so the last day of a full
-// page waits for the next page.
-async function* backwards(store, kind, where = []){
-  const { coll, date } = KINDS[kind];
-  for (let after = null, held = [];;){
-    const page = await store.list(coll, { where, orderBy: date, limit: PAGE, ...(after && { after }) });
-    const all = [...held, ...page], full = page.length === PAGE, last = full ? page.at(-1)[date] : null;
-    held = all.filter(x => full && x[date] === last);
-    yield all.filter(x => !full || x[date] !== last).sort(newer(kind));
-    if (!full) return;
-    after = page.at(-1);
-  }
-}
-
-const accountsOf = async store => new Map((await store.list("accounts")).map(a => [a.id, a]));
-
-// ---- queue ----
-
-const isNew = ann => !ann || ann.status === "new";
-// An item with no annotation is new, and a database can't be asked for what isn't there. So: how
-// many are done is counted, the rest are left, and the walk back stops once it has met them all.
-// This leans on every annotation having its item, which is how the app writes them.
-async function unreviewed(store, kind, limit){
-  const done = status => store.count("annotations", [["of", "==", kind], ["status", "==", status]]);
-  const [all, auto, reviewed] = await Promise.all([store.count(KINDS[kind].coll), done("auto"), done("reviewed")]);
-  const left = Math.max(0, all - auto - reviewed), found = [];
-  if (left) for await (const page of backwards(store, kind)){
-    const anns = await store.loadMany("annotations", page.map(x => x.id));
-    for (const item of page) if (isNew(anns.get(item.id))) found.push({ item, ann: anns.get(item.id) });
-    if (found.length >= Math.min(limit, left)) break;
-  }
-  return { left, found: found.slice(0, limit) };
-}
-
-async function queue(store, { limit }){
-  const [lines, emails, accounts] = await Promise.all([unreviewed(store, "line", limit), unreviewed(store, "email", limit), accountsOf(store)]);
-  const items = [...lines.found.map(x => describe("line", x.item, x.ann, accounts)), ...emails.found.map(x => describe("email", x.item, x.ann, accounts))]
-    .sort(newest).slice(0, limit);
-  const left = lines.left + emails.left, facts = { left, lines: lines.left, emails: emails.left, items };
-  const also = "Differences between balances are not counted here: the app's own queue shows those.";
-  if (!items.length) return answer(`The queue is clear: no bank line or email is waiting. ${also}`, facts);
-  return answer([`${count(left, "thing")} to look at: ${count(lines.left, "bank line")} and ${count(emails.left, "email")}. `
-    + (items.length < left ? `The newest ${items.length}:` : "All of them, newest first:"), ...items.map(say), also].join("\n"), facts);
-}
-
-// ---- find ----
-
-function pickAccounts(accounts, asked){
-  const want = flat(asked).toLowerCase();
-  const hits = [...accounts.values()].filter(a => a.id === asked || flat(a.name).toLowerCase().includes(want));
-  if (!hits.length) stop(accounts.size ? `No account is called that. There is: ${[...accounts.values()].map(a => flat(a.name)).join(", ")}.` : "There are no accounts yet.");
-  return new Set(hits.map(a => a.id));
-}
-
-async function find(store, { text, from, to, account, tag, limit }){
-  if (from && to && from > to) stop("The first day is after the last one.");
-  const accounts = await accountsOf(store), only = account ? pickAccounts(accounts, account) : null;
-  const words = flat(text).toLowerCase(), label = flat(tag).toLowerCase();
-  const kinds = only ? ["line"] : ["line", "email"];   // an email belongs to no account
-  // Only something with a note has one to search, so those are asked for and nothing else is.
-  const noted = words ? new Map((await store.list("annotations", { where: [["note", ">", ""]] })).map(a => [a.id, a.note])) : new Map();
-  // With no tag to go by, a search has to walk back through the days: a year, unless told.
-  const start = from || (label ? null : dayOf(Date.parse(to || dayOf(Date.now())) - LOOK_BACK * 86400000));
-  const fits = kind => x => (!start || x[KINDS[kind].date] >= start) && (!to || x[KINDS[kind].date] <= to) && (!only || only.has(x.account))
-    && (!words || [...KINDS[kind].text(x), noted.get(x.id)].some(t => flat(t).toLowerCase().includes(words)));
-
-  const hits = [];
-  if (label){
-    const tagged = await store.list("annotations", { where: [[["tags", label], ">", ""]] });
-    for (const kind of kinds){
-      const items = await store.loadMany(KINDS[kind].coll, tagged.filter(a => a.of === kind).map(a => a.id));
-      hits.push(...[...items.values()].filter(fits(kind)).sort(newer(kind)).map(item => ({ kind, item })));
-    }
-  } else for (const kind of kinds){
-    const { date } = KINDS[kind], where = [[date, ">=", start], ...(to ? [[date, "<=", to]] : [])];
-    let n = 0;
-    for await (const page of backwards(store, kind, where)){
-      const good = page.filter(fits(kind));
-      hits.push(...good.map(item => ({ kind, item })));
-      if ((n += good.length) > limit) break;   // one more than is shown is enough to say there are more
-    }
-  }
-  const dateOf = x => x.item[KINDS[x.kind].date], shown = hits.sort((a, b) => newest({ on: dateOf(a) }, { on: dateOf(b) })).slice(0, limit);
-  const anns = await store.loadMany("annotations", shown.map(x => x.item.id));
-  const items = shown.map(x => describe(x.kind, x.item, anns.get(x.item.id), accounts)), more = hits.length > shown.length;
-  const span = start || to ? ` ${start ? `from ${day(start)}` : "up to"}${to ? `${start ? " to" : ""} ${day(to)}` : " to now"}` : "";
-  // Most lines take these two from their sign and carry no tag: engine.js works that out, not this.
-  const kindly = ["spending", "income"].includes(label) ? ` Only lines where "${label}" was set by a person or a rule are found: the rest take it from the amount.` : "";
-  const facts = { from: start, to: to || null, more, items };
-  if (!items.length) return answer(`Nothing found${span}.${kindly}`, facts);
-  return answer([`${more ? `The newest ${items.length}, and there are more` : `${count(items.length, "thing")} found`}${span}.${kindly}`, ...items.map(say)].join("\n"), facts);
-}
-
-// ---- the notes (SPEC.md §8) ----
-
-// The three the knowledge base starts with. They exist once first written.
-const STARTING = ["What matters now", "How things are treated", "Open questions"];
-export const slugOf = title => flat(title).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
-const notesOf = async store => (await store.list("knowledge")).sort((a, b) => flat(a.title) < flat(b.title) ? -1 : 1);
-const sameNote = name => n => n.id === slugOf(name) || flat(n.title).toLowerCase() === flat(name).toLowerCase();
-const changesOf = n => Array.isArray(n.changes) ? n.changes : [];
-
-async function readNote(store, { note, earlier }){
-  const notes = await notesOf(store);
-  const missing = STARTING.filter(t => !notes.some(sameNote(t)));
-  const list = [...notes.map(n => `- ${flat(n.title)}, last changed ${day(dayOf(n.updatedAt))}`), ...missing.map(t => `- ${t}, not written yet`)].join("\n");
-  const titles = notes.map(n => ({ note: n.id, title: flat(n.title), updatedAt: n.updatedAt }));
-  if (!note) return answer("The notes:\n" + list, { notes: titles, notWritten: missing });
-  const n = notes.find(sameNote(note));
-  if (!n) return answer(`There is no note called "${flat(note)}" yet. The notes:\n${list}`, { note: null, notes: titles, notWritten: missing });
-  const past = changesOf(n).map(c => ({ at: c.at, why: flat(c.why), ...(earlier && { was: c.was }) })).reverse();
-  return answer([`${flat(n.title)}, last changed ${day(dayOf(n.updatedAt))}.`, "", n.markdown || "(It is empty.)", "",
-    past.length ? "Its changes, newest first:" : "It has not changed since it was written.",
-    ...past.map(c => `- ${day(dayOf(c.at))}: ${c.why || "no reason given"}${earlier ? `. Before that it said:\n${c.was || "(nothing)"}` : ""}`)].join("\n"),
-    { note: n.id, title: flat(n.title), markdown: n.markdown, updatedAt: n.updatedAt, changes: past });
-}
-
-async function saveNote(store, { note, markdown, why }){
-  const known = (await notesOf(store)).find(sameNote(note)), id = known ? known.id : slugOf(note), at = Date.now();
-  if (!id) stop("A note needs a name with letters in it.");
-  const title = known ? known.title : STARTING.find(t => slugOf(t) === id) || flat(note);
-  let was = null;
-  const wrote = await store.change("knowledge", id, old => {
-    was = old;
-    if (old && old.markdown === markdown) return null;
-    // Every change is dated and kept, the first writing included: it replaced nothing.
-    const next = { ...old, title: old ? old.title : title, markdown, updatedAt: at, changes: [...(old ? changesOf(old) : []), { at, why: flat(why), was: old ? old.markdown ?? "" : "" }] };
-    if (Buffer.byteLength(JSON.stringify(next)) > DOC_MAX) stop("That note has so much history that it no longer fits. Nothing was saved. Start a new note, and note this as a gap in the tool.");
-    return next;
-  });
-  if (!wrote) return answer(`${flat(title)} already says exactly that. Nothing was changed.`, { note: id, saved: false });
-  return answer(was ? `Saved ${flat(was.title)}. What it said before is kept.` : `Saved a new note, ${flat(title)}.`, { note: id, title: flat(title), saved: true, isNew: !was, updatedAt: at });
-}
-
-// ---- the tool's own gaps, and the end of a session ----
-
-// A gap is copied into a public repository as it stands, so a figure is caught here. A name or a
-// merchant can't be recognised: the description asks, and whoever copies it reads it.
-const FIGURE = /\d{3,}|\d[.,\s]\d|(?:\bR|[£$€])\s?\d/;
-async function noteGap(store, { missing, asked, kind }){
-  if (FIGURE.test(missing) || FIGURE.test(asked)) stop("That has a figure in it, and a gap must be in general words: no amounts, merchants or names. Nothing was saved. Say it again without the figure.");
-  const gap = { at: Date.now(), asked: flat(asked), missing: flat(missing), kind, state: "open", version: "" };
-  const id = await store.create("gaps", gap);
-  return answer(`Noted as a gap in the ${kind === "tool" ? "tool" : kind === "feed" ? "feeds" : "data"}: ${gap.missing}`, { gap: id, ...gap });
-}
-
-async function closeSession(store, { reviewed, learned, reflection, rules, notes, gaps }){
-  const known = notes.length ? await notesOf(store) : [], slugs = notes.map(n => known.find(sameNote(n))?.id);
-  const [haveRules, haveGaps] = await Promise.all([store.loadMany("rules", rules), store.loadMany("gaps", gaps)]);
-  const unknown = [...notes.filter((_, i) => !slugs[i]).map(n => `note "${flat(n)}"`), ...rules.filter(r => !haveRules.has(r)).map(r => `rule "${flat(r)}"`),
-    ...gaps.filter(g => !haveGaps.has(g)).map(g => `gap "${flat(g)}"`)];
-  if (unknown.length) stop(`Not closed: there is no ${unknown.join(", no ")}. Use the ids the other tools gave.`);
-  const entry = { at: Date.now(), reviewed, rules: [...new Set(rules)], notes: [...new Set(slugs)], gaps: [...new Set(gaps)], learned: flat(learned), reflection: flat(reflection) };
-  const id = await store.create("sessions", entry);
-  return answer(`Session closed: ${count(reviewed, "item")} reviewed, ${count(entry.rules.length, "rule")}, ${count(entry.notes.length, "note")} and ${count(entry.gaps.length, "gap")} recorded. Learned: ${entry.learned}`, { session: id, ...entry });
-}
-
-// ---- the list Claude sees ----
-
 const limit = (most, usual) => z.number().int().min(1).max(most).default(usual).describe(`How many to give, ${usual} unless asked`);
 const date = what => z.iso.date().optional().describe(`${what}, as YYYY-MM-DD`);
 const ids = what => z.array(z.string().min(1).max(200)).max(200).default([]).describe(what);
+const words = (max, what) => z.string().trim().min(1).max(max).describe(what);
+const tag = z.string().trim().min(1).max(30);
+const accountWords = words(100, "Part of the account's name, such as its last four digits").optional();
+const save = z.boolean().default(false).describe("false: say what it would do and write nothing. true: do it, only after a yes to that");
+
+// The parts of a condition, as engine.js has them.
+const text = what => z.strictObject({ is: words(100, "Exactly this").optional(), starts: words(100, "Starts with this").optional(), has: words(100, "Contains this").optional() }).optional().describe(what);
+const cents = z.strictObject({ min: z.number().int().min(0).optional(), max: z.number().int().min(0).optional(), currency: z.string().regex(/^[A-Za-z]{3}$/).optional() })
+  .describe("A size, never negative, in the currency's smallest unit: 120.50 rand is 12050. The currency is needed when the accounts have several");
+const dayOfMonth = z.number().int().min(1).max(31);
+const days = z.strictObject({ from: dayOfMonth, to: dayOfMonth }).describe("Days of the month; 25 to 3 goes over the month's end");
+const when = z.strictObject({
+  merchant: text("The merchant of a card purchase"), desc: text("The bank's text"), from: text("An email's sender"), subject: text("An email's subject"),
+  cents: cents.optional(), dir: z.enum(["in", "out"]).optional(),
+  weekday: z.array(z.enum(["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"])).min(1).max(7).optional(),
+  days: days.optional(), account: accountWords, card: words(4, "The card's last four digits").optional(), tag: tag.optional().describe("A tag it already has, not a guess")
+}).describe("Everything that must hold. No wildcards or patterns");
 
 export function addTools(server, store){
   // Every tool opens with the spoken name. strictObject: a field that isn't listed, a uid say, is refused.
@@ -211,52 +55,84 @@ export function addTools(server, store){
       }
     });
 
+  // ---- read ----
+
+  add("briefing", "The briefing", READ,
+    "start a session with this. How fresh the statements are, how many things wait in the queue, what was posted since yesterday, where each account stands and as of when, what the note What matters now says, the other notes, the lenses, and when the last session and weekly reflection were. It doesn't say what is due this week.",
+    {}, briefing);
+
   add("queue", "The queue", READ,
-    "the bank lines and emails still waiting to be reviewed, newest first, with how many are left. Does not include differences between balances, which only the app shows for now.",
+    "what still waits to be reviewed, newest first, with how many are left: bank lines, emails, and differences between balances. Each line and email comes with the question to ask about it.",
     { limit: limit(50, 10) }, queue);
 
   add("find", "Find lines and emails", READ,
     "look up bank lines and emails by any mix of words, days, account and tag, newest first. It lists items and does not add them up. Without a first day or a tag it looks back one year, and says so.",
-    { text: z.string().trim().min(1).max(200).optional().describe("Words in the merchant, the bank's text, the note, or an email's sender, subject or snippet"),
-      from: date("The first day"), to: date("The last day"),
-      account: z.string().trim().min(1).max(100).optional().describe("Part of the account's name, such as its last four digits"),
-      tag: z.string().trim().min(1).max(30).optional().describe("One tag, exactly"),
-      limit: limit(100, 20) }, find);
+    { text: words(200, "Words in the merchant, the bank's text, the note, or an email's sender, subject or snippet").optional(),
+      from: date("The first day"), to: date("The last day"), account: accountWords,
+      tag: tag.optional().describe("One tag, exactly. spending, income, transfer and refund work too"), limit: limit(100, 20) }, find);
+
+  add("summarise", "Add up and compare", READ,
+    "count and total bank lines, grouped by one or two things, one figure per currency. Use it for any total: never add up a list yourself. Without a first day it looks back one year, and says so.",
+    { by: z.array(words(30, "tag, merchant, weekday, month, account, card, or a lens by its name, such as kind or what")).min(1).max(2).describe("What to group by, one or two"),
+      kind: z.enum(["spending", "income", "transfer", "refund", "all"]).default("spending").describe("Which lines to count"),
+      from: date("The first day posted"), to: date("The last day posted"), account: accountWords,
+      tag: tag.optional().describe("Only lines with this tag"), text: words(200, "Only lines with these words in the merchant, the bank's text or the note").optional(),
+      limit: limit(100, 20) }, summarise);
 
   add("read_note", "Read a note", READ,
     "read one of the person's notes, such as What matters now, How things are treated or Open questions, with when and why it changed. With no name it lists the notes.",
-    { note: z.string().trim().min(1).max(100).optional().describe("The note's name"),
-      earlier: z.boolean().default(false).describe("Also give the full text each change replaced") }, readNote);
+    { note: words(100, "The note's name").optional(),
+      earlier: z.boolean().default(false).describe("Also give the full text each change replaced"),
+      before: z.number().int().positive().optional().describe("Only changes before this time, in milliseconds, to page back through older ones") }, readNote);
 
-  add("save_note", "Save a note", { ...WRITE, idempotentHint: true },
+  // ---- write ----
+
+  add("review", "Review items", CHANGES,
+    "save what was decided about one or more items from the queue or a search: tags, a note, a link, or that it looks right. All of them are saved or none. Say by person only for what the person said; your own judgement is by guess, which is shown as unsure and reviews nothing.",
+    { items: z.array(z.strictObject({
+      id: words(200, "The item's id, as another tool gave it"),
+      by: z.enum(["person", "guess"]).optional().describe("Who decided. Needed with tags, untag or status"),
+      tags: z.array(tag).max(20).default([]).describe("Tags to put on. One replaces any other of its lens"),
+      untag: z.array(tag).max(20).default([]).describe("Tags to take off. One the person takes off stays off"),
+      note: z.string().trim().max(2000).optional().describe("The whole note on this item, replacing the one there. A difference between balances is settled by one"),
+      status: z.enum(["reviewed", "new"]).optional().describe("reviewed: it looks right. new: back in the queue. Left out, tags from the person mark it reviewed"),
+      links: z.array(z.string().min(1).max(200)).max(10).optional().describe("Ids of everything it belongs with, such as the other half of a transfer. Replaces the links there; an empty list takes them off")
+    })).min(1).max(50) }, review);
+
+  add("save_rule", "Save a rule", CHANGES,
+    "make a rule that does this from now on, and to older items too, or change one. Call it first without save, to hear in words what it does and how many items it would change; read that out; call it again with save only after a yes. The person's own decisions are never touched by a rule. To stop a rule, set enabled to false.",
+    { id: words(200, "The rule to change; left out, a new one").optional(), name: words(60, "A short name; left out, it takes one from what it looks for").optional(),
+      on: z.enum(["line", "email"]).optional().describe("What it is about; a bank line unless said"),
+      when: when.optional(),
+      then: z.strictObject({ tags: z.array(tag).max(10).default([]), review: z.boolean().default(true).describe("Mark it reviewed, so it never waits in the queue"),
+        expected: words(200, "Id of the expected item this is").optional() }).optional(),
+      enabled: z.boolean().optional(), save }, saveRule);
+
+  add("save_lens", "Save a lens", CHANGES,
+    "make or change a lens: a named list of tags of which an item has only one, to look at spending one way. A new one starts on trial. Changing one changes no item, unless some already hold two of its tags: those are listed to be settled first. Call it first without save, and with save only after a yes.",
+    { lens: words(30, "The lens's name; a name that isn't there yet makes a new one"), name: words(30, "A new name for it").optional(),
+      tags: z.array(tag).max(40).optional().describe("The whole list of its tags as it should now be"),
+      state: z.enum(["trial", "kept", "retired"]).optional(), asked: z.boolean().optional().describe("Whether the queue asks for its tag, once it is kept"),
+      keep: z.array(z.strictObject({ id: words(200, "The item"), tag })).max(200).default([]).describe("For items holding two of its tags: the one the person wants kept"), save }, saveLens);
+
+  add("save_expected", "Save an expected item", CHANGES,
+    "keep something that should happen regularly, such as rent or a salary, or change one: what its line looks like, how often, which days and how much. Call it first without save, to hear which lines so far look like it, and with save only after a yes.",
+    { item: words(60, "Its name; a name that isn't there yet makes a new one"), name: words(60, "A new name for it").optional(), when: when.optional(),
+      every: z.enum(["week", "month", "quarter", "year"]).optional(), days: days.optional(), account: accountWords, cents: cents.optional(),
+      active: z.boolean().optional().describe("false when it no longer happens"), save }, saveExpected);
+
+  add("save_note", "Save a note", { ...ADDS, idempotentHint: true },
     "write a note, or change one. Give the whole new text: it replaces the old, which is kept with the date and the reason. Read the note first, read the change back in words, and save only after a yes.",
-    { note: z.string().trim().min(1).max(100).describe("The note's name; a name that isn't there yet makes a new note"),
-      markdown: z.string().trim().min(1).max(NOTE_MAX).describe("The whole text as it should now read"),
-      why: z.string().trim().min(1).max(500).describe("Why it changed, in a sentence") }, saveNote);
+    { note: words(100, "The note's name; a name that isn't there yet makes a new note"), markdown: words(NOTE_MAX, "The whole text as it should now read"), why: words(500, "Why it changed, in a sentence") }, saveNote);
 
-  add("note_gap", "Note a gap in the tool", WRITE,
+  add("note_gap", "Note a gap in the tool", ADDS,
     "record something the person asked for that this tool could not do. It is copied to a public place, so use general words only: no figures, merchants, names or anything else personal.",
-    { missing: z.string().trim().min(1).max(500).describe("What is missing, in general words"),
-      asked: z.string().trim().min(1).max(500).describe("What was being asked for, in general words"),
+    { missing: words(500, "What is missing, in general words"), asked: words(500, "What was being asked for, in general words"),
       kind: z.enum(["data", "feed", "tool"]).describe("data: a field that isn't kept; feed: a source that isn't there; tool: a question or action no tool covers") }, noteGap);
 
-  add("close_session", "Close the session", WRITE,
+  add("close_session", "Close the session", ADDS,
     "leave the record of this session: how much was reviewed, what changed and what was learned. Call it once, at the end, after the learnings were read back.",
-    { reviewed: z.number().int().min(0).max(100000).describe("How many items were reviewed in this session"),
-      learned: z.string().trim().min(1).max(1000).describe("One line on what was learned"),
+    { reviewed: z.number().int().min(0).max(100000).describe("How many items were reviewed in this session"), learned: words(1000, "One line on what was learned"),
       reflection: z.string().trim().max(2000).default("").describe("The answer to the weekly reflection question, when there was one"),
       rules: ids("Ids of the rules made or changed"), notes: ids("Names of the notes changed"), gaps: ids("Ids of the gaps noted") }, closeSession);
-
-  // ---- NOT BUILT YET: the tools that need engine.js (PLAN.md, Session 3) ----
-  //
-  //   Read:  briefing, summarise
-  //   Write: review, save_rule, save_lens, save_expected
-  //
-  // They go here, on `import { … } from "./engine.js"`: a copy of ken-jou-geld/engine.js made just
-  // before a deploy (README.md, Before a deploy) and never committed. With it, also:
-  //   - `queue` gives each item its question (`question`, with the lenses read through `withStarters`)
-  //     and the differences between balances (`gaps`, `gapId`), and drops the sentence about them;
-  //   - `find` answers for a kind taken from the sign (`kindOf`), and drops that caveat;
-  //   - words.js drops its `money` for the engine's, and lines go in through `withCurrency`.
-  // Each new collection written is added to WRITABLE in store.js, with its cases.
 }

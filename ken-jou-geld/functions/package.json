@@ -8,6 +8,7 @@
     "node": "22"
   },
   "scripts": {
+    "pretest": "cp ../engine.js engine.js",
     "test": "npx firebase-tools@15.38.0 emulators:exec --config emulator.json --only firestore --project demo-ken-jou-geld \"node --test connector-check.mjs\""
   },
   "dependencies": {

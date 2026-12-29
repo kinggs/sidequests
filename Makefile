@@ -29,7 +29,7 @@
 SKIP ?=
 OLD ?= origin/main
 CONNECT_PROOFS = connect-scan join-link loyalty-join
-.PHONY: help check verify-and-fix verify status lint-docs
+.PHONY: help check verify-and-fix verify status lint-docs deploy-connector
 help:
 	@echo "make check    the node tests, and the smoke test for the apps you changed (seconds)"
 	@echo "make verify   the full gate: every app, the Connect proofs and every Rack It proof (over ten minutes)"
@@ -37,6 +37,7 @@ help:
 	@echo "make status   each app's version, its cache name, and whether they match"
 	@echo "make lint-docs  the docs check, first in both gates (under a second): byte budgets in"
 	@echo "              lean-docs.budget, the plan names its history, no dead .md paths, histories only grow"
+	@echo "make deploy-connector  Ken Jou Geld's connector: its tests, then its deploy, as you (firebase login)"
 
 check: lint-docs
 	@node --test --test-reporter=dot
@@ -54,6 +55,19 @@ check: lint-docs
 
 # The name Kenny's other repositories use for the everyday loop. Nothing here is auto-fixed.
 verify-and-fix: check
+
+# Ken Jou Geld's connector, the repo's only server code (AGENTS.md rule 1). It is deployed from the
+# laptop under the maintainer's own login, not by CI: a CI deployer would need a key with broad
+# deploy rights kept in GitHub, a bigger risk than the one it removes (2026-12-29). It deploys what is
+# in this checkout, so it refuses one that isn't committed. `npm test` copies engine.js in again.
+FIREBASE = mise x npm:firebase-tools@15.38.0 -- firebase --project kennys-sidequests --non-interactive
+CONNECTOR = ken-jou-geld/functions
+deploy-connector:
+	@if [ -n "$$(git status --porcelain -- $(CONNECTOR) ken-jou-geld/engine.js firebase.json)" ]; then echo "Not deployed: commit the connector's changes first."; exit 1; fi
+	cp ken-jou-geld/engine.js $(CONNECTOR)/engine.js
+	cd $(CONNECTOR) && mise x node@22 java@temurin-21 -- npm ci --no-audit --no-fund
+	cd $(CONNECTOR) && mise x node@22 java@temurin-21 -- npm test
+	$(FIREBASE) deploy --only functions:my-money
 
 lint-docs:
 	@if [ -n "$(filter lint-docs,$(SKIP))" ]; then echo "Lean-docs check skipped: SKIP."; else bash shared/lint-docs.sh; fi

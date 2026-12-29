@@ -1,17 +1,6 @@
-// How an amount, a day and an item are said, in plain text. Pure.
+// How a day and an item are said, in plain text. Pure. An amount is said by engine.js, as in the app.
 
-// ---- money ----
-// ken-jou-geld/engine.js has the app's one formatter. This is the same thing, until engine.js is
-// copied in here (README.md, Before a deploy): then import `money` from it and delete this one.
-// The tests hold the two together. Not asked of Intl: it gives a forint no decimals, and the app two.
-const UNITS = { BIF: 0, CLP: 0, DJF: 0, GNF: 0, ISK: 0, JPY: 0, KMF: 0, KRW: 0, PYG: 0, RWF: 0, UGX: 0, VND: 0, VUV: 0, XAF: 0, XOF: 0, XPF: 0,
-  BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3 };
-const SIGNS = { ZAR: "R", GBP: "£", USD: "$", EUR: "€" };
-export function money(cents, currency){
-  const places = Object.hasOwn(UNITS, currency) ? UNITS[currency] : 2, sign = Object.hasOwn(SIGNS, currency) ? SIGNS[currency] : currency || "";
-  const all = String(Math.abs(cents)).padStart(places + 1, "0"), at = all.length - places;
-  return (cents < 0 ? "−" : "") + sign + (/[A-Z]$/i.test(sign) ? "\u00a0" : "") + all.slice(0, at).replace(/\B(?=(\d{3})+$)/g, "\u00a0") + (places ? "." + all.slice(at) : "");
-}
+import { money } from "./engine.js";
 
 // ---- days, words and items ----
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -19,11 +8,15 @@ export function day(iso){
   const [y, m, d] = String(iso).split("-").map(Number);
   return MON[m - 1] ? `${d} ${MON[m - 1]} ${y}` : String(iso || "no date");
 }
-export const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+// The day it is for the person, not for the server: the function's clock is UTC, two hours behind
+// Johannesburg, and a session before breakfast would open on the day before.
+const ZONED = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit" });
+export const dayOf = ms => ZONED.format(ms);
+export const daysBefore = (iso, n) => new Date(Date.parse(iso) - n * 86400000).toISOString().slice(0, 10);
 export const flat = s => String(s ?? "").replace(/\s+/g, " ").trim();
 export const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-const BY = by => by === "me" ? "decided" : by === "guess" ? "a guess" : "by a rule";
+const BY = by => by === "me" ? "decided" : by === "guess" ? "a guess" : `by rule ${String(by).replace(/^rule:/, "")}`;
 const STATUS = { new: "not reviewed", auto: "dealt with by a rule", reviewed: "reviewed" };
 
 // One line or email as the tools hand it over: the raw facts, then what sits on top.
@@ -57,3 +50,11 @@ export function say(x){
   parts.push(STATUS[x.status] || x.status, `id ${x.id}`);
   return "- " + parts.join("; ");
 }
+
+// A difference between balances (engine.js, gaps). It sits on the day it showed up.
+export function describeGap(g, id, ann, accounts){
+  const a = accounts.get(g.account);
+  return { id, kind: "gap", on: g.to, from: g.from, to: g.to, cents: g.cents, currency: a?.currency || "", account: a?.name || "", note: flat(ann && ann.note), status: (ann && ann.status) || "new" };
+}
+export const sayGap = x => `- ${x.from === x.to ? day(x.to) : `${day(x.from)} to ${day(x.to)}`}: ${money(Math.abs(x.cents), x.currency)} unexplained on ${x.account || "an account"}: `
+  + `the balance doesn't follow from one line to the next. A statement covering those days should settle it, or a note saying what it was; id ${x.id}`;

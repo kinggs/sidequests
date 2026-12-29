@@ -12,6 +12,10 @@
 //   await store.count(coll, where)               // counted by the database, not read
 //   await store.create(coll, data)               // a new document; its id comes back
 //   await store.change(coll, id, was => next)    // the whole document, in a transaction; null: leave it
+//   await store.changeAll(coll, ids, was => next)   // several at once, all or none: a Map in, a Map out
+//   await store.keepNote(id, was => ({ title, markdown, why, at }))   // a note, and what it said before
+//   await store.changes(note, { limit, before }) // a note's changes, newest first
+//   await store.countChanges(note)
 //
 // What it holds to, whatever a tool asks:
 //   - Every path is sidequests/ken-jou-geld/users/<uid>/<one known collection>/<one id>. An id with
@@ -19,6 +23,8 @@
 //   - There is no delete, and none can be smuggled in: only plain data is written, so no
 //     FieldValue gets through, and a document can't be emptied.
 //   - What the bank or an email said is never written. Nor is anything not on WRITABLE.
+//   - A note changes only through keepNote, which stores the text it replaced in the same
+//     transaction, so no tool can lose what a note said. A change, once there, is never written again.
 
 import { randomUUID } from "node:crypto";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
@@ -28,9 +34,10 @@ export const RAW = Object.freeze(["lines", "balances", "emails", "uploads"]);
 const REST = ["accounts", "annotations", "lenses", "rules", "expected", "knowledge", "sessions", "gaps", "feeds"];
 const KNOWN = new Set([...RAW, ...REST]);
 
-// Only what a tool here writes today. The engine tools will need `annotations`, `rules`, `lenses`
-// and `expected`: each is added with the tool that writes it, and its case in connector-check.mjs.
-export const WRITABLE = Object.freeze(["knowledge", "sessions", "gaps"]);
+// Only what a tool here writes today, each with its case in connector-check.mjs: `review` and the
+// rules write annotations; save_rule, save_lens and save_expected their own; save_note, knowledge.
+export const WRITABLE = Object.freeze(["annotations", "rules", "lenses", "expected", "knowledge", "sessions", "gaps"]);
+export const AT_ONCE = 200;   // documents in one changeAll
 
 export class StoreError extends Error {}
 const refuse = msg => { throw new StoreError(msg); };
@@ -55,7 +62,10 @@ export function storeFor(db, uid){
   function mayWrite(coll){
     if (RAW.includes(coll)) refuse("What the bank or an email said is never changed.");
     if (!WRITABLE.includes(coll)) refuse("The connector doesn't write there.");
+    if (coll === "knowledge") refuse("A note changes only with what it said before.");
   }
+  const newId = () => randomUUID().replace(/-/g, "").slice(0, 16);   // as the app names its own
+  const past = note => ref("knowledge", note).collection("changes");
   // As the app stores it: the fields, and when it was written. The id is the document's name only.
   function whole(data){
     if (!data || Object.getPrototypeOf(data) !== Object.prototype) refuse("Only plain data can be stored.");
@@ -95,7 +105,7 @@ export function storeFor(db, uid){
     // Refused by Firestore itself if the id were ever taken: a create never replaces.
     async create(coll, data){
       mayWrite(coll);
-      const id = randomUUID().replace(/-/g, "").slice(0, 16);   // as the app names its own
+      const id = newId();
       await ref(coll, id).create(whole(data));
       return id;
     },
@@ -108,6 +118,41 @@ export function storeFor(db, uid){
         t.set(at, whole(next));
         return true;
       });
-    }
+    },
+    // `fn` gets what is there as the transaction sees it, so a decision made a moment ago on the phone
+    // is built on and not written over. It may run twice: it must only work out.
+    async changeAll(coll, ids, fn){
+      mayWrite(coll);
+      const refs = [...new Set(ids)].map(id => ref(coll, id));
+      if (!refs.length) return 0;
+      if (refs.length > AT_ONCE) refuse("That is too many to change at once.");
+      return db.runTransaction(async t => {
+        const was = new Map((await t.getAll(...refs)).filter(s => s.exists).map(s => [s.id, row(s)])), next = fn(was);
+        for (const [id, data] of next){
+          if (!refs.some(r => r.id === id)) refuse("That wasn't one of them.");
+          t.set(ref(coll, id), whole(data));
+        }
+        return next.size;
+      });
+    },
+    async keepNote(id, fn){
+      const at = ref("knowledge", id), change = past(id).doc(newId());
+      return db.runTransaction(async t => {
+        const snap = await t.get(at), was = snap.exists ? row(snap) : null, next = fn(was);
+        if (next === null) return false;
+        const { title, markdown, why, at: when } = next;
+        if (![title, markdown, why].every(x => typeof x === "string") || !Number.isFinite(when)) refuse("A note is a title, its text, why it changed and when.");
+        t.set(at, whole({ title, markdown, updatedAt: when }));
+        t.create(change, whole({ at: when, why, was: was ? was.markdown ?? "" : "" }));
+        return true;
+      });
+    },
+    async changes(note, { limit, before } = {}){
+      let q = past(note).orderBy("at", "desc");
+      if (before) q = q.where("at", "<", before);
+      if (limit) q = q.limit(limit);
+      return (await q.get()).docs.map(row);
+    },
+    async countChanges(note){ return (await past(note).count().get()).data().count; }
   });
 }

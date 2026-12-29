@@ -19,7 +19,7 @@ const db = getFirestore(initializeApp());
 export const myMoney = onRequest({
   region: "africa-south1",   // beside the database
   maxInstances: 2,           // one person's connector: a ceiling on cost, not a target
-  memory: "256MiB",
+  memory: "512MiB",          // the queue and the rules look at every line there is
   timeoutSeconds: 60,
   invoker: "public",         // Claude's servers can't sign in to Google: the token is the gate
   cors: false,               // no page calls this

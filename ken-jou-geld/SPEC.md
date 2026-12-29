@@ -1,7 +1,7 @@
 # Ken Jou Geld — spec
 
 "Know your money." A private personal finance tool, for Kenny first. This is the app as it will
-be. `PLAN.md` says what is built (so far everything but Notes, email, expected items and the connector) and what is next,
+be. `PLAN.md` says what is built (so far everything but Notes, email and saying what is expected) and what is next,
 `HISTORY.md` has the research and reasons, `BRIEF.md` the why. Where they differ, this spec wins
 (§12 says where).
 
@@ -337,18 +337,30 @@ keeps it everywhere else.
   with a second person who must be refused.
 - **It cannot delete, and cannot change a raw item.** Deleting stays in the app, behind a hold.
 - **Tools**, few and at the level of the work. Read: `briefing` (queue size, since yesterday,
-  this week, feed health, lens and note titles), `queue` (the next items, each with its
+  this week, feed health, lens and note titles, and what What matters now says), `queue` (the next items, each with its
   question), `find`, `summarise` (count and total by any two of lens, tag, merchant, weekday,
   month, account and card, over a filter: how Claude explores before it proposes), `read_note`.
   Write: `review` (tags, note, status and links for several
   items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
   `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
   structured data.
-- **The queue here and in the app:** both hold lines. Emails are in the connector's already and join the
-  app's with the email feed; the differences between balances (§7) are in the app's, and join the
-  connector's with the engine. Until then `queue` says it leaves them out.
-- **Chosen in the build** (2026-12-29): `find` looks back one year unless given a first day or a tag, and
-  says so; `note_gap` refuses a figure.
+- **The queue here and in the app:** both hold lines and the differences between balances (§7), with the
+  same questions. Emails are in the connector's already and join the app's with the email feed.
+- **Trying before saving:** `save_rule`, `save_lens` and `save_expected` say what they would do and write
+  nothing, unless called with `save`. So a yes is to "it changes 11 older lines", not to an idea.
+- **Rules over history** are worked out again from what is stored at the moment of writing, so an answer
+  given on the phone meanwhile is never written over.
+- **`review` saves all its items or none.** A person's tag marks its item reviewed, as in the app; a guess
+  never does, and a kind (§5) is never guessed. A link is kept on both items. A difference between balances
+  takes a note and nothing else.
+- **Flags are true ones:** what replaces something (`review`, `save_rule`, `save_lens`, `save_expected`) is
+  marked as changing what is there; `save_note`, `note_gap` and `close_session` as only adding.
+- **Chosen in the build** (2026-12-29): `find` and `summarise` look back one year unless given a first day
+  (`find`, or a tag), and say so; `summarise` counts spending unless told; `note_gap` refuses a figure; "yesterday" is Johannesburg's, wherever the function's
+  clock is; `briefing` gives the days of the last session and the last weekly reflection, so the ritual knows
+  when one is due, and says nothing of this week until Session 5 builds it.
+- **Deployed from the laptop** by `make deploy-connector`, under the maintainer's own login, after its tests.
+  It runs as the project's default service account until a narrow one is made (`PLAN.md`, Owner steps).
 - **Visuals:** text first. One small card ("since yesterday") is tried on the real phone, in
   voice, before anything depends on it. Today is the fallback glance page.
 
@@ -401,4 +413,6 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
 | 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |
 | 2026-12-29 | A currency per account; totals per currency; no conversion | One currency assumed; exchange rates |
+| 2026-12-29 | The connector is deployed from the laptop (the architecture session, for Kenny) | A CI job: its key, with broad deploy rights and kept in GitHub, is a larger risk than the one it removes |
+| 2026-12-29 | The connector runs as the project's default service account for now (the same) | A narrow account from the start: it needs `gcloud` or the console, so it is an Owner step |
 | 2026-12-29 | Each change of a note is its own document (the architecture session, for Kenny, who can reverse it), before the connector's first deploy, so no live note is ever in the old shape | Every earlier text in one document, which stops at 1 MiB; changing it in Session 4 |

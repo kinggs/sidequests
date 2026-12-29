@@ -1,5 +1,12 @@
 {
   "firestore": {
     "rules": "shared/firestore.rules"
-  }
+  },
+  "functions": [
+    {
+      "source": "ken-jou-geld/functions",
+      "codebase": "my-money",
+      "ignore": ["node_modules", ".git", ".gitignore", "*.log", ".env*", ".secret.local", "connector-check.mjs", "emulator.json", "README.md"]
+    }
+  ]
 }
