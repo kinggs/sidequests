@@ -144,3 +144,11 @@ There was no way for Claude to label widely without either a rule or Kenny's wor
 now be a **guess**: the weakest provenance, shown as unsure, replaced by any rule or decision.
 And Claude had `find` but nothing to count and total with, so `summarise` was added. Lenses
 start on trial so an experiment never turns into questions in the queue until it is kept.
+
+**2026-12-29, the fourth loop.** Kenny, after the example above: when a morning shows that the
+data model or a feed is missing something, that should start a Claude Code session to improve
+the tool itself, and the loops must be talked about and drawn everywhere, because the app "is
+fundamentally a learning engine for all of us". So `SPEC.md` §8 now has four loops, not three
+(the "three learning loops" in the entry above is superseded): rules, Claude's notes, Kenny's
+strategy, and the tool. A gap is written in general words so it can enter this public repo
+unchanged, and starting the build stays Kenny's act.

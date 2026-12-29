@@ -88,11 +88,12 @@ Useful by itself: upload a statement each day, see what is new, tag and review i
       changes a raw item.
 - [ ] `AGENTS.md`: the dated exception for this app's server code and the paid plan.
 
-## Session 4 — The ritual and the other two loops
+## Session 4 — The ritual and the other three loops
 
 - [ ] Notes: the knowledge documents, their dated changes, What matters now, What we learned.
 - [ ] `RITUAL.md`: the Claude Project's instructions (`SPEC.md` §9). No personal detail in it.
 - [ ] `close_session`, the weekly reflection, proposed note changes read back before any write.
+- [ ] `note_gap` and the gaps list on Notes (the fourth loop, `SPEC.md` §8).
 - [ ] One small card on `briefing`, tried on the real phone in voice. If it does not show there,
       Today stays the glance page and the card is dropped.
 - [ ] A week of real mornings, then a handover note on what the session got wrong.
@@ -111,6 +112,14 @@ Useful by itself: upload a statement each day, see what is new, tag and review i
 
 - [ ] Use what the trial found (Owner steps). The script, its `ingest` endpoint and token, the
       heartbeat, rules per sender, linking an email to its line, a disagreement as a queue item.
+
+## Gaps from the mornings
+
+The fourth loop lands here. A gap noted in a session is copied in as one line, in general words
+(no figures, merchants or names), then becomes a session above or a line in Parked. When it
+ships, the gap in the app is closed with the version.
+
+(none yet)
 
 ## Parked
 

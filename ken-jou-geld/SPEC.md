@@ -7,6 +7,7 @@ research and reasons, `BRIEF.md` the why. Where they differ, this spec wins (§1
 **The point:** a short session with Claude every morning, often by voice on the phone: what
 happened, what is coming, what needs a decision. Everything else exists to make that session
 fast and good. The data comes first, rules do the obvious work, and Kenny meets only what is left.
+At heart it is a learning engine: four loops (§8) that make every morning better than the last.
 
 ```
 feeds (statement upload, Gmail) → store (raw, write-once) → rules → queue → session → learnings
@@ -42,7 +43,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   history.** A rule's sheet edits it; delete is in the sheet behind a hold.
 - **Lenses.** The lenses and their tags; make one, change one, retire one (§5).
 - **Notes.** The knowledge base (§8): **What matters now** at the top, the other documents,
-  then **What we learned**, the trail of sessions and what each one changed.
+  then **What we learned**, the trail of sessions and what each one changed, and the tool's
+  gaps, open and shipped.
 - **The account sheet.** Export, Import, Install, and **Delete all my data** behind a hold.
 
 Tabs: Today, Queue, Rules, Notes. Lenses opens from Today's View by; Upload from Today.
@@ -158,7 +160,8 @@ lenses/<id>       { name, tags: [tag], asked, state: "trial" | "kept" | "retired
 rules/<id>        { name, on: "line" | "email", when, then, enabled, order, from }
 expected/<id>     { name, when, every, days: { from, to }, cents: { min, max }, account, active }
 knowledge/<slug>  { title, markdown, updatedAt, changes: [{ at, why, was }] }   // was: the text replaced
-sessions/<id>     { at, reviewed, rules: [id], notes: [slug], learned, reflection }
+sessions/<id>     { at, reviewed, rules: [id], notes: [slug], gaps: [id], learned, reflection }
+gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", state: "open" | "planned" | "shipped", version }
 feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError }
 ```
 
@@ -198,16 +201,18 @@ valuations.
 **Export** is one JSON file of every collection, in the `?mock&seed=` shape. **Import** adds
 raw items that are missing and replaces the rest by id.
 
-## 8. Knowledge base and the three learning loops
+## 8. Knowledge base and the four learning loops
 
-Kenny, 2026-12-29: this is the critical part. The tool has to get better every morning, in three
-ways at once, and each has a place where it lands and a way to see that it is working.
+Kenny, 2026-12-29: this is the heart of it, "a learning engine for all of us". The tool has to
+get better every morning, in four ways at once. Each loop has a place where it lands and a way
+to see that it is working, and every screen and every session should show the loops turning.
 
 | Loop | What learns | Where it lands | How you see it |
 |---|---|---|---|
 | 1. Rules | the code: the predictable work | `rules/`, lenses, expected items | share of lines dealt with by rules; the queue shrinking |
 | 2. Notes | Claude: how Kenny wants things treated | `knowledge/` | fewer questions; the document's dated changes |
 | 3. Strategy | Kenny: what his money is for | **What matters now** | the same document, changing over time |
+| 4. The tool | the app itself: its data, feeds and connector | `gaps/`, then `PLAN.md` | gaps closed, and the version that closed each |
 
 **The knowledge base** is markdown documents in `knowledge/` (private, never in git), read and
 edited on Notes and through the connector. Three are there from the start:
@@ -232,6 +237,13 @@ it replaced. So the strategy of three months ago can be read back.
    matters now ("You said limiting what goes out matters; eating out was up. Still the right
    focus?"). The answer changes the document, becomes an open question, or is noted and left.
 
+4. *Whenever it happens:* something Kenny asked for that the tool could not do (a field the
+   data lacks, a feed that is missing, a question no tool can answer) is recorded as a **gap**,
+   in general words with no figures, merchants or names, so it can be copied into this public
+   repo as it stands. A gap becomes a planned session in `PLAN.md`, is built in a Claude Code
+   session (which Kenny can start from the phone), and closes with the version that shipped it.
+   Starting that session is Kenny's act; nothing builds itself.
+
 Each session leaves a `sessions/` entry: what was reviewed, which rules and documents changed,
 and one line on what was learned. Notes shows them as **What we learned**, so the loop is
 visible and not a promise.
@@ -253,7 +265,7 @@ answering in JSON without sessions. It is the app's only server code.
   month, account and card, over a filter: how Claude explores before it proposes), `read_note`.
   Write: `review` (tags, note, status and links for several
   items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
-  `save_expected`, `save_note` (with its why), `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
+  `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
   structured data.
 - **Visuals:** text first. One small card ("since yesterday") is tried on the real phone, in
   voice, before anything depends on it. Today is the fallback glance page.
@@ -262,8 +274,8 @@ answering in JSON without sessions. It is the app's only server code.
 1. `briefing`: rules have already run, and What matters now is read. Say what happened and
    what is coming, briefly, in the light of it.
 2. Walk the queue, interview style, one short question per item, proposing rules as you go.
-3. Close with the learnings (§8): proposed note changes, the weekly reflection when it is due,
-   then `close_session`.
+3. Close with the learnings (§8): proposed note changes, any gap in the tool, the weekly
+   reflection when it is due, then `close_session`.
 
 ## 10. Privacy
 
@@ -300,6 +312,7 @@ currencies other than rand; automatic backups (Export is the backup).
 | 2026-12-29 | Build order: connector, then the credit card, then Gmail | Gmail first |
 | 2026-12-29 | A token per person for the connector now, sign-in when a second person joins | OAuth from the start |
 | 2026-12-29 | Gmail by a script in the person's own account | A stored mailbox token on a server |
+| 2026-12-29 | Four learning loops, the fourth being the tool itself: a gap noted in a session becomes a planned build | Improvements remembered only in a chat |
 | 2026-12-29 | Claude may guess a tag, marked as a guess; lenses start on trial; `summarise` for exploring | Only rules and hand tags |
 | 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
 | 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |
