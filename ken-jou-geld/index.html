@@ -218,11 +218,11 @@
   import { phone } from "../shared/phone.js";
   import { ui } from "../shared/ui.js";
   import { StatementError, TYPES, balanceId, chain, readStatement, sentTo, sha256, toCents } from "./statement.js";
-  import { KIND, MAIL, NUDGE, SIGNS, addTag, addressOf, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, edited, gapId, gaps, holds, inWords, isNew, isNotice, kindOf, lensTag, likeness,
-    mail, mailFeed, matches, mightBe, money, otherSides, pairUp, partner, question, refuse, rerun, sameSender, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
+  import { KIND, MAIL, NUDGE, SIGNS, addTag, addressOf, annotate, blank, cameFrom, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, edited, gapId, gaps, holds, inWords, isNew, isNotice, kindOf, lensTag, likeness,
+    mail, mailFeed, matches, mightBe, money, otherSides, pairUp, partner, question, readSay, refuse, rerun, routeSay, sameSender, signOf, standing, tagName, tieUp, toName, totals, totalsBy, touchedBy, transfers, unpair, unsettled, untie, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.8.0";
+  const APP_VERSION = "0.9.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -1030,12 +1030,15 @@
   }
   const STATE = { waiting: x => x.sort === "notice" ? "Not posted yet: no statement has a line for it. It is in no total." : "No line fits it yet.", reversed: () => "It was let go again before it posted, so nothing was spent.",
     before: () => "It is from before this account's first line, so nothing waits on it.", apart: () => "The bank's emails give a number nobody has put to an account yet. Today asks which it is.", ask: () => "It is in the queue.", done: () => "No line goes with it." };
+  // Where a raw fact came from (SPEC.md §7), for an audit later: its way in, when it was stored, and what read it.
+  const cameRows = (fact, c) => { fact("Came by", cap(routeSay(c))); fact("Stored", c.seenAt && when(c.seenAt)); fact("Read by", cap(readSay(c))); };
   function renderMail(x, out){
     const e = x.email, raw = el("div", "card kj-mail"), facts = el("dl", "kj-facts"), a = x.ann, top = el("div", "card"), linked = el("div", "card"), { label, note, act } = noteBox(e);
     const fact = (k, v) => { if (v) facts.append(el("dt", "", k), el("dd", "", v)); };
     raw.append(el("p", "lbl", "Raw: what the email said"), el("p", "kj-raw", e.subject || "No subject"), ...(e.snippet ? [el("p", "note", e.snippet)] : []));
-    fact("From", e.from); fact("Came", e.at ? when(e.at) : day(e.date)); fact("Amount", claimOf(e)); fact("Due", e.due && day(e.due));
+    fact("From", e.from); fact("Sent", e.at ? when(e.at) : day(e.date)); fact("Amount", claimOf(e)); fact("Due", e.due && day(e.due));
     if (isNotice(e)){ fact("Read as", WHAT[e.what]); fact("Account", x.account ? accountName(x.account) : "ends " + e.tail.slice(-4) + ", not named yet"); fact("Card", e.card && "ends " + e.card); }
+    cameRows(fact, cameFrom(e));
     raw.append(facts, gmailLink(e));
     top.append(el("p", "lbl", "On top: yours to change"));
     if (!isNotice(e)){
@@ -1074,7 +1077,7 @@
     fact("Amount", money(l.cents, l.currency)); fact("Posted", day(l.posted)); fact("Bought", l.bought && day(l.bought));
     fact("Card", l.card && "ends " + l.card); fact("Account", accountName(l.account));
     fact("Balance after", l.balance !== null && money(l.balance, l.currency)); fact("Bank's id", l.bankId);
-    fact("From", up && `${up.format.toUpperCase()} uploaded ${when(up.at)}`);
+    fact("File", up && `${up.format.toUpperCase()} for ${span(up)}`); cameRows(fact, cameFrom(l, up));
     raw.append(facts);
 
     const top = el("div", "card"), kind = kindOf(l, a), inLens = inForce().map(n => [n, n.tags.filter(t => has(a.tags, t))]).filter(([, ts]) => ts.length);
@@ -1178,7 +1181,7 @@
       const pairs = transfers([...lines.filter(l => !isFresh.has(l.id)), ...priced], now, x => x === account ? type : typeOf(x)).pairs.filter(p => isFresh.has(p.out) || isFresh.has(p.into));
       const otherOf = new Map(pairs.flatMap(p => { for (const x of pairUp(p.out, p.into, now)) put.set(x.id, x.ann); return [[p.out, p.into], [p.into, p.out]]; }));
       const annOps = x => put.has(x) ? [{ set: mine(`annotations/${x}`), data: put.get(x) }] : [];
-      const lineOps = ({ id: lid, ...l }) => [{ set: mine(`lines/${lid}`), data: { ...l, upload: id } }, ...annOps(lid)];
+      const lineOps = ({ id: lid, ...l }) => [{ set: mine(`lines/${lid}`), data: { ...l, upload: id, seenAt: at } }, ...annOps(lid)];
       const toPlace = new Map(fresh.map(l => [l.id, l])), groups = [];
       for (const l of fresh) if (toPlace.delete(l.id)){
         const o = otherOf.get(l.id), both = o && toPlace.get(o);
@@ -1187,20 +1190,23 @@
       }
       // The balance the file ends on, as its own fact: an OFX says it, and a CSV's is needed when its last
       // line is already here without one (it came from an OFX, and a raw line is never changed).
+      const origin = { route: "app", reader: st.reader, code: "app " + APP_VERSION };
       const ops = [], last = st.lines.at(-1), kept = have.find(l => l.id === last.id);
       const ends = st.closing || (kept && kept.balance === null && last.balance !== null ? { on: last.posted, cents: last.balance } : null);
       if (ends){
         const b = { account, on: ends.on, cents: ends.cents, source: "upload" }, bid = await balanceId(b);
         // `after` only when the balance is of the last line's own day: a later one may cover lines not in the file.
-        if (!(await cloud.load(mine(`balances/${bid}`)))) ops.push({ set: mine(`balances/${bid}`), data: { ...b, ref: id, ...(ends.on === last.posted && { after: last.id }) } });
+        if (!(await cloud.load(mine(`balances/${bid}`)))) ops.push({ set: mine(`balances/${bid}`), data: { ...b, ref: id, seenAt: at, origin, ...(ends.on === last.posted && { after: last.id }) } });
       }
       // The account goes first: its lines have no currency without it.
       const files = st.masked && { files: { [st.key]: at } };   // where the next file like it goes
       if (!old){ const { id: _, ...a } = st.account; groups.unshift([{ set: mine(`accounts/${account}`), data: { ...a, ...files } }]); }
       else if (files) ops.push({ save: mine(`accounts/${account}`), data: files });
       if (!again) ops.push({ set: mine(`uploads/${id}`), data: { account, at, format: st.format, sha256: st.sha256, lines: st.lines.length,
-        from: st.from, to: st.to, added: fresh.length, known: st.lines.length - fresh.length, chainOk } });
-      ops.push({ save: mine(`feeds/statement-${account}`), data: { kind: "statement", account, lastTry: at, lastOk: at, lastError: "" } });
+        from: st.from, to: st.to, added: fresh.length, known: st.lines.length - fresh.length, chainOk, origin } });
+      ops.push({ save: mine(`feeds/statement-${account}`), data: { kind: "statement", account, lastTry: at, lastOk: at, lastError: "",
+        // The same file once more leaves its upload as it was, so that is counted here.
+        ...(again && { repeats: { count: ((feeds.find(f => f.id === `statement-${account}`) || {}).repeats?.count || 0) + 1, at } }) } });
       for (const b of pack([...groups, ops])) await cloud.batch(b);
       clearTimeout(slow);
       const left = priced.filter(l => isNew(put.get(l.id))).length;

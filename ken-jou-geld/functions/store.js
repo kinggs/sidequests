@@ -18,10 +18,12 @@
 //   await store.countChanges(note)
 //
 //   const inbox = inboxFor(db, uid);             // the email feed's door (emails.js), and all it opens
-//   await inbox.add([{ id, email, balance }])    // what isn't here yet; one that is stays as it is. How many were added
+//   await inbox.add([{ id, email, balance }], route, at)   // what isn't here yet; one that is stays as it is, and is
+//                                                // counted on the feed under this route. How many were added
 //   await inbox.beat(at, { via, reached, error })   // the feed was heard from: by the script or in a chat, how far
 //                                                // the mail is in, or what went wrong
-//   await inbox.heard()                          // { via, lastOk, reached }, or null when it never was
+//   await inbox.looked(upTo)                     // the morning's check has been over the mail up to then
+//   await inbox.heard()                          // { via, lastOk, reached, checked }, or null when it never was
 //   await inbox.filter((accounts, rules) => …)   // what to look for, from what the person has settled
 //
 // What it holds to, whatever a tool asks:
@@ -176,20 +178,26 @@ export function inboxFor(db, uid){
   const corner = cornerOf(db, uid), ref = (coll, id) => isSegment(id) && id.startsWith("mail-") ? corner.collection(coll).doc(id) : refuse("That is not an email's id.");
   const feed = corner.collection("feeds").doc("gmail");
   // A heartbeat from before there were two ways is the script's, and it had the mail up to then.
-  const heardIn = snap => { const { via = "script", lastOk, reached = lastOk } = snap.data() || {}; return Number.isFinite(lastOk) && Number.isFinite(reached) ? { via, lastOk, reached } : null; };
+  const heardIn = snap => { const { via = "script", lastOk, reached = lastOk, checked = null } = snap.data() || {}; return Number.isFinite(lastOk) && Number.isFinite(reached) ? { via, lastOk, reached, checked: Number.isFinite(checked) ? checked : null } : null; };
   return Object.freeze({
     // An email and its balance land together. `create` is refused by Firestore itself where something is
     // already there, so not even a race can write over what was stored.
-    async add(rows){
+    async add(rows, route, at){
+      if (!["script", "chat"].includes(route) || !Number.isFinite(at)) refuse("An email comes one way or the other, at a time.");
       const own = [...new Map(rows.map(r => [r.id, r])).values()].map(r => ({ email: ref("emails", r.id), balance: ref("balances", r.id), data: whole(r.email), held: r.balance && whole(r.balance) }));
       if (!own.length) return 0;
       if (own.length > AT_ONCE / 2) refuse("That is too many to add at once.");
       return db.runTransaction(async t => {
-        const snaps = await t.getAll(...own.flatMap(r => [r.email, r.balance])), fresh = own.filter((r, i) => !snaps[i * 2].exists);
+        const [was, ...snaps] = await t.getAll(feed, ...own.flatMap(r => [r.email, r.balance])), fresh = own.filter((r, i) => !snaps[i * 2].exists);
         for (const r of fresh){
           t.create(r.email, r.data);
           if (r.held && !snaps[own.indexOf(r) * 2 + 1].exists) t.create(r.balance, r.held);
         }
+        // An email that comes again changes nothing of its own, so it is counted here: by the same route, as the script
+        // does for an hour each time, or by the other one.
+        const old = own.flatMap((r, i) => snaps[i * 2].exists ? [snaps[i * 2].data().origin?.route] : []), other = old.filter(x => x && x !== route).length;
+        const had = { added: 0, again: 0, other: 0, ...was.data()?.arrivals?.[route] };
+        t.set(feed, whole({ kind: "gmail", account: "", arrivals: { [route]: { added: had.added + fresh.length, again: had.again + old.length - other, other: had.other + other, at } } }), { merge: true });
         return fresh.length;
       });
     },
@@ -200,6 +208,13 @@ export function inboxFor(db, uid){
       await db.runTransaction(async t => {
         const was = heardIn(await t.get(feed));
         t.set(feed, whole({ kind: "gmail", account: "", lastTry: at, lastError: error, ...(!error && { lastOk: at, via, reached: Math.max(reached, was?.reached ?? 0) }) }), { merge: true });
+      });
+    },
+    async looked(upTo){
+      await db.runTransaction(async t => {
+        const was = heardIn(await t.get(feed));
+        if (!was || !Number.isFinite(upTo) || upTo > was.reached) refuse("Only mail that is in can have been looked over.");
+        t.set(feed, whole({ checked: Math.max(upTo, was.checked ?? 0) }), { merge: true });
       });
     },
     async heard(){ return heardIn(await feed.get()); },

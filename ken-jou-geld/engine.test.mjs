@@ -806,3 +806,20 @@ test("the dots before an address's @ never tell two senders apart, and what is a
   assert.ok(!E.matches({ from: { has: "" } }, bare) && !E.matches({ from: {} }, bare));
   assert.equal(E.draftRule(dotted, ["bill"]).when.from.has, "my.bills@lantern.example");
 });
+
+test("where a fact came from: an email's own origin, a line's through its upload, and an old one never guessed at", () => {
+  const origin = { route: "chat", reader: "FNB notice", code: "connector 9.9.9" }, up = { at: 7, origin: { route: "app", reader: "OFX", code: "app 9.9.9" } };
+  const mail = E.cameFrom({ gmailId: "g", at: 5, date: "2031-05-14", seenAt: 6, origin });
+  assert.deepEqual(mail, { ...origin, before: null, source: 5, seenAt: 6 });
+  assert.deepEqual([E.routeSay(mail), E.readSay(mail)], ["brought in by Claude in a chat", "the FNB notice reader, connector 9.9.9"]);
+  assert.equal(E.routeSay({ ...mail, route: "script" }), "brought in by the script in Gmail");
+  assert.equal(E.readSay({ ...mail, reader: "none" }), "no bank's reader knew it, connector 9.9.9");
+  const line = E.cameFrom({ posted: "2031-05-14", cents: 1, seenAt: 8 }, up);
+  assert.deepEqual([line.source, line.seenAt, E.routeSay(line), E.readSay(line)], ["2031-05-14", 8, "uploaded in the app", "the OFX reader, app 9.9.9"]);
+  // Stored before any of this: the upload's own time is known, and nothing else is made up.
+  const old = E.cameFrom({ posted: "2031-05-14", cents: 1 }, { at: 7, format: "csv" }), older = E.cameFrom({ gmailId: "g", at: 5, date: "2031-05-14", seenAt: 6 });
+  assert.deepEqual(old, { route: null, reader: null, code: null, before: "app 0.9.0", source: "2031-05-14", seenAt: 7 });
+  assert.deepEqual([E.routeSay(old), E.readSay(old)], ["not kept before app 0.9.0", "not kept before app 0.9.0"]);
+  assert.deepEqual([older.before, older.seenAt, E.routeSay(older)], ["connector 0.6.0", 6, "not kept before connector 0.6.0"]);
+  assert.equal(E.cameFrom({ posted: "2031-05-14", cents: 1 }).seenAt, null);
+});

@@ -1,7 +1,7 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card, 0.7.0 email, 0.8.0 email brought in by Claude (history). The research, the findings from the first real statement, the
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab, 0.6.0 the credit card, 0.7.0 email, 0.8.0 email brought in by Claude, 0.9.0 where each fact came from (history). The research, the findings from the first real statement, the
 reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: what is open in Session 7
 (Kenny's steps, then a look at real notices); Session 4 once the connector is added (Owner steps).** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
@@ -66,7 +66,8 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - **Lines go into the engine through `withCurrency`** (the app's and the connector's alike): without
   it no amount condition fits. `totals` and `totalsBy` give a row per currency; name the accounts'
   currencies to get a zero for one where nothing moved. Every amount shown or spoken is `money()`.
-- **A change to `engine.js` needs `make deploy-connector` too:** the function runs a copy of it.
+- **A change to `engine.js` or `RITUAL.md` needs `make deploy-connector` too:** the function has a copy.
+- **A raw fact is stored with its `origin` and `seenAt`** (`SPEC.md` §7), by every way in, a new one too.
 - **A note is written with its change, before its changes on Import and deleted after them:** nothing else
   lists them. Notes (Session 4) must write both in one batch, as the connector does.
 - **Saving a rule tries it on every line twice:** 0.25 s on the laptop for 3 600 lines and 80 rules.
@@ -80,7 +81,7 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 ## Session 4 — The ritual and the other three loops
 
 - [ ] Notes: the knowledge documents, their dated changes, What matters now, What we learned.
-- [ ] `RITUAL.md`: the Claude Project's instructions (`SPEC.md` §9). No personal detail in it.
+- [x] `RITUAL.md`, handed over by `how_to_review` (`SPEC.md` §9). No personal detail in it.
 - [ ] The weekly reflection, and proposed note changes read back before any write.
 - [ ] The gaps list on Notes (the fourth loop, `SPEC.md` §8).
 - [ ] One small card on `briefing`, tried on the real phone in voice. If it does not show there,
@@ -125,8 +126,8 @@ automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices 
 - **The phone's browser:** in online banking there (not the app, which exports no data), try Statements,
   Interim Statements, Export, and say which formats it offers.
 - **The bank's notices:** lower the smallest amount that sends one, if the bank's app has such a setting.
-- **The email feed:** in a chat with Gmail and My Money, "Bring in my bank emails, then brief me on my money". For one that runs by
-  itself, the seven steps in `ken-jou-geld/gmail/README.md`. Paste `RITUAL.md` into the Project again.
+- **The email feed:** in a chat with Gmail and My Money, "My Money, good morning". For one that runs by
+  itself, the seven steps in `ken-jou-geld/gmail/README.md`.
 - **The connector:** add it in Claude as "My Money" (the address: `ken-jou-geld/functions/README.md`; the token: the file
   named there), remove the spike's, and in voice try the name and see whether a write asks first. The gap that begins
   "TEST ENTRY" is the deploy's own: nothing real, never to be copied here.

@@ -60,13 +60,14 @@ verify-and-fix: check
 # Ken Jou Geld's connector, the repo's only server code (AGENTS.md rule 1). It is deployed from the
 # laptop under the maintainer's own login, not by CI: a CI deployer would need a key with broad
 # deploy rights kept in GitHub, a bigger risk than the one it removes (2026-12-29). It deploys what is
-# in this checkout, so it refuses one that isn't committed. `npm test` copies engine.js in again.
+# in this checkout, so it refuses one that isn't committed. It carries copies of engine.js and RITUAL.md, which `npm test` makes again.
 # Both functions go, the connector and the email feed's way in; each needs its own secret to exist first.
 FIREBASE = mise x npm:firebase-tools@15.38.0 -- firebase --project kennys-sidequests --non-interactive
 CONNECTOR = ken-jou-geld/functions
 deploy-connector:
-	@if [ -n "$$(git status --porcelain -- $(CONNECTOR) ken-jou-geld/engine.js firebase.json)" ]; then echo "Not deployed: commit the connector's changes first."; exit 1; fi
+	@if [ -n "$$(git status --porcelain -- $(CONNECTOR) ken-jou-geld/engine.js ken-jou-geld/RITUAL.md firebase.json)" ]; then echo "Not deployed: commit the connector's changes first."; exit 1; fi
 	cp ken-jou-geld/engine.js $(CONNECTOR)/engine.js
+	cp ken-jou-geld/RITUAL.md $(CONNECTOR)/ritual.md
 	cd $(CONNECTOR) && mise x node@22 java@temurin-21 -- npm ci --no-audit --no-fund
 	cd $(CONNECTOR) && mise x node@22 java@temurin-21 -- npm test
 	$(FIREBASE) deploy --only functions:my-money$(if $(ONLY),:$(ONLY))

@@ -3,12 +3,13 @@
 //
 //   readEmail({ subject, snippet, at })
 //     { kind: "notice", what: "purchase" | "payment" | "received" | "transfer" | "withdrawal" | "reversal",
-//       cents, currency, tail, to, card, merchant, on, time, due: "", available }   // a bank's notice
-//     { kind: "unsorted", what: "", cents, currency, …, due, available: null }     // anything else
+//       cents, currency, tail, to, card, merchant, on, time, due: "", available, reader }   // a bank's notice
+//     { kind: "unsorted", what: "", cents, currency, …, due, available: null, reader }     // anything else
 //
 // A notice's cents are negative out, as a line's are. Any other email's amount is a size: nothing in
 // it says which way. `tail` is the end of the account's number as the bank writes it, `to` that of the
-// account a transfer goes to. `available` is a balance, or null.
+// account a transfer goes to. `available` is a balance, or null. `reader` is the bank whose email it was taken for, even
+// where it was not read whole ("FNB notice"), or "none".
 //
 // One reader per bank, in READERS, each a function that answers null when an email isn't its bank's. A
 // reader reads a form of words whole or not at all: an email half understood is kept as unsorted, with
@@ -106,7 +107,7 @@ function claim({ subject, snippet, at }){
 
 export function readEmail(email){
   const said = { subject: flat(email.subject), snippet: plain(email.snippet), at: email.at };
-  const none = { kind: "unsorted", what: "", cents: null, currency: "", tail: "", to: "", card: "", merchant: "", on: "", time: "", due: "", available: null };
-  for (const read of Object.values(READERS)){ const got = read(said); if (got) return { ...none, ...got }; }
+  const none = { kind: "unsorted", what: "", cents: null, currency: "", tail: "", to: "", card: "", merchant: "", on: "", time: "", due: "", available: null, reader: "none" };
+  for (const [bank, read] of Object.entries(READERS)){ const got = read(said); if (got) return { ...none, ...got, reader: bank + " notice" }; }
   return { ...none, ...claim(said) };
 }

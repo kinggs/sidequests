@@ -16,7 +16,12 @@ const bare = e => pick(e, "cents", "currency", "tail", "merchant", "available");
 
 test("a card purchase: every field, and the available balance from the snippet", () => {
   const e = readEmail(both("R1234.50 reserved for purchase @ Moonbeam Bakery from Cheque a/c..111222 using card..3344. 14May 13:26", "Avail R5678."));
-  assert.deepEqual(e, { kind: "notice", what: "purchase", cents: -123450, currency: "ZAR", tail: "111222", to: "", card: "3344", merchant: "Moonbeam Bakery", on: "2031-05-14", time: "13:26", due: "", available: 567800 });
+  assert.deepEqual(e, { kind: "notice", what: "purchase", cents: -123450, currency: "ZAR", tail: "111222", to: "", card: "3344", merchant: "Moonbeam Bakery", on: "2031-05-14", time: "13:26", due: "", available: 567800, reader: "FNB notice" });
+});
+
+test("what read it is named, also when the bank's form was not read whole, and no reader is said as none", () => {
+  assert.equal(readEmail(both("Something the reader has never met. 14May 13:26")).reader, readEmail(both("R1.00 paid from Cheque a/c..111222 @ Eft. 14May 09:01")).reader);
+  assert.equal(readEmail({ at: AT, subject: "Your invoice", snippet: "R300.00 is due" }).reader, "none");
 });
 
 test("a shop's name may hold dots, a slash, a star, an ampersand, 'from' or 'to'", () => {

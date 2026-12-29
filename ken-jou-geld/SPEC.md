@@ -54,7 +54,7 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   Answering marks it reviewed. Undo, never a confirm. Its other side, **Reviewed**, lists what has
   been answered, so an answer can be changed later.
 - **One item.** Three blocks, so the layers are visible: **Raw** (the bank's text verbatim, account,
-  which upload or email it came from), **On top** (tags as chips, grouped by lens, each saying
+  which file or email it came from, which way that came in, when it was stored and what read it: §7), **On top** (tags as chips, grouped by lens, each saying
   "rule", "you" or "matched"; note; status), **Linked** (the email or line it belongs with; for a transfer,
   its other half and **Not the same money**, which undoes it; for a line that could be half of one, the lines
   that fit and **The same money**; for an email and its line, each other, **Not the same** and **It's this one**). An email's Raw is
@@ -139,7 +139,7 @@ the top-up every few days that confirms it (Kenny, 2026-12-29: §12). It has two
 | Comes in by | `myMoneyIngest`, a token of its own | `add_emails` on `myMoney` (§9) |
 
 **From the door on they are one:** the same filter, reader, ids and writing (`functions/emails.js`). So a message brought in by both is stored once,
-and nothing after it can tell which way it came. Only the heartbeat knows. What follows is true of both, except where it says the script.
+and nothing that sorts, matches or counts it can tell which way it came. Only its `origin` (§7) and the heartbeat know. What follows is true of both, except where it says the script.
 
 **The script.** A small script in the person's own
 Google account, with read-only access and nothing else, runs on a timer and posts facts to
@@ -164,7 +164,13 @@ rule knows arrives as unsorted, Kenny in the queue or Claude in the session sort
 - **Nothing is skipped unseen.** The feed keeps how far the mail is in (`reached`). It moves only when a search was gone through to its last page with every
   message readable, it never goes back, and a search that starts after it is refused, since that would leave a hole.
 - **What Claude's way can miss:** Gmail's connector gives only five messages of a long conversation, and holds back some it finds suspicious.
-  The monthly check in `RITUAL.md` is for that. It also leaves out the dots before an address's @, so those never tell two senders apart, anywhere.
+  The filter misses mail too, by whichever way. The quick look below is for both. It also leaves out the dots before an address's @, so those never tell two senders apart, anywhere.
+- **Every morning, one quick look for what was missed** (Kenny, 2026-12-29). Once the mail is in, `email_search` and the last answer of `add_emails` give one
+  more search: what came since the last look (a day the first time, a week at most) and has none of the filter's words. Claude looks at the
+  newest 25 conversations by sender and subject, opens nothing, and hands over only what is plainly about money. That is kept though the filter
+  wouldn't, except from the places in the first step; the answer says how many the filter didn't know, for a gap in general words. `checked` on the
+  heartbeat is how far this has looked, and there is no second look within twelve hours. It is a sample and proves nothing: on a busy day there
+  may be more than 25. The script's mail is looked over the same way when Claude has Gmail beside it.
 - **The reading is the server's,** plain tested code with a reader for each bank (`functions/notice.js`), and no model. A
   form of words is read whole or not at all. A digest that lists several payments is one unsorted email, since the snippet cuts it
   off; a list of just one, whole to its closing words, is a notice. Any other email gets an amount only when it names exactly one.
@@ -267,13 +273,14 @@ are `YYYY-MM-DD` strings; times are milliseconds.
 accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency,
                     files: { <hashed number>: <time> },           // only where a masked number was sent here (§3)
                     notices: [{ from, tail }] }                   // whose emails, with which number, are about it (§3)
-uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
+uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk, origin }   // written once by the app
 lines/<id>        { account, posted, cents, desc, n, seq, shape: "card" | "other", merchant, card,
-                    bought, balance, bankId, upload }            // RAW: written once
-balances/<id>     { account, on, cents, source: "upload" | "me", ref, after }                   // RAW, the ledger's
-balances/mail-<gmailId>  { account: "", from, tail, what: "available", on, time, at, cents, currency, source: "email", ref }   // RAW
+                    bought, balance, bankId, upload, seenAt }    // RAW: written once
+balances/<id>     { account, on, cents, source: "upload" | "me", ref, after, seenAt, origin }   // RAW, the ledger's
+balances/mail-<gmailId>  { account: "", from, tail, what: "available", on, time, at, cents, currency, source: "email", ref, seenAt, origin }   // RAW
 emails/mail-<gmailId>    { gmailId, from, subject, snippet, category, at, date, seenAt, kind: "notice" | "unsorted", what,
-                    cents, currency, tail, to, card, merchant, on, time, due }                    // RAW: as it was read on arrival
+                    cents, currency, tail, to, card, merchant, on, time, due, origin }            // RAW: as it was read on arrival
+origin            { route: "app" | "script" | "chat", reader, code }   // on each upload, email and balance: where it came from (below)
 annotations/<id>  { of: "line" | "email" | "gap", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag | "link:<id>"],
                     note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected,
                     expectedBy }                                  // "me" | "rule:<id>", only with a link
@@ -286,8 +293,23 @@ knowledge/<slug>/changes/<id>  { at, why, was }   // written once; was: the text
 sessions/<id>     { at, reviewed, rules: [id], notes: [slug], gaps: [id], learned, reflection }
 gaps/<id>         { at, asked, missing, kind: "data" | "feed" | "tool", state: "open" | "planned" | "shipped", version }
 feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastError,
-                    via: "script" | "chat", reached }             // gmail only: which way the mail last came, and how far it is in
+                    repeats: { count, at },                       // statement only: the very same file sent again
+                    via: "script" | "chat", reached, checked,     // gmail only: which way the mail last came, how far it is in, and looked over
+                    arrivals: { <route>: { added, again, other, at } } }   // gmail only: emails handed over, by route
 ```
+
+**Every raw fact says where it came from** (Kenny, 2026-12-29), well enough to audit years later. It is written once, with the fact, and never
+updated:
+- **Its route**, `origin.route`, the one field name for it on every raw fact: `app` (a file uploaded in the app), `script` (the script in Gmail, through
+  `myMoneyIngest`) or `chat` (Claude, through `add_emails`). A line has no `origin` of its own: its `upload` has it, for all the lines of the file.
+- **What read it**, `origin.reader` (`FNB CSV`, `OFX`; `FNB notice`, or `none` when no bank's reader knew the email) and `origin.code`, the version of the
+  code that did (`app 0.9.0`, `connector 0.6.0`). So one bad reading leads to every other the same code made.
+- **Both clocks:** the source's own (`posted`, `on`, an email's `at`) and `seenAt`, when it reached the store. An upload's `at` is its `seenAt`.
+- **A second arrival is counted, not kept.** The first record stands. A file that overlaps says so in its own upload (`known`); the very same file is
+  counted in `repeats`. Emails are counted per route in `arrivals`: `added`; `again`, by the way it first came (the script sends the last hour each time, so
+  this grows all day); and `other`, one the other way had brought. An email from before `origin` counts as `again`. No log of arrivals is kept.
+- **Shown:** One item says the way in, both times and what read it, in plain words, and so does `find` (`cameFrom` in `engine.js` for both).
+- **What was stored before has no `origin`** and isn't given one: it reads "not kept before app 0.9.0" (or connector 0.6.0), never as a guess.
 
 An account's id is a hash of its number, and its name ends in the last four digits: the number
 itself is stored nowhere (a second card with one masked number: §3). An upload's id is the first 32 characters of its file's hash, so the same file is the
@@ -481,7 +503,7 @@ keeps it everywhere else.
   this week, feed health, lens and note titles, and what What matters now says), `queue` (the next items, each with its
   question), `find`, `summarise` (count and total by any two of lens, tag, merchant, weekday,
   month, account and card, over a filter: how Claude explores before it proposes), `read_note`,
-  `email_search` (what to look for in Gmail, §3: a tool of its own, since the mail comes before the briefing and the briefing is long).
+  `how_to_review` (the ritual, below), `email_search` (what to look for in Gmail, §3: a tool of its own, since the mail comes before the briefing and the briefing is long).
   Write: `review` (tags, note, status and links for several
   items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
   `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry),
@@ -514,8 +536,11 @@ keeps it everywhere else.
 - **Visuals:** text first. One small card ("since yesterday") is tried on the real phone, in
   voice, before anything depends on it. Today is the fallback glance page.
 
-**The ritual** lives in a Claude Project whose instructions are in this folder (`RITUAL.md`):
-0. With a Gmail connector in the chat, Claude first brings in the mail since last time, without a word about it (§3).
+**The ritual** is `RITUAL.md` in this folder, and nobody has to set it up. "My Money, good morning" is all it takes: the server's
+instructions and `briefing` both send Claude to `how_to_review`, which hands over that file, copied in at the deploy as `engine.js` is.
+Pasted into a Claude Project it reads the same; a Project is only a second way to it. That Claude follows it unprompted can only be seen in a real chat.
+0. With a Gmail connector in the chat, Claude first brings in the mail since last time and takes one quick look for what was missed,
+   without a word about it unless something was (§3).
 1. `briefing`: rules have already run, and What matters now is read. Say what happened and
    what is coming, briefly, in the light of it.
 2. Walk the queue, interview style, one short question per item, proposing rules as you go.
@@ -578,4 +603,7 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | What an email comes to is worked out and not stored (the same) | A link written by the server as each email or line arrives |
 | 2026-12-29 | Two ways in for email: the pasted script, or Claude fetching in a chat. "It feels like it went from really simple into super complicated" | The script alone, a hard ask of a second person; or Claude alone, which brings nothing in between chats |
 | 2026-12-29 | One path for both, with the filter on the server too (the build that added it) | A second copy for the tool; trusting what Claude picks |
+| 2026-12-29 | Every raw fact carries its route, its reader and both times, written once: "Make sure our data format includes details about *where* the transaction came from if we ever need to audit" | A log of every arrival; filling it in on what was stored before, which would be a guess |
+| 2026-12-29 | A light look every morning for mail the feed missed: "the claude one every morning should do a quick light-weight audit" | A longer check once a month |
+| 2026-12-29 | The connector hands Claude the ritual, so there is no Project to set up, for Kenny or a second person | Instructions pasted into a Project and pasted again at each change |
 | 2026-12-29 | A pair with only one way to fit is linked and reviewed by itself, and says so (the same; Kenny can reverse it) | A question for every payment to the card |

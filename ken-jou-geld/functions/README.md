@@ -13,17 +13,19 @@ This file is how the two are built, tested, set up and deployed.
 | `ingest.js` | The same for the script's emails |
 | `emails.js` | **The one path every email takes, from the script or from Claude:** what is kept, its id, the heartbeat, the next search |
 | `filter.js` | What counts as financial, as a test and as a Gmail search |
-| `fetching.js` | The two tools for Claude's way in: `email_search`, `add_emails` |
+| `fetching.js` | The two tools for Claude's way in: `email_search`, `add_emails`, and the morning's quick look |
 | `notice.js` | Reads an email's subject and snippet: a reader for each bank's notices, and an amount and a due date elsewhere |
 | `auth.js` | Whose token is this? |
 | `store.js` | **The only way to the data, and the only guard on it** |
 | `tools.js` | The tools as Claude sees them: names, words, flags, what each takes |
 | `looking.js` | The ones that read: `briefing`, `queue`, `find`, `summarise` |
 | `changing.js` | The ones that write on top: `review`, `save_rule`, `save_lens`, `save_expected` |
+| `ritual.js` | `how_to_review`: hands Claude the ritual |
 | `notes.js` | The notes, the gaps and the end of a session |
 | `common.js` | What the tools share |
 | `words.js` | How a day and an item are said |
-| `engine.js` | A copy of the app's, made by `npm test` and by the deploy; ignored by git |
+| `version.js` | The connector's version: bump it with every change, since each email stored says which version read it |
+| `engine.js`, `ritual.md` | Copies of `../engine.js` and `../RITUAL.md`, made by `npm test` and by the deploy; ignored by git |
 | `connector-check.mjs` | The tests, with `emulator.json` |
 
 ## The one rule
@@ -36,8 +38,9 @@ before in the same transaction. A tool is handed a store (`email_search` and `ad
 that writes somewhere new adds that collection to `WRITABLE` and its cases to the tests, in the
 same commit.
 
-`myMoneyIngest` is handed another store, `inboxFor`, with four things to call: add emails that aren't there yet
-(each with the balance it carries), say the feed is alive, ask when it last was, and make the filter. It hands no document back,
+`myMoneyIngest` is handed another store, `inboxFor`, with five things to call: add emails that aren't there yet
+(each with the balance it carries; one that is there already is only counted), say the feed is alive, say how far the quick look
+has been, ask when all that was, and make the filter. It hands no document back,
 and it is the only way an email is ever written, by the connector's `add_emails` as well. Its token
 isn't in the connector's map, nor the connector's in its own, so a token found in the script opens nothing that reads.
 
@@ -87,9 +90,9 @@ From the repo root, as whoever is logged in to the Firebase CLI:
 make deploy-connector
 ```
 
-It refuses uncommitted changes, copies `engine.js` in, installs, runs the tests and deploys the two functions
+It refuses uncommitted changes, copies `engine.js` and `RITUAL.md` in, installs, runs the tests and deploys the two functions
 and nothing else (`ONLY=myMoney` or `ONLY=myMoneyIngest` for one: a function whose secret doesn't exist can't be deployed).
-They answer at `https://africa-south1-kennys-sidequests.cloudfunctions.net/myMoney` and `…/myMoneyIngest`. The app and the function run one engine, so **a change to `ken-jou-geld/engine.js` needs
+They answer at `https://africa-south1-kennys-sidequests.cloudfunctions.net/myMoney` and `…/myMoneyIngest`. The app and the function run one engine, so **a change to `ken-jou-geld/engine.js` or `RITUAL.md` needs
 this too**, not only a push. The address stays the same. Never from CI: see `SPEC.md` §12.
 
 ## Adding to it

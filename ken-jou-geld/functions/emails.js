@@ -4,9 +4,10 @@
 //
 // It is handed a person's inbox (inboxFor in store.js) and never storeFor.
 
-import { EXCEPT, OUTSIDE, WORDS, filterFrom, queryFor, wants } from "./filter.js";
+import { EXCEPT, OUTSIDE, WORDS, filterFrom, queryFor, restFor, wants } from "./filter.js";
 import { QUIET } from "./engine.js";
 import { readEmail } from "./notice.js";
+import { VERSION } from "./version.js";
 import { dayOf, flat } from "./words.js";
 
 export { EXCEPT, OUTSIDE, WORDS, filterFrom };
@@ -16,24 +17,26 @@ const LONG = { from: 200, subject: 300, snippet: 300, category: 20 };
 const text = (v, k) => (typeof v === "string" ? flat(v) : "").slice(0, LONG[k]);
 // One email as it is stored, with the balance it carries, or null when it is no email: no id of Gmail's
 // or no time. One odd email must not stop the rest, or the feed would stand still behind it for good.
-export function rowOf(e, now){
+export function rowOf(e, now, route){
   if (!e || typeof e !== "object" || typeof e.id !== "string" || !/^[0-9a-f]{8,32}$/.test(e.id)) return null;
   if (!Number.isInteger(e.at) || e.at < Date.UTC(2004, 3, 1) || e.at > now + 86400000) return null;
   // Not the id Gmail gives alone: an item's annotation goes by its id, and this one must never be a line's.
   const id = "mail-" + e.id, said = { from: text(e.from, "from"), subject: text(e.subject, "subject"), snippet: text(e.snippet, "snippet") };
-  const { available, ...read } = readEmail({ ...said, at: e.at });
-  return { id, email: { gmailId: e.id, ...said, category: text(e.category, "category").toLowerCase().replace(/^category_/, ""), at: e.at, date: dayOf(e.at), ...read, seenAt: now },
-    balance: available === null ? null : { account: "", from: said.from, tail: read.tail, what: "available", on: read.on, time: read.time, at: e.at, cents: available, currency: read.currency, source: "email", ref: id } };
+  const { available, reader, ...read } = readEmail({ ...said, at: e.at }), came = { seenAt: now, origin: { route, reader, code: "connector " + VERSION } };
+  return { id, email: { gmailId: e.id, ...said, category: text(e.category, "category").toLowerCase().replace(/^category_/, ""), at: e.at, date: dayOf(e.at), ...read, ...came },
+    balance: available === null ? null : { account: "", from: said.from, tail: read.tail, what: "available", on: read.on, time: read.time, at: e.at, cents: available, currency: read.currency, source: "email", ref: id, ...came } };
 }
 
-// Takes some emails in and says the feed is alive. `beatOf` says what goes on the heartbeat, given how many
-// couldn't be read: which way they came (`via`), how far the mail is in (`reached`), or what went wrong. Counts come back, and the filter; no email does.
-export async function takeIn(inbox, emails, now, beatOf){
-  const rows = emails.map(e => rowOf(e, now)).filter(Boolean), filter = await inbox.filter(filterFrom);
-  const kept = rows.filter(r => wants(r.email, filter)), added = await inbox.add(kept);
+// Takes some emails in and says the feed is alive. `route` is which way they came, "script" or "chat". `beatOf` says what goes on the heartbeat, given how many
+// couldn't be read: how far the mail is in (`reached`), or what went wrong. Counts come back, and the filter; no email does.
+// `check` is the morning's check (checkFor, below): a person's Claude has looked at these and says they are about money, so
+// they are kept though the filter wouldn't, and `lacks` counts those. It says nothing of which way the mail comes.
+export async function takeIn(inbox, emails, now, route, beatOf, check = null){
+  const rows = emails.map(e => rowOf(e, now, route)).filter(Boolean), filter = await inbox.filter(filterFrom);
+  const known = rows.filter(r => wants(r.email, filter)), kept = check ? rows.filter(r => !OUTSIDE.includes(r.email.category)) : known, added = await inbox.add(kept, route, now);
   const unread = emails.length - rows.length;
-  await inbox.beat(now, beatOf(unread));
-  return { filter, taken: added, already: kept.length - added, notMoney: rows.length - kept.length, unread };
+  if (!check) await inbox.beat(now, beatOf(unread)); else if (!unread) await inbox.looked(check.to);
+  return { filter, taken: added, already: kept.length - added, notMoney: rows.length - kept.length, unread, lacks: kept.length - known.length };
 }
 
 // ---- what Claude should look for next ----
@@ -58,4 +61,20 @@ export function reachedBy(id, heard, now){
   const [from, to] = (/^(\d{9,11})-(\d{9,11})$/.exec(id) || []).slice(1).map(s => Number(s) * 1000);
   if (!from || to <= from || to > now || to - from > STEP + OVERLAP || from > (heard?.reached ?? now - BACK)) return null;
   return { from, to };
+}
+
+// ---- the morning's check: what did the feed miss? ----
+//
+// One search, once the mail is in, for what came since the last check and has none of the filter's words. Claude looks
+// at the newest page of it by sender and subject and no further: it has to fit a spoken morning, so it is a sample and no proof.
+const FIRST = 86400000, LONGEST = 7 * 86400000, AGAIN = 12 * 3600000;   // the first check's day, the longest, and no second one the same morning
+export function checkFor(heard, filter, now){
+  if (!heard || nextSearch(heard, filter, now) || heard.checked !== null && now - heard.checked < AGAIN) return null;
+  const to = heard.reached, from = Math.max(heard.checked ?? to - FIRST, to - LONGEST);
+  return from < to ? { id: `check-${secs(from)}-${secs(to)}`, from, to, query: restFor(filter, secs(from), secs(to)) } : null;
+}
+// The same check, when it is handed back: it can't go past where the mail is in.
+export function checkedBy(id, heard){
+  const [from, to] = (/^check-(\d{9,11})-(\d{9,11})$/.exec(id) || []).slice(1).map(s => Number(s) * 1000);
+  return from && heard && from < to && to <= heard.reached && to - from <= LONGEST + 1000 ? { from, to } : null;
 }

@@ -1,7 +1,8 @@
 # The root .gitignore covers node_modules/ and real statements. These are this folder's own.
 node_modules/
-# A copy made before each test and each deploy (README.md): the one in ken-jou-geld/ is the source.
+# Copies made before each test and each deploy (README.md): the ones in ken-jou-geld/ are the source.
 engine.js
+ritual.md
 # Never a token or a local secret.
 .env*
 .secret.local

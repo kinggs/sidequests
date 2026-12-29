@@ -3,7 +3,7 @@
 //   today     whose notices they are is asked once; spent and not yet posted, and the available balance,
 //             stand apart from every total; the line that comes takes its notice; the feeds are said kindly
 //   queue     a notice with no line a week on, an amount that differs, sorting a sender and the rule it offers
-//   item      an email and its line show each other; Not the same is remembered, and an account can let go
+//   item      an email says where it came from; it and its line show each other; Not the same is remembered, and an account can let go
 //   claude    the mail brought in by Claude in a chat: which way it came and when, never a warning, and a sender
 //             whose address has lost its dots on that way is still the same one
 //   screens   the new pages, cards and sheets at normal and large text
@@ -24,9 +24,9 @@ const BANK = "Invented Bank <notices@bank.example>", ONE = "000001", TWO = "0007
 const line = (id, days, cents, merchant, extra = {}) => ({ id, account: "acc1", posted: ago(days), cents, desc: merchant, n: 1, seq: 1, shape: "card", merchant, card: "7890", bought: ago(days + 1), balance: null, bankId: "", upload: "u", ...extra });
 const balances = [{ id: "b", account: "acc1", on: ago(4), cents: 900000, source: "upload", ref: "u" }], emails = [];
 function email(id, days, from, subject, snippet){
-  const on = ago(days), at = Date.parse(on + "T10:00:00Z"), { available, ...read } = readEmail({ subject, snippet, at });
-  emails.push({ id: "mail-" + id, gmailId: id, from, subject, snippet, category: "updates", at, date: on, seenAt: at, ...read });
-  if (available !== null) balances.push({ id: "mail-" + id, account: "", from, tail: read.tail, what: "available", on: read.on, time: read.time, at, cents: available, currency: read.currency, source: "email", ref: "mail-" + id });
+  const on = ago(days), at = Date.parse(on + "T10:00:00Z"), { available, reader, ...read } = readEmail({ subject, snippet, at }), came = { seenAt: at + 1800000, origin: { route: "script", reader, code: "connector 9.9.9" } };
+  emails.push({ id: "mail-" + id, gmailId: id, from, subject, snippet, category: "updates", at, date: on, ...read, ...came });
+  if (available !== null) balances.push({ id: "mail-" + id, account: "", from, tail: read.tail, what: "available", on: read.on, time: read.time, at, cents: available, currency: read.currency, source: "email", ref: "mail-" + id, ...came });
 }
 const notice = (id, days, words, avail = "") => email(id, days, BANK, `Invented:-) ${words} ${stamp(ago(days))}`, `Hello. Invented:-) ${words}${avail && ` Avail R${avail}.`} ${stamp(ago(days))} Please do NOT reply`);
 const buy = (rand, shop, tail = ONE) => `R${rand} reserved for purchase @ ${shop} from Cheque a/c..${tail} using card..7890.`;
@@ -166,6 +166,7 @@ const item = async ctx => {
   await p.locator("#itemBody .kj-mail .kj-open").click(); await p.waitForTimeout(250);
   page = await say(p, "#itemBody");
   ok(/Raw: what the email said Invented:-\) R123\.45 reserved/i.test(page) && /Its line: the only one that fits\. INVENTED GROCER/.test(page) && /Read as Bought/.test(page), "the notice shows its own words, how it was read, and its line");
+  ok(/Sent .{4,24} Amount/.test(page) && /Came by Brought in by the script in Gmail Stored .{4,24} Read by The FNB notice reader, connector 9\.9\.9/.test(page), "…and where it came from: its way in, both times, and what read it");
   await fits(p, "email");
   await press(p, "#itemBody", "Not the same");
   ok(eq((await docs(p, "annotations"))["mail-a4"].not, ["link:l1"]) && /Not posted yet/.test(await say(p, "#itemBody")), "Not the same holds against the match, and it waits for its line again");

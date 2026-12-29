@@ -610,6 +610,22 @@ export const POSTS = 7, BILLED = 5, REVERSED = 30;   // days: a notice to its li
 export const isNotice = item => typeOf(item) === "email" && item.kind === "notice";
 // The address alone: the name in front of it changes, and anyone may write any name.
 export const addressOf = from => (/<([^<>]+)>\s*$/.exec(String(from ?? "")) || ["", String(from ?? "")])[1].trim().toLowerCase();
+
+// ---- where a raw fact came from (§7) ----
+
+// Every email, balance and upload carries `origin`, written once with it: { route, reader, code }. Its route in, what
+// read it ("none" when no bank's reader knew an email) and the version of the code that did. A line's is its upload's.
+export const ROUTES = { app: "uploaded in the app", script: "brought in by the script in Gmail", chat: "brought in by Claude in a chat" };
+const SINCE = { email: "connector 0.6.0", line: "app 0.9.0" };
+// For a line or an email: { route, reader, code, before, source, seenAt }. `source` is the bank's or Gmail's own time and
+// `seenAt` when it reached the store. One stored before there was an origin says only what it is older than, in `before`.
+export function cameFrom(item, upload = null){
+  const mail = typeOf(item) === "email", o = (mail ? item : upload)?.origin;
+  return { route: o?.route ?? null, reader: o?.reader ?? null, code: o?.code ?? null, before: o ? null : SINCE[typeOf(item)], source: mail ? item.at ?? null : item.posted, seenAt: item.seenAt ?? (mail ? null : upload?.at) ?? null };
+}
+export const routeSay = c => ROUTES[c.route] || `not kept before ${c.before}`;
+export const readSay = c => c.before ? `not kept before ${c.before}` : `${c.reader === "none" ? "no bank's reader knew it" : `the ${c.reader} reader`}, ${c.code}`;
+
 const sender = from => undot(addressOf(from));
 export const sameSender = (a, b) => sender(a) === sender(b);
 

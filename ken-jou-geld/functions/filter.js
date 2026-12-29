@@ -46,10 +46,14 @@ const PUBLIC = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton|prot
 const quoted = s => { const t = s.replace(/["(){}\\]/g, " ").replace(/\s+/g, " ").trim(); return /^[a-z0-9]+$/.test(t) ? t : t && `"${t}"`; };
 const place = from => { const at = /@([a-z0-9.-]+)/.exec(from)?.[1]; return quoted(at && !PUBLIC.test(at) ? at : (/[^\s<>"]+@[a-z0-9.-]+/.exec(from) || [from])[0]); };
 const several = w => /( (from|to|of|for|due)|s)$/.test(w) ? [w] : [w, w + "s"];   // Gmail takes a quoted word as it stands
+const span = (from, to) => `after:${from} before:${to} ${EXCEPT}`;
 export function queryFor({ words, senders }, from, to){
-  const start = `after:${from} before:${to} ${EXCEPT} (subject:(${words.flatMap(several).map(quoted).join(" OR ")})`;
+  const start = `${span(from, to)} (subject:(${words.flatMap(several).map(quoted).join(" OR ")})`;
   const more = [...new Set(senders.map(s => { const p = place(s.from), t = quoted(s.subject || ""); return p && (t ? `(from:${p} subject:${t})` : `from:${p}`); }).filter(Boolean))];
   let query = start, left = 0;
   for (const m of more) if (query.length + m.length + 5 <= QUERY) query += " OR " + m; else left++;
   return { query: query + ")", left };
 }
+// The other way round, for the morning's check: what is left once every mail with one of the words is out. Senders are
+// not left out: the filter knows some addresses of a domain, and another one there is just what the check is for.
+export const restFor = ({ words }, from, to) => `${span(from, to)} ${words.flatMap(several).map(w => "-subject:" + quoted(w)).join(" ")}`;

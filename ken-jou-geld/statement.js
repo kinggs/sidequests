@@ -3,8 +3,9 @@
 // Pure: no page, no cloud, nothing stored. Runs in the browser and under `node --test`.
 //
 //   const st = await readStatement(bytes, "download.zip", { currency, bank, into });
-//     { format: "csv" | "ofx", sha256, key, masked, account: { id, name, bank, type, currency },
+//     { format: "csv" | "ofx", reader, sha256, key, masked, account: { id, name, bank, type, currency },
 //       from, to, lines, closing }           // closing: { on, cents } from an OFX, else null
+//   `reader` names the code that read it: an OFX is read alike from any bank, a CSV only as FNB writes it.
 //   `key` is a hash of the number the file gives, and the account's id unless `into` names another.
 //   `masked`: the number has digits hidden, as a card's has, so two cards can share a key and the
 //   app asks where the file goes. sentTo(key, accounts) is where the last one like it went.
@@ -230,7 +231,7 @@ export async function readStatement(input, name = "", { currency = "", bank = ""
     lines.push({ id: await lineId(l), ...l });
   }
   const dates = lines.map(l => l.posted).sort();
-  return { format: ofx ? "ofx" : "csv", sha256: await sha256(file.bytes), key, masked, account, from: dates[0], to: dates[dates.length - 1], lines, closing: st.closing };
+  return { format: ofx ? "ofx" : "csv", reader: ofx ? "OFX" : "FNB CSV", sha256: await sha256(file.bytes), key, masked, account, from: dates[0], to: dates[dates.length - 1], lines, closing: st.closing };
 }
 
 // ---- the balance chain (SPEC.md §3) ----

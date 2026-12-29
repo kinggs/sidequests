@@ -1,6 +1,6 @@
 // The tools that only read: briefing, queue, find, summarise (SPEC.md §9).
 
-import { KIND, MAIL, NUDGE, accountOf, gapId, gaps, holds, isNew, kindOf, lensTag, likeness, mailFeed, money, question, standing, tagName, totals, transfers } from "./engine.js";
+import { KIND, MAIL, NUDGE, accountOf, cameFrom, gapId, gaps, holds, isNew, kindOf, lensTag, likeness, mailFeed, money, question, readSay, routeSay, standing, tagName, totals, transfers } from "./engine.js";
 import { accountName, accountsOf, answer, currenciesOf, everything, inForce, lensesOf, mapOf, named, pickAccounts, priced, stop, typesOf } from "./common.js";
 import { notesOf, starting } from "./notes.js";
 import { byMatch, clock, count, day, dayOf, daysBefore, describe, describeGap, flat, say, sayGap } from "./words.js";
@@ -105,6 +105,8 @@ async function filterFor(store, { text, from, to, account }, start){
     && (!words || [...KINDS[kind].text(x), noted.get(x.id)].some(t => flat(t).toLowerCase().includes(words)));
   return { accounts, only, fits };
 }
+// Where it came from, for "where did this come from?": the route, both clocks, and what read it.
+const cameSay = ({ kind, came: c }) => `came: ${routeSay(c)}${c.seenAt ? `, stored ${clock(c.seenAt)}` : ""}; ${kind === "email" ? `sent ${c.source ? clock(c.source) : "at a time not known"}` : `posted by the bank ${day(c.source)}`}; read by: ${readSay(c)}`;
 const yearBack = to => daysBefore(to || dayOf(Date.now()), LOOK_BACK);
 const spanSay = (start, to) => start || to ? ` ${start ? `from ${day(start)}` : "up to"}${to ? `${start ? " to" : ""} ${day(to)}` : " to now"}` : "";
 
@@ -142,10 +144,11 @@ export async function find(store, { text, from, to, account, tag, limit }){
   const anns = await store.loadMany("annotations", shown.map(x => x.item.id));
   // What became of an email rests on every line there is, so that is asked for only when one is shown.
   const post = shown.some(x => x.kind === "email") ? (await everything(store)).post.of : new Map();
-  const items = shown.map(x => { const p = post.get(x.item.id); return p ? describe("email", p.email, p.ann, accounts, p) : describe(x.kind, x.item, anns.get(x.item.id), accounts); }), more = hits.length > shown.length;
+  const uploads = await store.loadMany("uploads", shown.filter(x => x.kind === "line" && x.item.upload).map(x => x.item.upload));
+  const items = shown.map(x => { const p = post.get(x.item.id), came = cameFrom(x.item, uploads.get(x.item.upload)); return { ...(p ? describe("email", p.email, p.ann, accounts, p) : describe(x.kind, x.item, anns.get(x.item.id), accounts)), came: { ...came, upload: x.item.upload || null } }; }), more = hits.length > shown.length;
   const span = spanSay(start, to), facts = { from: start, to: to || null, more, items };
   if (!items.length) return answer(`Nothing found${span}.`, facts);
-  return answer([`${more ? `The newest ${items.length}, and there are more` : `${count(items.length, "thing")} found`}${span}.`, ...items.map(say)].join("\n"), facts);
+  return answer([`${more ? `The newest ${items.length}, and there are more` : `${count(items.length, "thing")} found`}${span}.`, ...items.map(x => `${say(x)}; ${cameSay(x)}`)].join("\n"), facts);
 }
 
 // ---- summarise ----

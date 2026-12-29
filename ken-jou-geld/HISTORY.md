@@ -771,3 +771,39 @@ a chat needs the connector refreshed to see the new tools, how long a fetch take
 **Tested:** the connector's tests on the emulator, 84, with ten new ones; the script's filter and the server's held to one answer over a
 table of cases; `shared/proofs/ken-jou-geld-email.mjs`, 59 checks. 31 guards were taken out one at a time in a copy, 27 in the functions and the engine
 and 4 in the app, and each turned a case red.
+
+---
+
+## Where each fact came from, a quick look for missed mail, and no Project to set up (2026-12-29, 0.9.0, connector 0.6.0)
+
+**Why.** Three asks of Kenny's on the day the second way in went live: "Make sure our data format includes details about *where* the transaction
+came from if we ever need to audit. Including dates, routes, etc."; "the claude one every morning should do a quick light-weight audit to see which
+mails we might have missed"; and a morning review that needs no Claude Project, for Kenny or a second person.
+
+**What was built** (`SPEC.md` §3, §7, §9):
+- `origin` (route, reader, version) and `seenAt` on every raw fact, written with it. Repeats are counted on the heartbeats. One item and `find` say it.
+- The quick look: one more search each morning, for mail with none of the filter's words. It replaced the ritual's monthly check.
+- `how_to_review`, which hands Claude `RITUAL.md`. The server's instructions and `briefing` send Claude there.
+
+`shared/firestore.rules` didn't change: for this app it checks no field, only whose corner it is and that raw is never updated.
+
+**Chosen in the build, all open to change:**
+- One small object, `origin`, and not three loose fields, so that an old record lacks one thing and not three. A line has none of its own: a file's
+  lines share their upload's, and thousands of copies would say nothing more.
+- A repeat adds to a count per route and says nothing of which email it was. The script sends its last hour again every ten minutes, so `again` is large
+  and means little; `other` is the one to read: how many emails both ways brought.
+- An email stored before `origin` counts as `again` when it comes back, since which way it first came isn't known.
+- `reader` is the bank whose notice an email was taken for even when its form was not read whole, so a form that is failing can be found by its reader.
+- The quick look leaves out the filter's words and not its senders. A bank's address is known by its domain in a search, and another address
+  there is just what it might find. So it may turn up mail that is in already, which only counts as a repeat.
+- The first look covers a day, later ones run from the last look, a week at most, and not twice within twelve hours. 25 conversations is one page.
+- What Claude picks in the quick look is kept though the filter wouldn't. Advertising and sent mail still are not.
+- The function reads the ritual once, as it starts: without the copy it can't start at all, so a deploy that forgot it would fail and not go quiet.
+
+**Not known until it is tried:** whether Claude reads the ritual unprompted on "My Money, good morning", whether a chat shows the new tool without the
+connector being refreshed, how long the quick look adds by voice, and how good Claude's eye is for what is about money.
+
+**Tested:** the connector's tests on the emulator, 88; the email proof, 60 checks, and the upload proof, 96, both with where a fact came from. 53 guards
+in the functions and the engine were taken out one at a time in copies, the last build's among them, and each turned a case red.
+**For the next one who does that:** ten runs on one emulator time out and fail even with nothing taken out. Give each its own emulator, on its own port,
+and look at the run with nothing taken out before believing any other.

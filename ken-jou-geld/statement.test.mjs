@@ -22,6 +22,7 @@ describe("the file", () => {
   });
   test("told apart by what is in it, not by its name", async () => {
     assert.equal((await readStatement(Buffer.from(toOfx(rows)), "statement.csv")).format, "ofx");
+    assert.deepEqual([(await csv()).reader, (await ofx()).reader], ["FNB CSV", "OFX"]);
     assert.equal((await readStatement(Buffer.from(toCsv(rows)), "statement.ofx")).format, "csv");
   });
   test("Windows-1252 and UTF-8 read alike, so the ids do too", async () => {

@@ -27,7 +27,7 @@ export function makeIngest({ db, tokenMap }){
         && Array.isArray(body.emails) && body.emails.length <= AT_MOST && (body.error === undefined || Object.hasOwn(TROUBLE, body.error)) && (req.rawBody?.length ?? 0) <= BODY;
       if (!good) return end(400, { error: "bad request" });
       const now = Date.now(), error = body.error ? TROUBLE[body.error] : "";
-      const { filter, unread } = await takeIn(inboxFor(db, uid), body.emails, now, () => error ? { error } : { via: "script", reached: now });
+      const { filter, unread } = await takeIn(inboxFor(db, uid), body.emails, now, "script", () => error ? { error } : { via: "script", reached: now });
       if (unread) logger.warn("emails left out", { count: unread });
       return end(200, { filter });
     } catch (e){

@@ -60,8 +60,14 @@ ok(firstLines.length === rows.length, "…each stored once, the identical pairs 
 ok(!JSON.stringify(first).includes(NUMBER), "…and the account's number is stored nowhere");
 ok(eq(await upload(p, csvZip(rows)), [rows.length, rows.length, 0]), "PROOF: the same file again adds nothing");
 ok(eq((await docs(p, "mock-uid", "lines")).map(plain), firstLines) && (await docs(p, "mock-uid", "uploads")).length === 1, "…no line changed, no second upload record");
+// Where it came from is kept once, and the file sent again is counted on the feed.
+const mineOf = async coll => docs(p, "mock-uid", coll), [up1] = await mineOf("uploads"), feedOf = async () => (await mineOf("feeds")).find(f => f.kind === "statement");
+ok(up1.origin.route === "app" && up1.origin.reader === "FNB CSV" && /^app \d+\.\d+\.\d+$/.test(up1.origin.code) && (await mineOf("lines")).every(l => l.seenAt === up1.at && l.upload === up1.id), "…the upload says its way in, its reader and the app's version; each line when it was stored");
+ok((await feedOf()).repeats.count === 1, "…and the second time is counted");
 ok(eq(await upload(p, ofxZip(rows)), [rows.length, rows.length, 0]) && eq((await docs(p, "mock-uid", "lines")).map(plain), firstLines), "an OFX after the CSV adds no line and changes none");
 ok((await docs(p, "mock-uid", "balances")).length === 1, "…its closing balance is kept as a balance");
+const [end] = await mineOf("balances"); ok(end.origin.reader === "OFX" && end.origin.route === "app" && end.seenAt > up1.at && !("origin" in firstLines.map(JSON.parse)[0]), "…with its own way in, reader and time");
+ok((await upload(p, ofxZip(rows)), (await feedOf()).repeats.count) === 2 && eq((await mineOf("balances"))[0], end), "…which the same file again leaves alone, and counts");
 
 // ---- Today and the queue ----
 await tabTo(p, "today");
@@ -92,6 +98,7 @@ ok(await queued() === rows.length - 1, "…and the queue is one shorter");
 await p.locator("#queueSeg button", { hasText: "Reviewed" }).click(); await p.waitForTimeout(150);
 await card(0).locator(".kj-open").click(); await p.waitForTimeout(250);
 const item = await text(p, "#itemBody");
+ok(/Came by\s+Uploaded in the app\s+Stored\s+.{4,24}\s+Read by\s+The FNB CSV reader, app \d/.test(item), "a line says where it came from: its way in, when it was stored, and what read it");
 const line = (await docs(p, "mock-uid", "lines")).find(l => l.id === a.id);
 ok(item.includes(line.desc.trim()) && /RAW/i.test(item) && /ON TOP/i.test(item) && /LINKED/i.test(item) && /transfer\s*you/.test(item), "One item: raw word for word, what sits on top and who says so, linked");
 await fits(p, "item");
