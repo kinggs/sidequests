@@ -582,6 +582,10 @@ database, and no note exists there yet, so reading a note's changes has only run
 
 **Not known yet:** whether Claude asks before a write, and how the spoken name does. Both are Owner steps.
 
+**Added 2026-12-29, where the text above says COLDSTART** (a placeholder pushed before the figure was in): after 18
+idle minutes the first call took 2.6 s, about 1.9 s of it the instance starting. The second deploy, which
+carried 0.5.0's `engine.js`, ended cleanly.
+
 ## The Gmail trial, the bank's notices and the phone (2026-12-29)
 
 Three checks on one afternoon, and the ruling they led to. Figures here are shares and counts of a sample;
