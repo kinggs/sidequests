@@ -1,14 +1,16 @@
 // Ken Jou Geld, Session 2 (ken-jou-geld/PLAN.md): rules, lenses, the queue's question and balances,
-// on invented statements made here. Four parts, side by side, each in a browser of its own:
+// on invented statements made here. Five parts, side by side, each in a browser of its own:
 //   rules     a hand tag becomes a rule, runs over history and on the next upload, and cleans up
 //             after itself when changed or deleted; a decision by hand outlives every run
 //   lenses    a new lens asks for clashes to be settled first; View by adds up; the queue asks
 //   balances  where the account stands; a gap is a queue item, settled by a note or by the missing days;
 //             an OFX taken at midday, then a CSV, invents no gap
+//   tags      the Tags tab; a tag made on a queue card, the first of an empty lens too; View by only switches;
+//             what is typed outlives a redraw, and Done or Save adds it (2026-12-29, first real use)
 //   screens   every new screen and sheet on the committed seed, at normal and large text
 //
 //   node shared/proofs/ken-jou-geld-engine.mjs
-import { ok, summary, serve, browser, tab, text, store, shot, hold } from "./h.mjs";
+import { ok, summary, serve, browser, tab, text, store, shot, hold, tryC } from "./h.mjs";
 import { NUMBER, invent, toCsv, toOfx, zip } from "../../ken-jou-geld/tools/invent.mjs";
 
 const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -107,7 +109,7 @@ const lensesPart = async ctx => {
   await c.locator("button").filter({ hasText: /^Groceries$/ }).click(); await p.waitForTimeout(250);
   ok((await docs(p, "annotations")).some(a => a.tags.groceries === "me" && a.tags.ben === "guess" && a.status === "reviewed"), "one tap answers it and reviews the line, the guess in another lens left alone");
   // A new lens from tags that already sit together on some lines.
-  await tabTo(p, "today"); await p.click("#lensesBtn"); await p.waitForTimeout(200); await p.click("#newLensBtn"); await p.waitForTimeout(250);
+  await tabTo(p, "tags"); await p.click("#newLensBtn"); await p.waitForTimeout(250);
   await p.fill('.sheet input[aria-label="Its name"]', "Mixed");
   await p.fill('.sheet input[aria-label="A new tag"]', "transfer"); await exact(p, ".sheet", "Add");
   ok(/belongs to Kind/.test(await text(p, ".sheet")), "Kind's tags stay in Kind");
@@ -168,14 +170,99 @@ const balancesPart = async ctx => {
   ok(num((await stands()).split("\n").at(-1)) === end && (await docs(p, "balances")).length === 1 && (await docs(p, "lines")).every(l => l.balance === null), "a CSV after it gives the balance as its own fact, the lines untouched");
 };
 
+// A write from somewhere else, such as the connector: whatever page is open is drawn again.
+const patchLens = async (p, id, data) => { await tryC(p, (c, [at, d]) => c.save(at, d), [`users/mock-uid/lenses/${id}`, data]); await p.waitForTimeout(250); };
+const elsewhere = (p, i) => patchLens(p, "who", { order: 4 + i });
+const tagsPart = async ctx => {
+  const p = await tab(ctx, K + "?mock=reset" + SEED, "tags"), lens = async id => (await docs(p, "lenses")).find(l => l.id === id), anns = () => docs(p, "annotations");
+  const box = s => p.locator(`${s} .kj-new input`).first(), typed = s => box(s).inputValue(), focused = s => box(s).evaluate(n => n === document.activeElement);
+  const lensCard = name => p.locator("#lensRows .kj-item").filter({ has: p.locator(".who .full", { hasText: new RegExp(`^${name}$`) }) });
+  // View by only switches.
+  ok(same(await p.locator("#tabs button").allInnerTexts(), ["Today", "Queue", "Tags", "Rules"]), "the tabs: Today, Queue, Tags, Rules");
+  ok(!(await p.locator("#todayPage button", { hasText: "Lenses" }).count()), "Today has no Lenses button");
+  await p.click("#editTagsBtn"); await p.waitForTimeout(200);
+  ok(await p.locator("#tagsPage").isVisible() && await p.locator('#tabs button[data-page="tags"].sel').count() === 1, "…Edit tags beside View by opens the Tags tab");
+  // The Tags tab.
+  await patchLens(p, "rhythm", { name: "Rhythm", tags: ["day to day", "recurring", "once off"], state: "retired", asked: false, order: 3 });
+  const page = await text(p, "#lensRows"), at = ["KEPT", "Kind", "What", "ON TRIAL", "Expected", "Who", "OTHER TAGS", "RETIRED", "Rhythm"].map(w => page.search(new RegExp(`^${w}$`, "im")));
+  ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1])), "kept lenses, then on trial, then other tags, then retired");
+  ok(/Kept, asked in the queue/.test(await lensCard("What").innerText()) && same(await lensCard("What").locator(".tags span").allInnerTexts(), (await lens("what")).tags), "a card says its state, whether it is asked, and its tags");
+  ok(/OTHER TAGS\s+[\s\S]*recurring[\s\S]*RETIRED/i.test(page), "a tag in use whose lens is retired is under Other tags");
+  ok(!(await lensCard("Kind").locator("button").count()), "Kind is built in: nothing on its card to press");
+  const before = JSON.stringify(await anns());
+  await lensCard("What").locator("button", { hasText: "+ Add a tag" }).click(); await p.waitForTimeout(150);
+  ok(!(await p.locator(".sheet").count()) && await focused("#lensRows"), "+ Add a tag opens a box on the card, not an editor");
+  await box("#lensRows").fill("pretend fu"); await elsewhere(p, 1);
+  ok(await typed("#lensRows") === "pretend fu" && await focused("#lensRows"), "…a redraw leaves what is typed, and the place in it");
+  await box("#lensRows").fill("Transfer"); await exact(p, "#lensRows", "Add");
+  ok(/belongs to Kind/.test(await text(p, "#lensRows")) && await typed("#lensRows") === "Transfer", "…a tag another lens has is refused, and the words stay");
+  await box("#lensRows").fill("Pretend Fuel"); await exact(p, "#lensRows", "Add");
+  ok((await lens("what")).tags.at(-1) === "pretend fuel" && /pretend fuel/.test(await lensCard("What").innerText()) && await typed("#lensRows") === "", "…a new one is in the lens there and then");
+  ok(JSON.stringify(await anns()) === before, "…and no line changed");
+  await lensCard("What").locator(".kj-open").click(); await p.waitForTimeout(250);
+  ok(await p.locator('.sheet input[aria-label="Its name"]').inputValue() === "What", "a card's heading opens the editor");
+  await p.fill('.sheet input[aria-label="A new tag"]', "refund"); await exact(p, ".sheet .chips", "car");
+  ok(await typed(".sheet") === "refund", "…where tapping a tag leaves what is typed");
+  await p.locator(".sheet button.primary").click(); await p.waitForTimeout(200);
+  ok(await p.locator(".sheet").count() === 1 && await typed(".sheet") === "refund" && /belongs to Kind/.test(await text(p, ".sheet")), "…and Save says why a typed tag can't be one, rather than dropping it");
+  await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+  // A tag made on the card of a line.
+  await tabTo(p, "queue");
+  const cards = p.locator("#queueList .kj-item"), plain = cards.filter({ hasText: "No tag from What yet." }).first();
+  await plain.locator("button", { hasText: "+ New tag" }).click(); await p.waitForTimeout(150);
+  await box("#queueList").fill("made up tre"); await elsewhere(p, 2);
+  ok(await typed("#queueList") === "made up tre" && await focused("#queueList"), "the queue: + New tag opens a box on the card, and a redraw leaves what is typed");
+  await tabTo(p, "today"); await tabTo(p, "queue");
+  ok(await typed("#queueList") === "made up tre", "…so does looking at another tab");
+  await box("#queueList").fill("made up treats"); const n = (await anns()).length; await exact(p, "#queueList", "Add");
+  let now = await anns();
+  ok((await lens("what")).tags.includes("made up treats") && now.filter(a => a.tags["made up treats"] === "me" && a.status === "reviewed" && a.statusBy === "me").length === 1, "…Add puts it in the lens, tags the line and reviews it");
+  ok(/tag it made up treats and mark it reviewed/.test(await text(p, "#offerHost")), "…and the rule is offered, as for any answer");
+  await p.locator("#echoHost button", { hasText: "Undo" }).click(); await p.waitForTimeout(250); now = await anns();
+  ok(!(await lens("what")).tags.includes("made up treats") && !JSON.stringify(now).includes("made up treats") && now.length <= n, "…Undo takes back both");
+  // A tag that already sits beside another of the lens: those lines are settled first, as in the editor.
+  const two = (await anns()).filter(a => a.tags.recurring && a.tags.home).length;
+  await plain.locator("button", { hasText: "+ New tag" }).click(); await p.waitForTimeout(150);
+  await box("#queueList").fill("recurring"); await exact(p, "#queueList", "Add");
+  ok(two > 0 && /Settle these first/.test(await text(p, ".sheet")), `a tag already beside another of the lens on ${two} lines asks for those first`);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  ok(await typed("#queueList") === "recurring" && !(await lens("what")).tags.includes("recurring"), "…left unsettled, nothing is saved and the words are still there");
+  // The tag sheet: the text he lost.
+  await p.locator("#queueList .kj-item").first().locator("button", { hasText: /^(Tag|Something else)…$/ }).click(); await p.waitForTimeout(250);
+  await p.fill(".sheet .kj-new input", "typed and kept"); await exact(p, ".sheet .chips", "expected");
+  ok(await typed(".sheet") === "typed and kept" && await p.locator('.sheet .chips button[aria-pressed="true"]', { hasText: "expected" }).count() === 1, "PROOF: the tag sheet: type, tap another tag, the text is still there");
+  await p.locator(".sheet button.primary").click(); await p.waitForTimeout(250);
+  ok((await anns()).some(a => a.tags["typed and kept"] === "me" && a.tags.expected === "me"), "PROOF: …press Done, and both are on the line");
+  // The rule sheet.
+  await tabTo(p, "rules"); await p.click("#newRuleBtn"); await p.waitForTimeout(250);
+  await p.fill('.sheet input[aria-label="The text to look for"]', "PRETEND GROCER"); await exact(p, ".sheet", "Leave it in the queue");
+  await p.fill('.sheet input[aria-label="A new tag"]', "from a rule"); await p.waitForTimeout(350);
+  ok(!(await p.locator(".sheet button.primary").isDisabled()) && /tag it from a rule/.test(await text(p, ".sheet .kj-say")), "a rule whose only tag is typed and not added can be saved, and says so");
+  await exact(p, ".sheet .chips", "surprise");
+  ok(await typed(".sheet") === "from a rule", "…tapping another tag leaves what is typed");
+  await p.locator(".sheet button.primary").click(); await p.waitForTimeout(300);
+  ok((await docs(p, "rules")).some(r => r.then.tags.includes("from a rule") && r.then.tags.includes("surprise")), "…and Save adds it");
+  // The asked lens with no tags at all.
+  await patchLens(p, "what", { tags: [] }); await tabTo(p, "today");
+  await p.locator("#viewLens button", { hasText: "What" }).click(); await p.waitForTimeout(100);
+  ok(/What has no tags yet[\s\S]*Edit tags/.test(await text(p, "#viewOut")), "View by says where an empty lens gets its tags");
+  await tabTo(p, "queue"); await cards.first().locator("button", { hasText: "Name what this is" }).click(); await p.waitForTimeout(150);
+  await cards.first().locator(".kj-new input").fill("first of many"); await p.keyboard.press("Enter"); await p.waitForTimeout(250);
+  ok(same((await lens("what")).tags, ["first of many"]) && (await anns()).some(a => a.tags["first of many"] === "me" && a.status === "reviewed"), "an empty lens: Name what this is gives it its first tag, on the line and reviewed");
+  ok(/first of many/.test(await text(p, "#offerHost")) && await p.locator("#queueList button", { hasText: "+ New tag" }).count() > 0, "…the rule is offered, and the next card has + New tag");
+};
+
 const screensPart = big => async ctx => {
   const p = await tab(ctx, K + "?mock=reset" + SEED, big ? "large" : "screens"), n = big ? "large-" : "";
   if (big){ await p.setViewportSize({ width: 360, height: 640 }); await p.addStyleTag({ content: "html{font-size:150%}" }); await p.waitForTimeout(150); }
   await p.locator('#viewSpan button[data-span="all"]').click(); await fits(p, n + "today");
   await p.locator("#viewOut").scrollIntoViewIfNeeded(); await fits(p, n + "view-by");
-  await p.click("#lensesBtn"); await p.waitForTimeout(200); await fits(p, n + "lenses");
+  await p.click("#editTagsBtn"); await p.waitForTimeout(200); await fits(p, n + "tags");
+  await press(p, "#lensRows", "+ Add a tag"); await fits(p, n + "tags-box");
   await press(p, "#lensRows", "What"); await fits(p, n + "lens-sheet"); await p.keyboard.press("Escape");
   await tabTo(p, "queue"); await fits(p, n + "queue");
+  await press(p, "#queueList", "+ New tag"); await fits(p, n + "queue-box");
+  await patchLens(p, "what", { tags: [] }); await fits(p, n + "queue-name-it"); await patchLens(p, "what", { tags: ["groceries", "eating out", "car", "home", "health"] });
   await p.locator("#queueList .kj-item", { hasText: "PRETEND GROCER" }).first().locator(".kj-open").click(); await p.waitForTimeout(200);
   ok(/Who \(on trial\)[\s\S]*a guess/.test(await text(p, "#itemBody")), n + "one item groups its tags by lens and says who gave each"); await fits(p, n + "item");
   await p.click("#itemBack"); await p.waitForTimeout(200);
@@ -187,6 +274,6 @@ const screensPart = big => async ctx => {
   await tabTo(p, "rules"); await fits(p, n + "rules");
 };
 
-await Promise.all([rulesPart, lensesPart, balancesPart, screensPart(false), screensPart(true)].map(inBrowser));
+await Promise.all([rulesPart, lensesPart, balancesPart, tagsPart, screensPart(false), screensPart(true)].map(inBrowser));
 srv.close();
 summary();

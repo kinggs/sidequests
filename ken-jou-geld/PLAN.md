@@ -1,7 +1,7 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is built and tested (0.4.0) and not deployed. The research, the findings from the first real statement, the
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is built and tested (0.4.0) and not deployed. 0.5.0 gave tags their own tab (history). The research, the findings from the first real statement, the
 reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: its secret and
 its first deploy.** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
@@ -132,8 +132,7 @@ automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices 
 
 ## Owner steps outstanding
 
-- **The `what` tags:** add about a dozen under Today, View by, Lenses, What (a session can draft them with
-  Kenny, never in the repo). Until then the queue has no tag to ask for.
+- **The `what` tags:** name about a dozen in the queue as lines come up, or on Tags (0.5.0; never in the repo).
 - **The bank's id test:** download the OFX again on another day. Only the first pair was there for
   Session 1, so any session with both compares the ids. Nothing waits on it: the line id never
   uses the bank's.

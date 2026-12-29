@@ -30,6 +30,7 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   this week (expected items and bills due, §6); each feed's last
   success (§3), in `--warn` when stale (a statement: two days); **View by**, which totals spending by any lens (§5)
   for this month, last month or everything, and says what refunds took off, so it agrees with Out.
+  View by only switches: **Edit tags** beside its heading opens Tags.
   Accounts in two currencies give one figure, and one block of View by, for each (§7).
 - **Queue.** Unreviewed items, bank lines and emails together, newest first, filtered All / Bank /
   Email. A card shows the item, where it came from, and one question with two answers (a likely
@@ -39,6 +40,10 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   references on its end; a tie is no answer), else what the nearest rule gives: one whose words fit when its amount
   or day does not. With nothing asked, the question is whether it looks right. A gap between
   balances (§7) is in the queue too. A tag given by hand is then offered as a rule (§8).
+  **A tag is made where it is used:** a question about a lens ends with **+ New tag**, which opens a
+  box on the card. Add puts the tag in that lens, tags the line and reviews it, as any answer does; Undo
+  takes back both. When the asked lens has no tags yet, the card offers **Name what this is** instead, the same
+  box, so the first tags come from real lines and there is no setup trip.
   Answering marks it reviewed. Undo, never a confirm. Its other side, **Reviewed**, lists what has
   been answered, so an answer can be changed later.
 - **One item.** Three blocks, so the layers are visible: **Raw** (the bank's text verbatim, account,
@@ -52,13 +57,22 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
   share of lines rules now deal with (the first loop's score, §8): the lines they would review with no help,
   so one cleared by hand before its rule existed counts. **Run the rules over
   history.** A rule's sheet edits it; delete is in the sheet behind a hold.
-- **Lenses.** The lenses and their tags; make one, change one, retire one (§5).
+- **Tags.** Where tags live (§5). **New lens** at the top; then a card for each lens, kept ones first and those on
+  trial after: its name, its state, whether the queue asks for it, and its tags. **+ Add a tag**
+  adds one on the card, there and then; the card's heading opens the editor (name, tags, state, asked).
+  Kind has a card with nothing to press. Then **Other tags**, those in use that no lens in force holds, and
+  retired lenses last.
 - **Notes.** The knowledge base (§8): **What matters now** at the top, the other documents,
   then **What we learned**, the trail of sessions and what each one changed, and the tool's
   gaps, open and shipped.
 - **The account sheet.** Export, Import, Install, and **Delete all my data** behind a hold.
 
-Tabs: Today, Queue, Rules, Notes. Lenses opens from Today's View by; Upload from Today.
+**What is typed is never lost.** A tag half typed in the tag sheet, a rule's sheet, the lens editor or a
+box on a card outlives any redraw, and Done or Save adds it as Add would. A tag that can't go there is
+refused in words and stays in the box. A box on a card keeps its words while other tabs are looked at.
+
+Tabs: Today, Queue, Tags, Rules. Upload opens from Today. Notes has no tab until it is built; where it goes is
+not settled.
 
 ## 3. Feeds
 
@@ -131,7 +145,8 @@ several be tried and changed. One mechanism does it.
   "none yet" for the rest. `expected` and `surprise` are two tags in one lens.
 - **Changing your mind is free.** Making a lens from existing tags, moving a tag in or out, or
   retiring a lens changes the lens record and no item. Only a lens whose tags already sit
-  together on some items lists those items to be settled first.
+  together on some items lists those items to be settled first, from the editor or from a card.
+  A box on a card refuses a tag another lens in force holds; moving one is done in the editor.
   Kind's four tags stay in Kind: no other lens can hold them.
 - A lens may be marked **asked**: the queue asks for its tag when an item has none. A lens
   starts **on trial** (shown apart, never asked) until Kenny keeps it.
@@ -143,8 +158,8 @@ several be tried and changed. One mechanism does it.
   a rule or Kenny says otherwise (a guess does not change it), because totals depend on it (a card payment is not spending).
 - Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
   first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
-  recurring, once off). "What" starts kept and with no tags, since its tags are private: Kenny adds
-  them in the app. The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
+  recurring, once off). "What" starts kept and with no tags, since its tags are private: Kenny names
+  them in the queue as lines come up, or on Tags. The other two start on trial. They live in `engine.js` until changed; then the stored lens takes over.
 
 **An example the parts must allow** (Kenny, 2026-12-29; not a feature to build). One morning:
 "can we separate my spending from my wife's?" Claude makes a trial lens `who` (me, her,

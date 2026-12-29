@@ -49,6 +49,19 @@
   .kj-bar h2{font-family:var(--grot);font-size:1.3333rem;font-weight:600}
   .card .row{margin-top:14px}
   .kj-ask{padding:0 14px 12px;color:var(--text-2);font-weight:600}
+  /* A box for a new tag, on a card or in a sheet. */
+  .kj-new{display:flex;flex-wrap:wrap;gap:10px}
+  .kj-new input{flex:1;min-width:0}
+  .kj-new button{width:auto;flex:none}
+  .kj-new p{flex:1 0 100%}
+  .kj-new p:empty{display:none}
+  .kj-item>.kj-new{padding:0 12px}
+  .kj-item .row+.kj-new{padding-top:12px}
+  .kj-item .row>button.wide{flex-basis:100%}
+  .kj-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+  .kj-head .sect{margin:0}
+  .kj-link{flex:none;padding:0 4px;background:none;color:var(--text-2);text-decoration:underline;text-underline-offset:4px}
+  .kj-off .full{color:var(--dim)}
   /* A rule or a lens in its list: words that wrap, never cut short. */
   .kj-open .full{white-space:normal;overflow-wrap:anywhere;font-weight:600}
   .rows .kj-stand{flex:none;font-family:var(--grot);font-weight:600;font-size:1.3333rem;color:var(--accent);padding-right:6px}
@@ -74,9 +87,6 @@
   .sheet .lbl{margin:4px 0 8px}
   .sheet .chips button{flex:0 1 auto;min-width:0;padding:0 16px;background:var(--ink-2)}
   .sheet .chips button[aria-pressed="true"]{background:var(--text)}
-  .sheet .kj-new{display:flex;gap:10px}
-  .sheet .kj-new input{flex:1;min-width:0}
-  .sheet .kj-new button{width:auto;flex:none}
   .sheet .kj-form>*{margin-bottom:10px}
   .sheet .kj-form>.lbl{margin:18px 0 8px;color:var(--dim)}
   .sheet .kj-form>.lbl:first-child{margin-top:4px}
@@ -118,7 +128,7 @@
         <div class="tile on"><b id="inFig"></b><span class="lbl">In</span></div>
       </div>
       <ul class="rows" id="sinceRows"></ul>
-      <h2 class="lbl sect">View by</h2>
+      <div class="kj-head"><h2 class="lbl sect">View by</h2><button type="button" class="kj-link" id="editTagsBtn">Edit tags</button></div>
       <div class="chips" id="viewLens"></div>
       <div class="seg" id="viewSpan">
         <button type="button" data-span="this">This month</button>
@@ -126,7 +136,6 @@
         <button type="button" data-span="all">All</button>
       </div>
       <div id="viewOut"></div>
-      <button class="quiet wide" id="lensesBtn" style="margin-top:12px">Lenses</button>
       <h2 class="lbl sect">Statements</h2>
       <ul class="rows" id="feedRows"></ul>
       <button class="wide" id="uploadBtn" style="margin-top:12px">Upload a statement</button>
@@ -157,11 +166,10 @@
     <button class="wide" id="runBtn" style="margin-top:12px">Run the rules over history</button>
   </section>
 
-  <section class="hidden" id="lensesPage">
-    <div class="kj-bar"><button class="back quiet" id="lensesBack">Back</button><h2>Lenses</h2></div>
-    <p class="note">A lens is a list of tags that exclude each other: a line has one of them at most. Changing a lens changes no line.</p>
+  <section class="hidden" id="tagsPage">
+    <button class="primary big wide" id="newLensBtn">New lens</button>
+    <p class="note" style="margin-top:12px">A lens is a list of tags that exclude each other: a line has one of them at most. Changing a lens changes no line.</p>
     <div id="lensRows" style="margin-top:24px"></div>
-    <button class="primary big wide" id="newLensBtn" style="margin-top:14px">A new lens</button>
   </section>
 
   <section class="hidden" id="uploadPage">
@@ -179,6 +187,7 @@
 <nav class="tabbar hidden" id="tabs">
   <button type="button" data-page="today">Today</button>
   <button type="button" data-page="queue">Queue</button>
+  <button type="button" data-page="tags">Tags</button>
   <button type="button" data-page="rules">Rules</button>
 </nav>
 <script type="module">
@@ -187,10 +196,10 @@
   import { ui } from "../shared/ui.js";
   import { StatementError, balanceId, chain, readStatement, toCents } from "./statement.js";
   import { KIND, SIGNS, addTag, annotate, blank, currencyIn, dealtWith, decimals, draftRule, dropTag, dryRun, gapId, gaps, inWords, isNew, kindOf, lensTag, likeness,
-    matches, money, question, rerun, signOf, standing, tagName, totals, totalsBy, touchedBy, unsettled, withCurrency, withStarters } from "./engine.js";
+    matches, money, question, rerun, signOf, standing, tagName, toName, totals, totalsBy, touchedBy, unsettled, withCurrency, withStarters } from "./engine.js";
 
   // Bump on every change. The deploy skill checks this against the live site.
-  const APP_VERSION = "0.4.0";
+  const APP_VERSION = "0.5.0";
   const APP_ID = "ken-jou-geld";
   document.getElementById("version").textContent = "v" + APP_VERSION;
 
@@ -215,6 +224,7 @@
   let gapsKept = null;       // the gaps between balances, worked out once per change of the facts
   let offer = null;          // the rule proposed from the last tag given by hand
   let viewLens = "", viewSpan = "this";
+  let boxes = new Map();     // the open boxes for a new tag, by the card they are on: they outlive a redraw
   let unsubs = [], run = 0, me = null;
 
   // ---- words ----
@@ -249,11 +259,11 @@
     cloud.batch([ann ? { set: mine(`annotations/${id}`), data: ann } : { delete: mine(`annotations/${id}`) }])
       .catch(e => toast("Couldn't save: " + failed(e)));
   }
-  function review(line, ann, say = "Reviewed"){
+  function review(line, ann, say = "Reviewed", undone = () => {}){
     const was = annOf(line.id);
     offer = offerFor(line, Object.keys(ann.tags).filter(t => ann.tags[t] === "me" && !(was && was.tags[t] === "me")));
     write(line.id, { ...ann, status: "reviewed", statusBy: "me" });
-    ui.echo($("echoHost"), { who: say, say: nameOf(line), undo: () => { offer = null; write(line.id, was || null); } });
+    ui.echo($("echoHost"), { who: say, say: nameOf(line), undo: () => { offer = null; write(line.id, was || null); undone(); } });
   }
   const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   // Batches of whole groups: a group's writes land together or not at all.
@@ -327,15 +337,41 @@
     return i;
   }
   const labelled = (label, input) => { const d = el("div"); d.append(el("label", "", label), input); return d; };
-  // A box and Add. add() is also called by the form's own button: a tag typed and not added is still meant.
-  function tagAdder(onTag){
-    const form = el("div", "kj-new"), input = textInput("A new tag");
-    input.placeholder = "A new tag"; input.maxLength = 30;
-    const add = () => { const t = tagName(input.value); input.value = ""; if (t) onTag(t); return Boolean(t); };
+  // A box and Add. What is typed goes only once it is a tag. onTag returns nothing when it took it, why not
+  // when it can't be one here (that is shown), or a promise of whether it did. add() is also called by the
+  // form's own button, since a tag typed and not added is still meant; it returns false when the tag was
+  // refused. Keep the form out of what a redraw replaces.
+  function tagAdder(onTag, label = "A new tag"){
+    const form = el("div", "kj-new"), input = textInput(label), msg = el("p", "note");
+    input.placeholder = "A new tag"; input.maxLength = 30; msg.setAttribute("aria-live", "polite");
+    const typed = () => tagName(input.value), clear = () => { input.value = ""; msg.textContent = ""; };
+    const add = () => {
+      const t = typed(), said = t ? onTag(t) : "";
+      if (typeof said === "string"){ msg.textContent = said; return !said; }
+      said ? said.then(took => { if (took) clear(); }) : clear();
+      return true;
+    };
     input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); add(); } });
-    form.append(input, button("Add", "", add));
-    return { form, add };
+    form.append(input, button("Add", "", add), msg);
+    return { form, input, typed, add };
   }
+  // The same box on a card of a page, for one lens. The card is drawn again whenever anything changes, so the
+  // box is kept here and put back. then(tag, isNew) runs once the lens has the tag.
+  function openBox(key, lens, except, then){
+    const box = tagAdder(t => {
+      const now = lenses.find(l => l.id === lens.id) || lens, other = [KIND, ...inForce()].find(l => l.id !== now.id && l.tags.includes(t)), isNew = !now.tags.includes(t);
+      if (other) return `“${t}” belongs to ${other.name}.`;
+      if (!isNew && !then) return `“${t}” is there already.`;
+      // Lines may have to be settled first: the words stay in the box until that is done.
+      const saved = isNew ? saveLens({ ...now, tags: [...now.tags, t] }, except) : Promise.resolve(true);
+      return saved.then(took => { if (took && then){ boxes.delete(key); then(t, isNew); } return took; });
+    }, `A new tag in ${lens.name}`);
+    boxes.set(key, box);
+    render();
+    // A finger's tap still sends its click after this, to whatever is there now: take the focus after it.
+    box.input.focus(); setTimeout(() => { if (box.input.isConnected) box.input.focus(); }, 60);
+  }
+  const boxOn = key => boxes.has(key) ? [boxes.get(key).form] : [];
   // Every tag in use, the most used first, so the lists settle into Kenny's own words.
   function tagsInUse(){
     const used = new Map(), more = t => used.set(t, (used.get(t) || 0) + 1);
@@ -363,6 +399,7 @@
     const text = textInput("The text to look for", (w[field0] || {})[op0] || ""), min = textInput("Amount from", amount((w.cents || {}).min), "decimal"), max = textInput("Amount to", amount((w.cents || {}).max), "decimal");
     const dayFrom = textInput("From day", (w.days || {}).from ?? "", "numeric"), dayTo = textInput("To day", (w.days || {}).to ?? "", "numeric"), tagged = textInput("Already tagged", w.tag || "");
 
+    let adder = null;
     function build(){
       const when = structuredClone(kept), value = text.value.replace(/\s+/g, " ").trim(), wrong = msg => ({ problem: msg });
       if (value) when[d.field] = { ...when[d.field], [d.op]: value };
@@ -380,7 +417,8 @@
       if (d.account) when.account = d.account;
       if (d.card) when.card = d.card;
       if (tagName(tagged.value)) when.tag = tagName(tagged.value);
-      const { tags: _, review: __, ...rest } = rule.then || {}, tags = Object.keys(give.tags);
+      // A tag typed and not added yet counts: Save adds it.
+      const { tags: _, review: __, ...rest } = rule.then || {}, more = adder && adder.typed(), tags = Object.keys((more ? addTag(give, more, lenses) : give).tags);
       const then = { ...rest, tags, review: d.review };
       const made = { ...rule, on: rule.on || "line", when, then, enabled: d.enabled };
       made.name = value || inWords(made, accountName).when;
@@ -414,7 +452,8 @@
           return b;
         }));
       };
-      const adder = tagAdder(t => { give = addTag(give, t, lenses); drawTags(); look(); });
+      adder = tagAdder(t => { give = addTag(give, t, lenses); drawTags(); look(); });
+      adder.input.addEventListener("input", soon);
       const amounts = el("div", "kj-pair"), days = el("div", "kj-pair");
       const signs = [el("span"), el("span")], inWhich = segOf(choices.map(c => [c, c]), d.currency, x => { d.currency = x; look(); });
       amounts.append(labelled("Amount from, ", min), labelled("Amount to, ", max)); amounts.querySelectorAll("label").forEach((l, i) => l.append(signs[i])); days.append(labelled("Day from", dayFrom), labelled("Day to", dayTo));
@@ -468,13 +507,13 @@
         return b;
       }));
       // Kind's tags decide what counts in a total, so they stay in the one lens.
-      const adder = tagAdder(t => { if (KIND.tags.includes(t)) return void (msg.textContent = `“${t}” belongs to Kind.`); msg.textContent = ""; seen.add(t); if (!tags.includes(t)) tags.push(t); draw(); });
+      const adder = tagAdder(t => { if (KIND.tags.includes(t)) return `“${t}” belongs to Kind.`; seen.add(t); if (!tags.includes(t)) tags = [...tags, t]; draw(); });
       const ask = el("div", "kj-form"), showAsk = () => ask.classList.toggle("hidden", state !== "kept");
       ask.append(el("p", "lbl", "In the queue"), segOf([[true, "Ask for its tag"], [false, "Don't ask"]], asked, x => { asked = x; }));
       box.append(el("p", "lbl", "Name"), name, el("p", "lbl", "Tags: a line has one at most"), chips, adder.form, msg,
         el("p", "lbl", "State"), segOf(Object.entries(STATES), state, x => { state = x; showAsk(); }), ask,
         button("Save", "primary big", () => {
-          adder.add();
+          if (!adder.add()) return;
           const n = name.value.replace(/\s+/g, " ").trim();
           if (!n) return void (msg.textContent = "Give it a name first.");
           close({ ...old, name: n, tags, state, asked });
@@ -482,9 +521,13 @@
       draw(); showAsk();
       return box;
     } });
-    if (!next) return;
-    const both = next.state === "retired" ? [] : unsettled(next, lines, annOf), settled = both.length ? await settle(next, both) : new Map();
-    if (!settled) return toast("Not saved: some lines have two of its tags");
+    if (next) await saveLens(next);
+  }
+  // Resolves false when lines have to be settled first and were not. `except` is a line about to be answered,
+  // which settles it.
+  async function saveLens(next, except = ""){
+    const both = next.state === "retired" ? [] : unsettled(next, lines.filter(l => l.id !== except), annOf), settled = both.length ? await settle(next, both) : new Map();
+    if (!settled){ toast("Not saved: some lines have two of its tags"); return false; }
     const { id = newId(), ...doc } = next;
     doc.order ??= Math.max(0, ...lenses.map(l => l.order || 0)) + 1;
     lenses = withStarters([...lenses.filter(l => l.id !== id), { id, ...doc }]);
@@ -492,6 +535,7 @@
     // The lens goes last: until its lines are settled it isn't saved.
     Promise.all(pack([...groups, [{ set: mine(`lenses/${id}`), data: doc }]]).map(b => cloud.batch(b))).catch(e => toast("Couldn't save it all: " + failed(e)));
     render();
+    return true;
   }
   // Lines already holding two or more of a lens's tags: one is chosen for each before the lens is saved.
   // Resolves a map from line to tag, or null.
@@ -530,7 +574,7 @@
     let ann = annOf(line.id) || blank("line");
     const lensTags = new Set([KIND, ...inForce()].flatMap(l => l.tags)), names = tagsInUse().filter(t => !lensTags.has(t));
     return ui.sheet({ title: nameOf(line), text: `${money(line.cents, line.currency)} · ${day(line.posted)}`, body: close => {
-      const box = el("div", "kj-form"), draw = () => {
+      const box = el("div", "kj-form"), tags = el("div", "kj-form"), draw = () => {
         const seg = el("div", "seg"), kind = kindOf(line, ann);
         for (const t of KIND.tags){
           const b = button(cap(t), "", () => { ann = addTag(ann, t, lenses); draw(); });
@@ -546,13 +590,13 @@
           }
           return host;
         };
-        const { form, add } = tagAdder(t => { if (!names.includes(t) && !lensTags.has(t)) names.unshift(t); ann = addTag(ann, t, lenses); draw(); });
         const free = [...new Set([...names, ...Object.keys(ann.tags).filter(t => !lensTags.has(t))])];
-        box.replaceChildren(el("p", "lbl", "Kind"), seg,
+        tags.replaceChildren(el("p", "lbl", "Kind"), seg,
           ...inForce().filter(l => l.tags.length).flatMap(l => [el("p", "lbl", l.name + (l.state === "trial" ? " · on trial" : "")), chips(l.tags)]),
-          el("p", "lbl", "Other tags"), ...(free.length ? [chips(free)] : []), form,
-          button("Done", "primary big", () => { add(); close(ann); }));
+          el("p", "lbl", "Other tags"), ...(free.length ? [chips(free)] : []));
       };
+      const { form, add } = tagAdder(t => { if (!names.includes(t) && !lensTags.has(t)) names.unshift(t); ann = addTag(ann, t, lenses); draw(); });
+      box.append(tags, form, button("Done", "primary big", () => { add(); close(ann); }));
       draw();
       return box;
     } });
@@ -583,7 +627,7 @@
   }
 
   // ---- the screens ----
-  const PAGES = ["today", "queue", "item", "upload", "rules", "lenses"];
+  const PAGES = ["today", "queue", "item", "upload", "tags", "rules"];
   function go(to, id = null){
     if (to === page && id === itemId) return;
     history.pushState({ page: to, id }, "");
@@ -592,6 +636,7 @@
   function show(to, id = null){
     page = PAGES.includes(to) ? to : "today"; itemId = id;
     if (page === "queue") shown = PAGE; else if (page !== "item") offer = null;
+    for (const [key, box] of boxes) if (!box.input.value.trim()) boxes.delete(key);   // one left empty closes; words wait
     render();
     $("main").scrollTop = 0;
   }
@@ -605,7 +650,9 @@
     for (const p of PAGES) $(p + "Page").classList.toggle("hidden", gated || !!waiting.size || p !== page);
     document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.page === page; b.classList.toggle("sel", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
     if (gated || waiting.size) return;
-    ({ today: renderToday, queue: renderQueue, item: renderItem, rules: renderRules, lenses: renderLenses, upload(){} })[page]();
+    const typing = [...boxes.values()].map(b => b.input).find(i => i === document.activeElement), at = typing && [typing.selectionStart, typing.selectionEnd];
+    ({ today: renderToday, queue: renderQueue, item: renderItem, tags: renderTags, rules: renderRules, upload(){} })[page]();
+    if (typing && typing.isConnected){ typing.focus({ preventScroll: true }); typing.setSelectionRange(...at); }
   }
 
   function renderToday(){
@@ -652,7 +699,7 @@
     document.querySelectorAll("#viewSpan button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.span === viewSpan)));
     const now = new Date(), month = isoOf(new Date(now.getFullYear(), now.getMonth() - (viewSpan === "last" ? 1 : 0), 1)).slice(0, 7);
     const span = viewSpan === "all" ? lines : lines.filter(l => l.posted.startsWith(month));
-    if (!lens) return $("viewOut").replaceChildren(el("p", "note", "Every lens is retired. Lenses can bring one back."));
+    if (!lens) return $("viewOut").replaceChildren(el("p", "note", "Every lens is retired. Edit tags can bring one back."));
     // One block per currency, each with bars of its own: a length is never compared across two.
     const each = totalsBy(lens, span, annOf, currencies()), went = totals(span, annOf, currencies());
     $("viewOut").replaceChildren(...each.flatMap((t, i) => [...(each.length > 1 ? [el("h3", "lbl", t.currency)] : []), ...viewOne(lens, t, went[i].out)]));
@@ -672,7 +719,7 @@
     // Today's Out takes refunds off and a lens totals spending alone: say both, so the two agree in sight.
     const back = -cents - out;
     return [list, el("p", "note kj-spent", !all.length ? "Nothing spent in that time."
-      : `${whole(-cents)} spent${back ? `. With ${whole(back)} refunded, ${whole(out)} went out` : ""}.` + (lens.tags.length ? "" : ` ${lens.name} has no tags yet: add them under Lenses.`))];
+      : `${whole(-cents)} spent${back ? `. With ${whole(back)} refunded, ${whole(out)} went out` : ""}.` + (lens.tags.length ? "" : ` ${lens.name} has no tags yet: name them in the queue, or with Edit tags above.`))];
   }
 
   // The queue's question (engine.js picks it) and the buttons that answer it.
@@ -680,14 +727,20 @@
     const q = question(l, annOf(l.id), { lenses, rules, alike: kin.get(likeness(l)) || [], annOf });
     const sheet = (label, cls) => button(label, cls, async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); });
     const say = t => button(cap(t), "", () => review(l, addTag(annOf(l.id) || blank("line"), t, lenses), cap(t)));
-    const right = () => button("Looks right", "", () => review(l, annOf(l.id) || blank("line")));
+    const right = (cls = "") => button("Looks right", cls, () => review(l, annOf(l.id) || blank("line")));
+    const empty = toName(lenses, q), naming = q ? q.lens : empty, key = "line:" + l.id;
+    // The last thing on the card: a tag made here goes into the lens, onto the line, and answers.
+    const more = !naming ? {} : { box: boxOn(key), last: button(empty ? "Name what this is" : "+\u00a0New tag", empty ? "wide" : "quiet", () => openBox(key, empty || naming, l.id,
+      (t, isNew) => review(l, addTag(annOf(l.id) || blank("line"), t, lenses), cap(t), () => { if (isNew) takeOut((empty || naming).id, t); }))) };
+    if (empty) return { text: `${empty.name} has no tags yet. This line can give it the first.`, answers: [right("quiet"), sheet("Tag…", "quiet")], ...more };
     if (!q) return { text: "Does this look right?", answers: [sheet("Tag…", "quiet"), right()] };
     const two = q.lens.tags.length === 2, other = two && q.lens.tags.find(t => t !== q.tag);
-    if (!q.tag) return two ? { text: `${cap(q.lens.tags[0])} or ${q.lens.tags[1]}?`, answers: [sheet("Tag…", "quiet"), ...q.lens.tags.map(say)] }
-      : { text: `No tag from ${q.lens.name} yet.`, answers: [right(), sheet("Tag…", "")] };
+    if (!q.tag) return two ? { text: `${cap(q.lens.tags[0])} or ${q.lens.tags[1]}?`, answers: [sheet("Tag…", "quiet"), ...q.lens.tags.map(say)], ...more }
+      : { text: `No tag from ${q.lens.name} yet.`, answers: [right(), sheet("Tag…", "")], ...more };
     const why = { guess: "That's a guess.", alike: q.count === 1 ? "One like it was." : `${group(q.count)} like it were.`, rule: q.rule && `The rule for ${q.rule.name} nearly fits.` }[q.because];
-    return { text: `${cap(q.tag)}? ${why}`, answers: [...(two ? [sheet("Tag…", "quiet"), say(other)] : [sheet("Something else…", "quiet")]), say(q.tag)] };
+    return { text: `${cap(q.tag)}? ${why}`, answers: [...(two ? [sheet("Tag…", "quiet"), say(other)] : [sheet("Something else…", "quiet")]), say(q.tag)], ...more };
   }
+  const takeOut = (id, tag) => { const lens = lenses.find(l => l.id === id); if (lens) saveLens({ ...lens, tags: lens.tags.filter(t => t !== tag) }); };
   function gapItem(g){
     const a = annOf(gapId(g)), c = el("div", "card" + (a ? "" : " kj-card")), p = el("p", "", gapSay(g)), row = el("div", "row");
     p.style.fontWeight = "600";
@@ -711,8 +764,12 @@
       const c = el("div", "kj-item"), row = el("div", "row"), tags = tagRow(l, true);
       c.append(openButton(l));
       if (tags.children.length) c.append(tags);
-      if (queueTab === "new"){ const { text, answers } = asking(l); c.append(el("p", "kj-ask", text)); row.append(...answers); }
-      else row.append(button("Tag…", "quiet", async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); }));
+      if (queueTab === "new"){
+        const { text, answers, last, box = [] } = asking(l);
+        c.append(el("p", "kj-ask", text)); row.append(...answers, ...(last && !box.length ? [last] : [])); c.append(row, ...box);
+        return c;
+      }
+      row.append(button("Tag…", "quiet", async () => { const a = await tagSheet(l); if (a) review(l, a, "Tagged"); }));
       c.append(row);
       return c;
     }));
@@ -736,17 +793,26 @@
       return openRow(cap(words.when), [cap(words.then) + ".", (r.enabled === false ? "Switched off. " : "") + `${did ? "Touched " + count(did, "line") : "No line touched"}, ${FROM[from.how] || "made here"}${from.at ? " on " + day(isoOf(new Date(from.at))) : ""}.`], () => editRule(r));
     }) : [el("li", "empty", "No rules yet. Tag a line in the queue and one is offered, or make one here.")]));
   }
-  function renderLenses(){
-    const block = (title, list, extra = []) => {
-      if (!list.length && !extra.length) return [];
-      const ul = el("ul", "rows");
-      ul.append(...extra, ...list.map(l => openRow(l.name, [l.tags.length ? l.tags.join(", ") : "No tags yet", l.state === "kept" && l.asked && "Asked in the queue"], () => editLens(l))));
-      return [el("h2", "lbl sect", title), ul];
+  // Tags (SPEC.md §5): a card for each lens, its tags on it. The heading opens the editor; a tag is added in place.
+  function renderTags(){
+    const pills = tags => { const box = el("div", "tags"); box.append(...tags.map(t => el("span", "", t))); return box; };
+    const head = (host, name, say, edit) => { const who = el("span", "who"), l2 = el("div", "l2", say); who.append(el("div", "full", name), l2); host.append(who, ...(edit ? [el("span", "dim", "Edit")] : [])); return host; };
+    const card = l => {
+      const c = el("div", "kj-item"), key = "lens:" + l.id, row = el("div", "row");
+      c.append(head(button("", "kj-open", () => editLens(l)), l.name, STATES[l.state] + (l.state !== "kept" ? "" : l.asked ? ", asked in the queue" : ", not asked in the queue") + (l.tags.length ? "" : ". No tags yet"), true));
+      if (l.tags.length) c.append(pills(l.tags));
+      row.append(button("+ Add a tag", "quiet", () => openBox(key, l)));
+      c.append(...(boxes.has(key) ? boxOn(key) : [row]));
+      return c;
     };
-    const kind = el("li"), who = el("span", "who"), l2 = el("div", "l2", KIND.tags.join(", ") + ". Built in: from the amount, unless a rule or you say.");
-    l2.style.whiteSpace = "normal"; who.append(el("div", "l1", KIND.name), l2); kind.append(who);
-    const of = state => lenses.filter(l => l.state === state);
-    $("lensRows").replaceChildren(...block("Kept", of("kept"), [kind]), ...block("On trial", of("trial")), ...block("Retired", of("retired")));
+    const kind = el("div", "kj-item"), of = state => lenses.filter(l => l.state === state), held = new Set([KIND, ...inForce()].flatMap(l => l.tags));
+    kind.append(head(el("div", "kj-open"), KIND.name, "Built in: from the amount, unless a rule or you say"), pills(KIND.tags));
+    const other = tagsInUse().filter(t => !held.has(t)), gone = el("ul", "rows kj-off");
+    gone.append(...of("retired").map(l => openRow(l.name, [l.tags.join(", ") || "No tags"], () => editLens(l))));
+    const part = (title, ...nodes) => nodes.length ? [el("h2", "lbl sect", title), ...nodes] : [];
+    $("lensRows").replaceChildren(...part("Kept", kind, ...of("kept").map(card)), ...part("On trial", ...of("trial").map(card)),
+      ...part("Other tags", other.length ? pills(other) : el("p", "note", "None. A tag in use that no lens holds is listed here.")),
+      ...part("Retired", ...(gone.children.length ? [gone] : [])));
   }
 
   function renderItem(){
@@ -961,7 +1027,7 @@
   tap($("clearBtn"), () => { queueTab = "new"; go("queue"); });
   tap($("uploadBtn"), toUpload); tap($("firstBtn"), toUpload);
   tap($("chooseBtn"), () => $("stFile").click());
-  tap($("lensesBtn"), () => go("lenses")); tap($("lensesBack"), () => history.back());
+  tap($("editTagsBtn"), () => go("tags"));
   tap($("newRuleBtn"), () => editRule({ when: {}, then: { review: true } })); tap($("newLensBtn"), () => editLens(null));
   tap($("runBtn"), () => toast(changedSay(applyRules(rules))));
   document.querySelectorAll("#viewSpan button").forEach(b => tap(b, () => { viewSpan = b.dataset.span; renderView(); }));
@@ -997,7 +1063,7 @@
     unsubs.forEach(u => { try { u(); } catch {} });
     unsubs = []; run++; me = null;
     lines = []; byId = new Map(); anns = new Map(); accounts = new Map(); uploads = new Map(); feeds = [];
-    rules = []; lenses = withStarters([]); balances = []; kin = new Map(); gapsKept = null; offer = null; viewLens = "";
+    rules = []; lenses = withStarters([]); balances = []; kin = new Map(); gapsKept = null; offer = null; viewLens = ""; boxes = new Map();
     waiting = new Set(user ? ["lines", "annotations", "accounts", "uploads", "feeds", "rules", "lenses", "balances"] : []);
     history.replaceState({ page: "today", id: null }, "");
     page = "today"; itemId = null;

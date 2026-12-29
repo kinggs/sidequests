@@ -501,3 +501,42 @@ taken from the sign. `tools.js` was split by job, since one file had grown to do
 
 **Tested:** 54 tests on the emulator, every tool with the second person in it. Thirteen guards were each
 removed in turn and the tests caught every one.
+
+## Where tags live (2026-12-29, 0.5.0)
+
+Not a planned session: what Kenny found the first time he used the app with his real statement. Tags
+are the thing used most and had no place of their own.
+
+**What he found.** To give What its tags he had to scroll to the end of Today, into View by, press Lenses, then
+What: "a really weird place" that "confused me a bit". And in the tag sheet, tapping another tag while typing
+a new one cleared the text: "frustrating". Each tap drew the whole sheet again, the box included.
+
+**What was built,** from a design pass on the canvas the same day: a Tags tab in place of the Lenses page; a
+tag made on the queue's card, the first of an empty lens too; View by only switches; what is typed
+outlives a redraw. The fourth tab is still called Rules: the canvas has "Learned", for rules now and notes
+later, and that is not agreed.
+
+**Found while building:**
+- In a rule's sheet the box did keep its text, but Save stayed grey while the only thing the rule did was a tag
+  typed and not added. A typed tag now counts at once, in the words and the numbers too.
+- In the lens editor, Save with one of Kind's tags still in the box dropped it without a word and closed. It
+  now says why and stays open.
+- A box on a page is the same element put back after each redraw, with its focus and its place in the text.
+  On a touch screen the tap's own click arrives after the button has gone, so the focus is taken again
+  after it.
+
+**Chosen in the build, all open to change:**
+- "Looks right" and "Tag…" stay on a card whose lens has no tags, beside "Name what this is": without them a line
+  Kenny can't name would have no plain way out of the queue.
+- Undo after a new tag takes it out of the lens as well as off the line, so a slip of the thumb leaves nothing.
+- A box on a card refuses a tag that another lens in force holds. The editor still allows it, as before.
+- A new tag that already sits beside another of the lens's on other lines asks for those to be settled first, as
+  the editor does. The line being answered is left out: the answer settles it.
+- "Other tags" lists tags whose only lens is retired too, as the tag sheet does.
+- The box on Tags stays open after Add, so several can be typed one after the other.
+
+`engine.js` gained `toName`, which picks the empty lens to ask about; `question` and the order of who wins are
+untouched, and the connector doesn't use it.
+
+**Tested:** the proof has a part of its own for this, 30 checks. Five breakages were each made in a copy, and
+it caught every one.

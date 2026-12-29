@@ -444,6 +444,15 @@ test("the question: only a kept, asked lens with tags, and only while it has no 
   assert.equal(ask(ann({ tags: { fuel: "me" } }), { ls: [asks, second] }).lens, second);
 });
 
+test("an asked lens with no tags is the one to name, unless a question comes before it", () => {
+  const bare = { ...asks, id: "bare", tags: [] }, second = { ...asks, id: "two", tags: ["yes", "no"] }, named = (ls, a = ann()) => E.toName(ls, ask(a, { ls }));
+  assert.equal(named([bare]), bare); assert.equal(named([bare, second]), bare);
+  assert.equal(named([second, bare]), null);                                    // its own question first
+  assert.equal(named([second, bare], ann({ tags: { yes: "me" } })), bare);      // …and once that is answered
+  for (const over of [{ asked: false }, { state: "trial" }, { state: "retired" }, { tags: ["bread"] }]) assert.equal(named([{ ...bare, ...over }]), null);
+  assert.equal(E.toName(E.withStarters([]), null).id, "what");
+});
+
 test("the likely answer: a guess, then lines alike, then the nearest rule", () => {
   const notes = { a: ann({ tags: { bread: "me" } }), b: ann({ tags: { bread: "rule:r" } }), c: ann({ tags: { fun: "me" } }), d: ann({ tags: { fun: "guess" } }) };
   const near = rule("r", { ...moon, cents: { min: 5000 } }, { tags: ["away", "fuel"] });

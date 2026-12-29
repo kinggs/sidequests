@@ -20,6 +20,7 @@
 //   matchExpected(line, ann, expected)                 // ids of the expected items it looks like
 //   withStarters(records)                              // the stored lenses over the starting ones, in order
 //   question(item, ann, { lenses, rules, alike, annOf })  // what the queue asks about it
+//   toName(lenses, q)                                 // the asked lens with no tags yet, if it comes first
 //   draftRule(item, tags)                              // a hand tag as a proposed rule
 //   inWords(rule, accountName)                         // { when, then }: every rule can be said
 //   touchedBy(ruleId, ann), dealtWith(items, rules, lenses)   // what rules did; what they'd do alone
@@ -376,6 +377,13 @@ export function question(item, ann, { lenses, rules = [], alike = [], annOf }){
     return ask;
   }
   return null;
+}
+
+// An asked lens with no tags has nothing to offer, so question() passes it by. When it comes before the lens
+// that `q` (question()'s answer, or null) is about, it is the one to give a first tag to.
+export function toName(lenses, q){
+  const asked = lenses.filter(l => l.state === "kept" && l.asked), at = q ? asked.findIndex(l => l.id === q.lens.id) : asked.length;
+  return asked.slice(0, at).find(l => !l.tags.length) || null;
 }
 
 // ---- expected items (§6) ----
