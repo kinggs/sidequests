@@ -28,7 +28,8 @@ Claude Design canvas (Kenny has the link); it is a sketch, and this section wins
 - **Today** (Home). The queue count as the figure the screen is about, with "Clear the queue";
   where things stand (each account's balance, and as of when, §7); since yesterday (out, in);
   this week (expected items and bills due, §6); each feed's last
-  success (§3), in `--warn` when stale (a statement: two days); **View by**, which totals spending by any lens (§5)
+  success (§3), and a quiet nudge when a statement is three days old ("3 days since a statement");
+  **spent, not yet posted** (§7), an account at a time; **View by**, which totals spending by any lens (§5)
   for this month, last month or everything, and says what refunds took off, so it agrees with Out.
   View by only switches: **Edit tags** beside its heading opens Tags.
   Accounts in two currencies give one figure, and one block of View by, for each (§7).
@@ -102,17 +103,30 @@ it posts; the parser splits these out. Other lines (debit orders, transfers, fee
   which; a line skipped quietly is the mistake nobody would see. Also refused: a file holding
   several accounts, or a line in another currency than its file's, since read as one they would be added together.
 
-**Gmail, read-only** (a later session). A small script in the person's own Google account runs
-on a timer, picks out financial mail, and posts facts to the connector's ingest endpoint. What
-is kept: sender, subject, date, kind (bill, receipt, confirmation, renewal, unsorted), amount,
-due date, a snippet of at most 300 characters, and the Gmail message id so the original opens in
-one tap. The body stays in Gmail. Email is sorted by **rules per sender** (§4): a sender no rule
-knows arrives as unsorted, Claude sorts it once in the session and saves the rule, so no model
-runs on a server. An email is linked to a line when exactly one line matches on amount within
-five days; otherwise the queue asks.
+**Gmail, read-only** (not built: Session 7). Email is the feed nearest to real time, and a statement is
+the top-up every few days that confirms it (Kenny, 2026-12-29: §12). A small script in the person's own
+Google account, with read-only access and nothing else, runs on a timer and posts facts to the connector's
+ingest endpoint, which has a token of its own and can do nothing but add an email. It picks financial mail in
+three steps and uses no model: mail in Gmail's Promotions, Social and Forums categories is dropped unread;
+a known sender is kept; for a sender that sends both kinds, a few subject words decide. What is kept: sender,
+subject, date, kind (notice, bill, receipt, confirmation, renewal, unsorted), amount and its currency, the
+tail of the account it names, due date, a snippet of at most 300 characters, and the Gmail message id so the
+original opens in one tap. The body stays in Gmail. Email is sorted by **rules per sender** (§4): a sender no
+rule knows arrives as unsorted, Claude sorts it once in the session and saves the rule.
+
+- **A bank's notice** (money spent, paid or received, sent as it happens) is read from its subject and
+  snippet without opening the mail. It never enters the queue. It finds its line by itself: the same account
+  and amount, within a day of the day bought or up to seven days before the day posted, and only when exactly
+  one line fits. Until then it is **spent, not yet posted** (§7). One with no line after seven days is asked
+  about in the queue once. Where a notice gives the available balance, that is kept as a balance (§7).
+- **A bill or a renewal** is a queue item, and feeds what is expected (§6). **A receipt** is evidence on its
+  line. Either is linked when exactly one line matches on amount within five days; otherwise the queue asks.
+- **Notices are not complete,** so they never replace a statement: in the trial a third of an account's
+  lines had none, most of them small.
 
 **Heartbeat.** Every feed records its last try and last success. A quiet failure is the email
-feed's main risk, so Today shows it.
+feed's main risk, so Today shows it. A statement three days old is said
+as a nudge, on Today and in the briefing, never as an error: uploading every few days is the plan.
 
 ## 4. Rules
 
@@ -188,8 +202,8 @@ accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency 
 uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
 lines/<id>        { account, posted, cents, desc, n, seq, shape: "card" | "other", merchant, card,
                     bought, balance, bankId, upload }            // RAW: written once
-balances/<id>     { account, on, cents, source: "upload" | "email" | "me", ref, after } // RAW
-emails/<id>       { gmailId, from, subject, date, kind, cents, due, snippet, seenAt }   // RAW
+balances/<id>     { account, on, cents, what: "ledger" | "available", source: "upload" | "email" | "me", ref, after } // RAW
+emails/<id>       { gmailId, from, subject, date, kind, cents, currency, account, due, snippet, seenAt }   // RAW
 annotations/<id>  { of: "line" | "email" | "gap", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag],
                     note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected,
                     expectedBy }                                  // "me" | "rule:<id>", only with a link
@@ -269,6 +283,13 @@ From those, three answers, all worked out on reading and never stored:
   by the date posted (the bank's), never the date bought.
 - **An email is a claim, never a line.** It counts in no total. Until its line arrives it is
   something coming up; when it does, the two are linked.
+- **Spent, not yet posted:** the bank's notices that have no line yet, added up for each account and shown
+  beside its balance with their own heading. They change no balance and no total, and a notice is a
+  reservation: the amount that posts can differ.
+- **A balance says which it is.** The ledger balance is what the statement holds; the available balance is
+  what can still be spent, after reservations and with any overdraft or limit. The bank shows both and they
+  can be far apart. Statement files give only the ledger balance; a notice gives only the available one. Each
+  is shown under its own name with its age, and one is never compared with, or made from, the other.
 
 **When facts disagree, both are kept and the difference is one queue item.** Two balances whose
 lines in between do not add up ("R 250 unexplained between 3 and 9 Dec"), or an email and its
@@ -278,8 +299,8 @@ when a missing upload arrives. The gap itself is worked out, never stored: the n
 it>-<cents>`, so a difference that changes is asked again. Where one figure must be shown: for what happened, the bank's
 statement; for what an account holds, the bank's newest balance; an email outranks neither.
 
-Not built: adjustment entries, pending lines, available against current balance, prices and
-valuations.
+Not built: adjustment entries, a pending line (a notice is a claim, above), the available balance until
+email brings it, prices and valuations.
 
 **Export** is one JSON file of every collection, under `mine`, in the `?mock&seed=` shape; a note's changes
 are under `knowledge/<slug>/changes`. **Import** adds raw items and changes of notes that are missing,
@@ -431,3 +452,6 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | The connector is deployed from the laptop (the architecture session, for Kenny) | A CI job: its key, with broad deploy rights and kept in GitHub, is a larger risk than the one it removes |
 | 2026-12-29 | The connector runs as the project's default service account for now (the same) | A narrow account from the start: it needs `gcloud` or the console, so it is an Owner step |
 | 2026-12-29 | Each change of a note is its own document (the architecture session, for Kenny, who can reverse it), before the connector's first deploy, so no live note is ever in the old shape | Every earlier text in one document, which stops at 1 MiB; changing it in Session 4 |
+| 2026-12-29 | Email is the near-real-time feed and a statement the top-up every few days, with a nudge at three days; Gmail is built straight after the card, ahead of expected items | A statement every day: the bank's app exports no data, and "I'll just be too lazy to drop the full files every day" |
+| 2026-12-29 | A bank's notice is a claim shown as spent, not yet posted; it is never in the queue unless no line comes | Pending lines; a queue item for each notice |
+| 2026-12-29 | A balance is the ledger or the available one, each under its own name | One figure called the balance |

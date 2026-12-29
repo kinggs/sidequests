@@ -2,8 +2,8 @@
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
 lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab (history). The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 4,
-once Kenny has added the connector (Owner steps).** A shipped session moves to the history with its handover note
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 6 (the card, building),
+then Session 7 (Gmail, moved up by Kenny); Session 4 once he has added the connector (Owner steps).** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -97,11 +97,16 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - [ ] Ask Kenny for one card export; parse it; settle how a payment to the card and the card's
       own line are linked as one transfer.
 
-## Session 7 — Gmail
+## Session 7 — Gmail (next after the card; history, "The Gmail trial")
 
-- [ ] Use what the trial found (Owner steps). The script, its `ingest` endpoint and token, the
-      heartbeat, rules per sender, linking an email to its line, a disagreement as a queue item.
-      An email's amount needs its `currency` kept too, or no amount condition fits it.
+- [ ] The script in the person's own Google account, read-only scope and nothing else, with `SPEC.md` §3's
+      three steps and no model. `ingest`: its own token, able only to add an email. The heartbeat.
+- [ ] Notices read from subject and snippet: amount, currency, merchant, the account's tail, when; the
+      available balance as a balance of its own kind (§7).
+- [ ] In the engine, tested: a notice finds its line by itself and is in the queue only when none comes in
+      seven days. Bills and renewals are queue items, receipts evidence. Rules per sender.
+- [ ] "Spent, not yet posted" on Today and in `briefing`, for each account, in no total; the nudge at three days.
+- [ ] Notices for an account with no statement yet are kept and shown apart.
 
 ## Gaps from the mornings
 
@@ -122,10 +127,9 @@ automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices 
 - **The bank's id test:** download the OFX again on another day. Only the first pair was there for
   Session 1, so any session with both compares the ids. Nothing waits on it: the line id never
   uses the bank's.
-- **The phone:** download a statement in the bank's app on the phone and say what it gives.
-- **The Gmail trial:** connect Claude's Gmail connector with its write tools blocked, and in a
-  chat measure how well sender, Gmail's purchases category and a few words separate financial
-  mail from the rest over the last 60 days.
+- **The phone's browser:** in online banking there (not the app, which exports no data), try Statements,
+  Interim Statements, Export, and say which formats it offers.
+- **The bank's notices:** lower the smallest amount that sends one, if the bank's app has such a setting.
 - **The connector:** add it in Claude as "My Money" (the address: `ken-jou-geld/functions/README.md`; the token: the file
   named there), remove the spike's, and in voice try the name and see whether a write asks first. The gap that begins
   "TEST ENTRY" is the deploy's own: nothing real, never to be copied here.

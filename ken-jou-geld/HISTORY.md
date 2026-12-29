@@ -581,3 +581,49 @@ our token as one of its own. Wait a few seconds after a first deploy before blam
 database, and no note exists there yet, so reading a note's changes has only run on the emulator.
 
 **Not known yet:** whether Claude asks before a write, and how the spoken name does. Both are Owner steps.
+
+## The Gmail trial, the bank's notices and the phone (2026-12-29)
+
+Three checks on one afternoon, and the ruling they led to. Figures here are shares and counts of a sample;
+nothing from a message or a line is recorded.
+
+**The Gmail trial** (Kenny, in a chat with Claude's Gmail connector, 60 days of mail). Google's own consent
+screen offered read access by itself, so read-only was granted at the source and no write tool could work.
+About a quarter of the mail was financial. Three of Gmail's categories (Promotions, Social, Forums) held
+a third of all mail and nothing financial: a free first cut. The sender's domain was the cleanest signal and
+subject words the widest; each missed or wrongly caught a few in a hundred, and a domain fails for a sender
+that sends both kinds. Gmail's category alone was weak: all financial mail sat in two categories, but most of
+the larger one was not financial. The chat sorted the mail by sender and subject and then scored those two, so
+their figures flatter them. Three in five financial messages were one bank's notices; bills and renewals came
+to about four a week.
+
+**Do the notices match the statement?** (a subagent with the three read tools, two sample weeks, a script
+matching on amount, account and day; counts only came back). Of the notices for the statement's account, 94%
+matched exactly one line; the rest were a repeated purchase on consecutive days, an amount that probably
+changed before posting, and a reversal. In reverse, about a third of the account's lines had no notice: most
+were small, as if under a smallest amount, and a few larger ones were missing with no reason found. A notice
+came a median of two days before its line posted (cards two to four; payments the same day). The subject holds
+the amount, merchant, account, card and time, and the snippet the available balance, so no message needs
+opening. Two in five notices were for another account, and every notice names its account, masked. Not
+measured: debit orders, which can come as one digest with items cut off, and money coming in.
+
+**The phone** (a subagent, the web only). The bank's app exports no transaction history as data, only stamped
+PDF statements; its online banking documents an emailed export of an interim statement, and of a recreated one
+in CSV, OFX or QIF, which nobody has tried in a phone's browser. There is no API for a private person, and the
+bank tells customers never to share a login, which rules out the aggregators that ask for one.
+
+**Kenny's ruling.** "South African banks are notoriously bad at giving you access to your data. So let's lean
+into as close to real time as possible from the emails, and I'll just have to do manual dumps of the files
+every couple of days." And on the reminder: "gentle nudges", such as "it's been three days since you gave me a
+full statement file", because "I'll just be too lazy to drop the full files every day". So Gmail moves ahead
+of expected items, a notice is a claim shown as spent and not yet posted, and the statement stays the truth
+(`SPEC.md` §3, §7, §12). The earlier order (connector, card, Gmail) stands in the table as it was decided.
+
+**Two balances.** Kenny: "In South Africa, they're very explicit about the sort of balance and the available
+balance." He took Today's figure for the available one. It was the ledger balance, and it matched the bank's
+own screen to the cent; the card's was a few rand out, as a line posted after the download would make it. The
+available balance is in neither statement file. The notices carry it, so the email feed is what brings it, as
+a balance of its own kind and never mixed with the other.
+
+**The first card file** (structure only). It calls itself a cheque account, and names the card by a masked
+number that may be the same for every card of its kind: Session 6 has both. The bank's screen shows the same mask.
