@@ -540,3 +540,44 @@ untouched, and the connector doesn't use it.
 
 **Tested:** the proof has a part of its own for this, 30 checks. Five breakages were each made in a copy, and
 it caught every one.
+
+---
+
+*Moved from the plan on 2026-12-29, when it was deployed:*
+
+## Session 3 — The connector
+
+- [x] **The real steps are walked** (history, "The connector spike"): on Kenny's phone voice
+      reached a custom connector, the card and the write worked. Delete the spike function once
+      the spoken name is tried.
+- [x] The project is on pay-as-you-go (2026-12-29); the spike's old images are cleaned up after a day.
+- [x] **The skeleton** (history, "Session 3, first part"): `ken-jou-geld/functions/`, a token per person,
+      `store.js` the only way to the data. Tests: `npm test` there.
+- [x] **Everything but the deploy** (history, "Session 3, second part"): a note's changes as documents
+      (0.4.0), the engine's six tools, `firebase.json`, `make deploy-connector`, rule 1's exception.
+- [ ] The secret `KJG_TOKENS` (`ken-jou-geld/functions/README.md`).
+- [ ] `make deploy-connector`; an image cleanup policy for `africa-south1` if the CLI could not set one
+      (`firebase functions:artifacts:setpolicy --location africa-south1 --days 1`).
+- [ ] After the deploy: every read tool on the real database (the emulator hides a missing index), a cold
+      start timed, and whether Claude asks before a write.
+
+### Session 3 handover (2026-12-29, connector 0.2.0 deployed)
+
+Kenny set the secret himself, with the session's script: its permission check had refused to do it.
+`make deploy-connector` then made `myMoney` in `africa-south1`. The CLI gave the project's default service
+account the right to read the secret by itself. It could not set an image cleanup policy, and so ended in an
+error with the function live; the policy was set by hand (one day), and a later deploy should not meet this.
+
+**Checked on the real database,** with counts, codes and timings only: no token and a wrong one get 401, a
+signed-in GET 405; twelve tools with their flags; every read tool answers, no query lacks an index,
+so the repo still needs no indexes file. There was real data to answer from.
+A warm call takes 0.05 to 0.4 s, the briefing up to 1 s. COLDSTART
+
+**The first signed-in call was refused with a 401, seconds after the deploy.** It was Google's front end, not
+the function (its log: "The access token could not be verified"): until public access has spread, it reads
+our token as one of its own. Wait a few seconds after a first deploy before blaming the token.
+
+**Written for real:** one `note_gap` that begins "TEST ENTRY". No other write tool has run on the real
+database, and no note exists there yet, so reading a note's changes has only run on the emulator.
+
+**Not known yet:** whether Claude asks before a write, and how the spoken name does. Both are Owner steps.

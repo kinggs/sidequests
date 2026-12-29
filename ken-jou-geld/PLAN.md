@@ -1,9 +1,9 @@
 # Ken Jou Geld — working doc for the build sessions
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. Session 3, the connector, is built and tested (0.4.0) and not deployed. 0.5.0 gave tags their own tab (history). The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: its secret and
-its first deploy.** A shipped session moves to the history with its handover note
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is live. 0.5.0 gave tags their own tab (history). The research, the findings from the first real statement, the
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 4,
+once Kenny has added the connector (Owner steps).** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -72,21 +72,7 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 2b — built 2026-12-29, 0.3.0: in the history
 
-## Session 3 — The connector
-
-- [x] **The real steps are walked** (history, "The connector spike"): on Kenny's phone voice
-      reached a custom connector, the card and the write worked. Delete the spike function once
-      the spoken name is tried.
-- [x] The project is on pay-as-you-go (2026-12-29); the spike's old images are cleaned up after a day.
-- [x] **The skeleton** (history, "Session 3, first part"): `ken-jou-geld/functions/`, a token per person,
-      `store.js` the only way to the data. Tests: `npm test` there.
-- [x] **Everything but the deploy** (history, "Session 3, second part"): a note's changes as documents
-      (0.4.0), the engine's six tools, `firebase.json`, `make deploy-connector`, rule 1's exception.
-- [ ] The secret `KJG_TOKENS` (`ken-jou-geld/functions/README.md`).
-- [ ] `make deploy-connector`; an image cleanup policy for `africa-south1` if the CLI could not set one
-      (`firebase functions:artifacts:setpolicy --location africa-south1 --days 1`).
-- [ ] After the deploy: every read tool on the real database (the emulator hides a missing index), a cold
-      start timed, and whether Claude asks before a write.
+## Session 3 — built and deployed 2026-12-29, connector 0.2.0: in the history
 
 ## Session 4 — The ritual and the other three loops
 
@@ -140,8 +126,9 @@ automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices 
 - **The Gmail trial:** connect Claude's Gmail connector with its write tools blocked, and in a
   chat measure how well sender, Gmail's purchases category and a few words separate financial
   mail from the rest over the last 60 days.
-- **The spoken name:** rename the spike connector in Claude to "My Money" and try it in voice;
-  remove that connector once the spike is deleted.
+- **The connector:** add it in Claude as "My Money" (the address: `ken-jou-geld/functions/README.md`; the token: the file
+  named there), remove the spike's, and in voice try the name and see whether a write asks first. The gap that begins
+  "TEST ENTRY" is the deploy's own: nothing real, never to be copied here.
 - **A narrow account for the connector** (hardening): in the Google Cloud console, IAM, Service accounts,
   create `my-money`, with two roles: Cloud Datastore User on the project, and Secret Manager Secret
   Accessor on the secret `KJG_TOKENS` only. Then a session adds `serviceAccount: "my-money@"` to

@@ -71,8 +71,8 @@ make deploy-connector
 ```
 
 It refuses uncommitted changes, copies `engine.js` in, installs, runs the tests and deploys this function
-and nothing else. The app and the function run one engine, so **a change to `ken-jou-geld/engine.js` needs
-this too**, not only a push. Its address stays the same. Never from CI: see `SPEC.md` §12.
+and nothing else. It answers at `https://africa-south1-kennys-sidequests.cloudfunctions.net/myMoney`. The app and the function run one engine, so **a change to `ken-jou-geld/engine.js` needs
+this too**, not only a push. The address stays the same. Never from CI: see `SPEC.md` §12.
 
 ## Adding to it
 
