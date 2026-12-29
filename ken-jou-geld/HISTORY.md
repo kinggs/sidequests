@@ -458,3 +458,46 @@ under a person, so `knowledge/<slug>/changes/<id>` is refused today and needs a 
 Export, Import and "Delete all my data" walk the top-level collections only: they would leave the
 changes out, and a delete would leave them behind. And the connector's `save_note` and `read_note`,
 which use the list inside the note, change with it, along with any note saved before then.
+
+## Session 3, second part — the engine's tools and a note's history (2026-12-29, not deployed yet)
+
+App 0.4.0, connector 0.2.0. In order, as the plan asked:
+
+**A note's changes are documents,** `knowledge/<slug>/changes/<id>`, before any note was ever saved live.
+The rule keeps each as it was written (no update, its owner included) and allows nothing else to be kept
+under a document. Six rules cases and four guards, each guard shown to turn its own case red. In the connector
+the store does the keeping: `keepNote` writes the note and what it replaced in one transaction, and
+the general ways to write refuse `knowledge`, so no tool can lose what a note said. `read_note` gives the
+newest 20 changes, or 5 with their text, and older ones by asking.
+
+**Six tools on the engine:** `briefing`, `summarise`, `review`, `save_rule`, `save_lens`, `save_expected`.
+`queue` has the app's question for each item, and the differences between balances. `find` knows a kind
+taken from the sign. `tools.js` was split by job, since one file had grown to do everything.
+
+**Rulings that changed the plan** (the architecture session, for Kenny):
+1. *Deployed from the laptop, not from CI:* `make deploy-connector`. A CI deployer would need a key with
+   broad deploy rights stored in GitHub, which is a larger risk than the one it removes.
+2. *The project's default service account, for now:* a narrow one needs `gcloud` or the console, and
+   the session had neither. What to create is under Owner steps.
+3. *The note's history before the first deploy,* so that no live note is ever in the old shape.
+
+**Chosen in the build, all open to change:**
+- `save_rule`, `save_lens` and `save_expected` say what they would do and write nothing unless called with
+  `save`. One call that says it and does it at once would have asked for the yes too late.
+- A rule run over history reads each annotation again inside its transaction and works it out from that,
+  so an answer given on the phone in the meantime stands. A test makes one in the middle of a run.
+- `review` saves all or none. A guess never marks an item reviewed, and a kind is never guessed, since the
+  totals rest on it. A link is kept on both items, and One item now shows it.
+- `review` and the three that save are flagged as changing what is there, since a tag or a rule's words can be
+  replaced. The skeleton flagged every write as only adding, which would no longer be true. How
+  Claude treats that flag in voice is not known yet.
+- The queue, the briefing and a rule read every line, as the app does. The plan had said to ask by
+  date; the question, the gaps and the rerun cannot. Memory went from 256 to 512 MiB for it. The skeleton's
+  count of what is left, which an orphaned annotation could throw off, went with it.
+- "Yesterday" is Johannesburg's. The function's clock is UTC, two hours behind.
+- `briefing` also gives the text of What matters now, which saves a call, and the days of the last
+  session and the last reflection, or the ritual could not know when one is due. It says nothing
+  about this week: that is Session 5's.
+
+**Tested:** 54 tests on the emulator, every tool with the second person in it. Thirteen guards were each
+removed in turn and the tests caught every one.

@@ -1,9 +1,9 @@
 # Ken Jou Geld — working doc for the build sessions
 
-**Status (2026-12-29):** Sessions 1, 2 and 2b are built (0.3.0): the store and the upload, then rules,
-lenses, the queue's question and balances, then currencies. The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: the rest of
-Session 3, on Kenny's go-ahead:** its skeleton is built, not deployed. A shipped session moves to the history with its handover note
+**Status (2026-12-29):** Sessions 1, 2 and 2b are built: the store and the upload, then rules,
+lenses, the queue's question and balances, then currencies. Session 3, the connector, is built and tested (0.4.0) and not deployed. The research, the findings from the first real statement, the
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: its secret and
+its first deploy.** A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -42,8 +42,8 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 ## Still true from the handovers
 
 - **The app holds every line and annotation in memory** (`watchList` on the whole collection): fine
-  for years of one person's lines, and what running rules over history needs. The connector reads
-  on a server and should not copy it: ask by date (`where` takes a range on one field).
+  for years of one person's lines, and what running rules over history needs. The connector does the same
+  where the engine needs every line (the queue, a rule, the briefing), and asks by date elsewhere.
 - **An item with no annotation is new.** An upload writes one only where a rule did something, in
   the same batch as its line: a line already here is never looked at again by an upload.
 - **Write an annotation whole** (`cloud.batch` with `set`): a merge leaves a removed tag behind.
@@ -63,6 +63,9 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - **Lines go into the engine through `withCurrency`** (the app's and the connector's alike): without
   it no amount condition fits. `totals` and `totalsBy` give a row per currency; name the accounts'
   currencies to get a zero for one where nothing moved. Every amount shown or spoken is `money()`.
+- **A change to `engine.js` needs `make deploy-connector` too:** the function runs a copy of it.
+- **A note is written with its change, before its changes on Import and deleted after them:** nothing else
+  lists them. Notes (Session 4) must write both in one batch, as the connector does.
 - **Saving a rule tries it on every line twice:** 0.25 s on the laptop for 3 600 lines and 80 rules.
 
 ## Session 2 — built 2026-12-29, 0.2.0: in the history
@@ -75,22 +78,15 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
       reached a custom connector, the card and the write worked. Delete the spike function once
       the spoken name is tried.
 - [x] The project is on pay-as-you-go (2026-12-29); the spike's old images are cleaned up after a day.
-- [x] **The skeleton** (history, "Session 3, first part"): `ken-jou-geld/functions/`, spoken of as My
-      Money, a token per person, `store.js` the only way to the data, and `queue`, `find`,
-      `read_note`, `save_note`, `note_gap`, `close_session`. Tests: `npm test` there. Not deployed.
-- [ ] The engine's tools: `briefing`, `summarise`, `review`, `save_rule`, `save_lens`,
-      `save_expected`. Lines go through `withCurrency(lines, currencyOf)` first. What each writes is
-      added to `WRITABLE` in `store.js`, with its cases. `queue` gains its question and the balance gaps.
-- [ ] **Before any deploy: each change of a note is its own document,** `knowledge/<slug>/changes/<id>`
-      (why: history, Session 3), so no note is ever saved live in the old shape. A rule, its cases
-      first; Export, Import and Delete all; `save_note` and `read_note`.
-- [ ] `firebase.json` gains a functions entry (this also runs the rules workflow).
-- [ ] A deploy job beside `deploy-rules`, with its own least-privilege service account: copy
-      `engine.js` in, test, deploy. The function runs as a narrow account of its own too.
-- [ ] The secret `KJG_TOKENS` (`ken-jou-geld/functions/README.md`); an image cleanup policy for `africa-south1`.
-- [ ] After the deploy: every query on the real database (the emulator hides a missing index), a cold
+- [x] **The skeleton** (history, "Session 3, first part"): `ken-jou-geld/functions/`, a token per person,
+      `store.js` the only way to the data. Tests: `npm test` there.
+- [x] **Everything but the deploy** (history, "Session 3, second part"): a note's changes as documents
+      (0.4.0), the engine's six tools, `firebase.json`, `make deploy-connector`, rule 1's exception.
+- [ ] The secret `KJG_TOKENS` (`ken-jou-geld/functions/README.md`).
+- [ ] `make deploy-connector`; an image cleanup policy for `africa-south1` if the CLI could not set one
+      (`firebase functions:artifacts:setpolicy --location africa-south1 --days 1`).
+- [ ] After the deploy: every read tool on the real database (the emulator hides a missing index), a cold
       start timed, and whether Claude asks before a write.
-- [ ] `AGENTS.md`: rule 1's exception, that this one folder has a `package.json`.
 
 ## Session 4 — The ritual and the other three loops
 
@@ -106,7 +102,8 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 - [ ] Settle whose tag `expected` is on a matching line (not Kenny's, a rule's or a guess: a provenance
       of its own, or a real rule). `matchExpected` only reports; a rule's `then.expected` is kept by its sheet, not offered.
-- [ ] `expected/` records, proposed from history, confirmed in a session; `save_expected`.
+- [ ] `expected/` records, proposed from history, confirmed in a session. `save_expected` writes them
+      already (`every`: week, month, quarter or year); nothing reads them yet.
 - [ ] This week on Today and in `briefing`; "not gone off yet".
 
 ## Session 6 — The credit card as a second account
@@ -131,7 +128,7 @@ ships, the gap in the app is closed with the version.
 ## Parked
 
 Correcting an account's bank or currency chosen by mistake; reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; another bank's own CSV reader (OFX works from any bank); sign-in for a second person;
-automatic backups; prices and valuations for investments.
+automatic backups; a CI job that deploys the connector (`SPEC.md` §12); prices and valuations for investments.
 
 ## Owner steps outstanding
 
@@ -146,5 +143,9 @@ automatic backups; prices and valuations for investments.
   mail from the rest over the last 60 days.
 - **The spoken name:** rename the spike connector in Claude to "My Money" and try it in voice;
   remove that connector once the spike is deleted.
+- **A narrow account for the connector** (hardening): in the Google Cloud console, IAM, Service accounts,
+  create `my-money`, with two roles: Cloud Datastore User on the project, and Secret Manager Secret
+  Accessor on the secret `KJG_TOKENS` only. Then a session adds `serviceAccount: "my-money@"` to
+  `functions/index.js` and deploys. Until then it runs as the default account, which can do more.
 - **A budget alert:** set a small one in the billing console if the upgrade did not offer it.
 - **The canvas:** share it with whoever should comment; send comments to Claude to act on them.
