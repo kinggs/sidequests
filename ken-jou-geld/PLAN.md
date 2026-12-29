@@ -81,6 +81,9 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - [ ] The engine's tools: `briefing`, `summarise`, `review`, `save_rule`, `save_lens`,
       `save_expected`. Lines go through `withCurrency(lines, currencyOf)` first. What each writes is
       added to `WRITABLE` in `store.js`, with its cases. `queue` gains its question and the balance gaps.
+- [ ] **Before any deploy: each change of a note is its own document,** `knowledge/<slug>/changes/<id>`
+      (why: history, Session 3), so no note is ever saved live in the old shape. A rule, its cases
+      first; Export, Import and Delete all; `save_note` and `read_note`.
 - [ ] `firebase.json` gains a functions entry (this also runs the rules workflow).
 - [ ] A deploy job beside `deploy-rules`, with its own least-privilege service account: copy
       `engine.js` in, test, deploy. The function runs as a narrow account of its own too.
@@ -91,8 +94,6 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 4 — The ritual and the other three loops
 
-- [ ] **First: each change of a note is its own document,** `knowledge/<slug>/changes/<id>` (why: history,
-      Session 3). A rule, its cases first; Export, Import and Delete all; `save_note` and `read_note`.
 - [ ] Notes: the knowledge documents, their dated changes, What matters now, What we learned.
 - [ ] `RITUAL.md`: the Claude Project's instructions (`SPEC.md` §9). No personal detail in it.
 - [ ] The weekly reflection, and proposed note changes read back before any write.
