@@ -384,3 +384,77 @@ choice today means deleting the data and uploading again.
 
 **Not done:** not tried on Kenny's phone, against real Firestore, or with a real file from a bank
 other than FNB. An account whose bank keeps several currencies under one number is refused for the second.
+
+---
+
+*Moved from the plan on 2026-12-29, done in the first part of Session 3:*
+
+- [x] **The spoken name is "My Money"** (Kenny, 2026-12-29): dictation mangles the Afrikaans
+      name. The connector is added to Claude as "My Money"; the server's title is "My Money" and
+      each tool description opens with it. The app, its id and its address keep their name.
+- [x] The function runs in `africa-south1`, beside the database, and answers 405 to anything but POST.
+- [x] Sign-in by a token per person; only its hash is kept, in Secret Manager, mapped to a uid.
+      (The code is there; the secret itself is not made yet.)
+
+## Session 3, first part — the connector's skeleton (2026-12-29, not deployed)
+
+Commit d8e5607. Built beside Session 2b, so it was cut to what does not need `engine.js`: the
+function, sign-in, the store and six tools, all in `ken-jou-geld/functions/`. Its `README.md` says
+how it is tested and set up. No secret or service account was made, and it has never run against the
+real database.
+
+**Built:** `myMoney`, one function, two instances at most, a server and a transport per request, JSON
+answers. `queue`, `find`, `read_note`, `save_note`, `note_gap` and `close_session`. The place for the
+engine's tools, and for the copy of `engine.js`, is marked at the end of `tools.js`.
+
+**The store is the access control.** The Admin SDK walks past the security rules, so one module
+(`store.js`) builds every path from the token's uid. An id is checked and never cleaned; only plain
+data is written, so a Firestore "delete this field" value is refused; there is no delete; and only the
+collections on its `WRITABLE` list can be written, today `knowledge`, `sessions` and `gaps`.
+
+**Tested:** 31 tests on the Firestore emulator with invented data, calling the real function over
+HTTP and the store directly. Ten guards were then each removed in turn, and the tests caught every
+one. It also loads in the Functions emulator, reads its secret and answers. The repo's own gates
+pass without this folder's packages.
+
+**Found while building:**
+- The REST transport (`preferRest`), which may shorten a cold start, cannot run on the emulator: it
+  asks for real credentials. It was left out, so that what is tested is what runs.
+- `Intl` gives 17 currencies other decimals than `engine.js` does (a forint would have been said 100
+  times too big). A test now holds the connector's formatter to the app's until it uses the app's.
+- The emulator does not ask for a missing index. Every query filters and orders on one field, or uses
+  equal-tos only, but only the real database proves it.
+
+**Chosen in the build, all open to change:**
+- Sign-in is checked before the method, as in the spike: a stranger's GET is 401, a signed-in one 405.
+- `note_gap` refuses a figure, since gaps are copied to this public repo. It cannot recognise a
+  merchant or a name, so a gap is read before it is copied.
+- `find` looks back one year unless given a first day or a tag, and says so.
+- `queue` leaves out the differences between balances, and says so, until the engine is copied in.
+- `queue` counts what is reviewed and takes it from the items, since a database cannot be asked for
+  the annotations that are not there. An annotation whose item is gone would make the count too low and
+  could hide an old item. The app leaves none, unless a "Delete all" failed halfway.
+- `zod` 4.6.7 is pinned as a fifth package, at the version the MCP package already brings.
+
+**Where the code and the spec disagreed, or the spec was silent** (corrected in `SPEC.md` the same day):
+1. `uploads`: the spec, the rules and the app name three raw collections, and an Import can replace an
+   upload. Chosen: the connector treats it as raw and never writes one.
+2. Every document carries `_updatedAt`. The spec did not say so.
+3. An upload's id is the first 32 characters of its file's hash, not all of it.
+4. A feed's id is `statement-<account>`.
+5. "Three are there from the start": nothing made the starting notes, and no slugs were given. Chosen:
+   each is made when first written, as `what-matters-now`, `how-things-are-treated` and `open-questions`.
+6. `sessions.reviewed` could have been a count or ids. Chosen: a count.
+7. A gap's `version` before it ships, and a note's first writing. Chosen: empty; and a change like any
+   other, whose `was` is empty, so its date and reason are kept.
+8. The queue holds emails in the spec. The app's shows lines and balance differences, since there is no
+   email feed yet; the connector's reads lines and emails.
+
+**A note's history, decided for Session 4** (by the architecture session on Kenny's behalf; he can
+reverse it): each change becomes a document of its own under its note. As built, a note keeps the full text of
+every change inside itself, and Firestore stops a document at 1 MiB: about 180 changes of a 5 KB
+note, after which the connector refuses the save and loses nothing. Three things follow. The rules match one level
+under a person, so `knowledge/<slug>/changes/<id>` is refused today and needs a rule, cases first.
+Export, Import and "Delete all my data" walk the top-level collections only: they would leave the
+changes out, and a delete would leave them behind. And the connector's `save_note` and `read_note`,
+which use the list inside the note, change with it, along with any note saved before then.

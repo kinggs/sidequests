@@ -189,8 +189,15 @@ feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastE
 ```
 
 An account's id is a hash of its number, and its name ends in the last four digits: the number
-itself is stored nowhere. An upload's id is its file's hash, so the same file is the same upload. `seq` is
+itself is stored nowhere. An upload's id is the first 32 characters of its file's hash, so the same file is the
+same upload. A statement feed's id is `statement-<account>`. `seq` is
 a line's place in its day, from the oldest, in the file that brought it. `card` is the last four digits.
+Every document also carries `_updatedAt`, the server's time of its last write; Export leaves it out.
+
+Chosen in the connector's build (2026-12-29), where this was silent: a session's `reviewed` is a count; a gap's
+`version` is empty until it ships; a note's first writing is its first change, with an empty `was`.
+**From Session 4** each change of a note is its own document, `knowledge/<slug>/changes/<id>`, and no
+longer in a list inside the note: a document stops at 1 MiB, and a note's whole past would reach it.
 
 A balance's `after` is the last line it covers, when it is of that line's own day: a file taken at midday
 is followed by more lines that day. An upload keeps the balance its file ends on when no stored
@@ -274,7 +281,9 @@ to see that it is working, and every screen and every session should show the lo
 | 4. The tool | the app itself: its data, feeds and connector | `gaps/`, then `PLAN.md` | gaps closed, and the version that closed each |
 
 **The knowledge base** is markdown documents in `knowledge/` (private, never in git), read and
-edited on Notes and through the connector. Three are there from the start:
+edited on Notes and through the connector. It starts with three. Each is made when first written and is
+listed as not written yet until then; their slugs, chosen in the connector's build, are
+`what-matters-now`, `how-things-are-treated` and `open-questions`:
 
 - **What matters now.** The current focus in a few lines ("limit what goes out", or later
   "spend it on the right things"). Claude uses it to decide what to raise, what counts as a
@@ -332,6 +341,11 @@ keeps it everywhere else.
   items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
   `save_expected`, `save_note` (with its why), `note_gap`, `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
   structured data.
+- **The queue here and in the app:** both hold lines. Emails are in the connector's already and join the
+  app's with the email feed; the differences between balances (§7) are in the app's, and join the
+  connector's with the engine. Until then `queue` says it leaves them out.
+- **Chosen in the build** (2026-12-29): `find` looks back one year unless given a first day or a tag, and
+  says so; `note_gap` refuses a figure.
 - **Visuals:** text first. One small card ("since yesterday") is tried on the real phone, in
   voice, before anything depends on it. Today is the fallback glance page.
 
@@ -346,7 +360,8 @@ keeps it everywhere else.
 
 - **Its own block in `shared/firestore.rules`:** `users/<uid>/…` is read and written only by
   that uid. Raw collections (`lines`, `emails`, `balances`) can be created and deleted by their owner and
-  never updated. The generic owner rule skips this app: the admin sees nobody else's money.
+  never updated. `uploads` is not one of them: the app writes an upload once, but an Import can replace it.
+  The connector treats it as raw all the same and never writes one (chosen in its build). The generic owner rule skips this app: the admin sees nobody else's money.
   Cases first, in `shared/rules-check.mjs`: a stranger, a second person and the admin are each
   refused, and a raw update is refused.
 - **Nothing real in git, ever:** no statement, line, amount, merchant, email or screenshot with
@@ -382,3 +397,4 @@ converting between currencies; automatic backups (Export is the backup).
 | 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
 | 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |
 | 2026-12-29 | A currency per account; totals per currency; no conversion | One currency assumed; exchange rates |
+| 2026-12-29 | Each change of a note is its own document, from Session 4 (the architecture session, for Kenny, who can reverse it) | Every earlier text in one document, which stops at 1 MiB |

@@ -2,8 +2,8 @@
 
 **Status (2026-12-29):** Sessions 1, 2 and 2b are built (0.3.0): the store and the upload, then rules,
 lenses, the queue's question and balances, then currencies. The research, the findings from the first real statement, the
-reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: Session 3,
-on Kenny's go-ahead.** A shipped session moves to the history with its handover note
+reasons behind each decision and the handovers are in [`HISTORY.md`](HISTORY.md). **Next: the rest of
+Session 3, on Kenny's go-ahead:** its skeleton is built, not deployed. A shipped session moves to the history with its handover note
 (`.claude/skills/lean-docs/SKILL.md`).
 
 **Start every session with:** "Read `ken-jou-geld/PLAN.md` and do Session N."
@@ -74,27 +74,29 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 - [x] **The real steps are walked** (history, "The connector spike"): on Kenny's phone voice
       reached a custom connector, the card and the write worked. Delete the spike function once
       the spoken name is tried.
-- [ ] **The spoken name is "My Money"** (Kenny, 2026-12-29): dictation mangles the Afrikaans
-      name. The connector is added to Claude as "My Money"; the server's title is "My Money" and
-      each tool description opens with it. The app, its id and its address keep their name.
-- [x] The project is on pay-as-you-go (2026-12-29) and old build images are cleaned up after a day.
-- [ ] The function runs in `africa-south1`, beside the database, and answers 405 to anything but POST.
-- [ ] `ken-jou-geld/functions/` with its own `package.json`; `firebase.json` gains a functions
-      entry; `engine.js` is copied in before deploy so the app and the function run one engine.
-- [ ] A deploy job beside `deploy-rules`, with its own least-privilege service account, and an
-      image cleanup policy. Note that editing `firebase.json` also runs the rules workflow.
-- [ ] Sign-in by a token per person; only its hash is kept, in Secret Manager, mapped to a uid.
-- [ ] The tools in `SPEC.md` §9 (`summarise` included: it is how Claude explores), text first, every path built from the token's uid. Tests on the
-      emulator: a second person's token reaches nothing of the first's; no tool deletes or
-      changes a raw item.
-- [ ] `AGENTS.md`: the dated exception for this app's server code and the paid plan.
+- [x] The project is on pay-as-you-go (2026-12-29); the spike's old images are cleaned up after a day.
+- [x] **The skeleton** (history, "Session 3, first part"): `ken-jou-geld/functions/`, spoken of as My
+      Money, a token per person, `store.js` the only way to the data, and `queue`, `find`,
+      `read_note`, `save_note`, `note_gap`, `close_session`. Tests: `npm test` there. Not deployed.
+- [ ] The engine's tools: `briefing`, `summarise`, `review`, `save_rule`, `save_lens`,
+      `save_expected`. Lines go through `withCurrency(lines, currencyOf)` first. What each writes is
+      added to `WRITABLE` in `store.js`, with its cases. `queue` gains its question and the balance gaps.
+- [ ] `firebase.json` gains a functions entry (this also runs the rules workflow).
+- [ ] A deploy job beside `deploy-rules`, with its own least-privilege service account: copy
+      `engine.js` in, test, deploy. The function runs as a narrow account of its own too.
+- [ ] The secret `KJG_TOKENS` (`ken-jou-geld/functions/README.md`); an image cleanup policy for `africa-south1`.
+- [ ] After the deploy: every query on the real database (the emulator hides a missing index), a cold
+      start timed, and whether Claude asks before a write.
+- [ ] `AGENTS.md`: rule 1's exception, that this one folder has a `package.json`.
 
 ## Session 4 — The ritual and the other three loops
 
+- [ ] **First: each change of a note is its own document,** `knowledge/<slug>/changes/<id>` (why: history,
+      Session 3). A rule, its cases first; Export, Import and Delete all; `save_note` and `read_note`.
 - [ ] Notes: the knowledge documents, their dated changes, What matters now, What we learned.
 - [ ] `RITUAL.md`: the Claude Project's instructions (`SPEC.md` §9). No personal detail in it.
-- [ ] `close_session`, the weekly reflection, proposed note changes read back before any write.
-- [ ] `note_gap` and the gaps list on Notes (the fourth loop, `SPEC.md` §8).
+- [ ] The weekly reflection, and proposed note changes read back before any write.
+- [ ] The gaps list on Notes (the fourth loop, `SPEC.md` §8).
 - [ ] One small card on `briefing`, tried on the real phone in voice. If it does not show there,
       Today stays the glance page and the card is dropped.
 - [ ] A week of real mornings, then a handover note on what the session got wrong.
