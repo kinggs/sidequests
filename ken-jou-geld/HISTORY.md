@@ -837,3 +837,75 @@ of cards. The engine and the connector didn't change: no tool's text names eithe
 
 **Tested:** the engine proof has a part of its own for this, which works each figure out again from what is stored; the upload proof has the two
 currencies.
+
+## The first spoken session (2026-12-29)
+
+Kenny ran the first review by voice, on the phone, the afternoon the email feed went live. He brought
+back a handover the chat had written and the whole conversation. This entry is the orchestrating
+session's reading of both: counts and patterns only, nothing from a line or an email.
+
+**What worked, and must keep working:**
+- "My Money" was heard, and the review started from it with the briefing: what was new, each account,
+  what is not posted yet, what is available, the queue.
+- Kenny used a word of his own for a tag that exists. Claude used the existing tag and said so; Kenny
+  asked to be steered back each time, and that went into his note.
+- A meaning Kenny gave for a bank's short reference went into "How things are treated", in his own
+  store, and a gap in the tool went to the gaps: the two were kept apart once Claude explained it.
+- Kenny made a lens of his own, on trial, for things he wants to stop paying for. It is the first lens
+  that came from a session, not from the starters.
+- Claude said plainly what it had not done, and which match was its own guess.
+- Kenny: "That last session felt like there is something magic."
+
+**What got in the way** (the gaps as the session saved them, already in general words):
+1. data: a bank's notice that lists several payments was not matched to its posted lines, and its text
+   was cut off before the second payee. It was still in the queue a day after both lines had posted.
+2. tool: rules should be made by default and announced, with the chance to undo.
+3. tool: the app's own card could not be shown in the chat. (The connector that is live never had one;
+   the trial connector did. Claude drew a stand-in from the briefing, which Kenny liked.)
+4. tool: rules sort emails by sender but never a bank's own notices.
+5. data: a bank's email about a payment is only a notice, sorted and linked by hand. Kenny wants it
+   treated as a possible transaction and matched to its line when that posts.
+6. tool: noting a gap returns no id, so the session record cannot list its gaps and counts none.
+7. tool: queue items are settled one at a time, so a large backlog is impractical by voice.
+8. tool: nothing lists the tags and the lens each is in.
+9. data: the What lens holds no tags, so tags old and new sit in no lens.
+10. tool: a tag given in capitals is saved in lower case without saying so.
+11. tool: the close has no step that looks back for learnings: for the notes, for the tool, for rules.
+12. tool: learnings have no easy way back to where they belong. Kenny: "these feedback loops are not a
+    side effect of the system, they are the entire system. This is inherently a learning system about my
+    finances. So the learnings must flow."
+
+**What the conversation showed that the handover did not:**
+- Three items were settled, and Claude asked for a yes about ten times: before the rule, each gap, each
+  line of a note, the lens and the record. Kenny: "It also feels a little bit cumbersome every single time."
+- The session ran inside a Project whose pasted instructions were older than what the connector has
+  served since 0.9.0. Claude took the Project to be where its instructions live, and said two of the
+  changes were "an edit on your side". Kenny: "All those instructions should be stored somewhere else,
+  not in the project." They already are; the Project is what has to go.
+- Claude could not say where a gap ends up ("somewhere public", "as issues or as a file"). The ritual
+  never told it.
+- The record was saved after the fifth gap and could not be saved again, so seven gaps are in no record.
+  The chat wrote a handover by hand and could not read the gaps back to check it.
+- With the whole backlog waiting, the queue started at the newest item and went one by one. Nothing
+  offered the backlog in groups.
+- Replies in voice often came twice, a long one and then a short one.
+- Kenny, on carrying the handover across: "I have a squishy human context brain and I forget things.
+  Just make it easy for me, please."
+
+**Kenny's rulings, the same day** (`SPEC.md` §12):
+- What only adds is saved first and said after, with an undo. A question only before replacing or removing.
+- A notice is a possible transaction, kept out of totals. He keeps the larger question open: totals are
+  "currently a little bit prominent", and flows and states are not settled.
+- Claude may open a bank's email that lists several payments, in a session. "Ultimately, it'll be cool
+  if the script can maybe open the mail as well."
+- The app moves to a repository of its own, private for now, where a gap becomes an issue, also for
+  someone with no GitHub account: "Get it to grow up out of a sidequest."
+
+**Not checked:** the twelve gaps against the store. Nothing reads a gap back yet; Session 8 adds that,
+and the comparison follows it.
+
+**Also settled since the plan last said otherwise:** Session 7's open steps. The script is pasted and
+running, real notices arrive, and both accounts are named.
+
+**Moved here from the plan, to keep it in its budget:** saving a rule tries it on every line twice:
+0.25 s on the laptop for 3 600 lines and 80 rules.
