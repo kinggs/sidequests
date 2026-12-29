@@ -1,13 +1,61 @@
-// ken-jou-geld/engine.js — what sits on top of a raw line (SPEC.md §5 and §7).
+// ken-jou-geld/engine.js — everything that sits on top of the raw facts (SPEC.md §4 to §7).
 //
-// Pure, with tests; nothing here changes a line. Session 1 has tags by hand and the one built-in
-// lens. The rules and the other lenses join it in Session 2.
+// Pure: no imports, no page, no cloud, no clock. Nothing passed in is ever changed. The app and
+// the connector run this same file.
 //
-// An annotation is { of, tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag], note,
-// status: "new" | "auto" | "reviewed", statusBy, links, expected }. An item with none is new.
+//   addTag(ann, tag, lenses), dropTag(ann, tag)        // the person's decisions
+//   setTag(ann, tag, by, lenses)                       // the same for "rule:<id>" or "guess"
+//   kindOf(line, ann), totals(lines, annOf)            // the built-in lens; out and in
+//   matches(when, item, ann)                           // does a rule's `when` hold?
+//   annotate(item, ann, rules, lenses)                 // one item on arrival: its annotation
+//   rerun(items, annOf, rules, lenses)                 // over history: [{ id, ann }] that changed
+//   dryRun(rule, items, annOf, rules, lenses)          // { count, examples: [id] } before saving it
+//   lensTag(lens, ann), unsettled(lens, items, annOf)  // its one tag; items holding two or more
+//   totalsBy(lens, lines, annOf)                       // spending by a lens, with `none` yet
+//   standing(account, lines, balances)                 // what an account holds, or not known
+//   gaps(account, lines, balances)                     // balances its lines don't explain
+//   matchExpected(line, ann, expected)                 // ids of the expected items it looks like
+//
+// `annOf` is a function from an item's id to its annotation, or to nothing when it has none.
+//
+// Records, as SPEC.md §7 has them, each with its `id` (cloud.list gives it):
+//   line     { id, account, posted, cents, desc, n, merchant, card, bought, balance }, and `seq`,
+//            its place in the day from the oldest, where the parser gives one
+//   email    { id, gmailId, from, subject, date, cents }: having a gmailId is what makes it one
+//   balance  { id, account, on, cents, source: "upload" | "email" | "me" }
+//   ann      { of, tags: { <tag>: "me" | "rule:<id>" | "guess" }, not, note, status, statusBy, links,
+//            expected, expectedBy }
+//   lens     { id, tags, state }
+//   rule     { id, on: "line" | "email", when, then, enabled, order }
+//   when     { merchant, desc, from, subject: each { is | starts | has: text },
+//            cents: { min, max }, dir: "in" | "out", weekday: [0 to 6, Sunday 0],
+//            days: { from, to }, account, card, tag }
+//   then     { tags: [tag], review: true, expected: <id> }
+//   expected { id, when, account, cents: { min, max }, active }
+//
+// Where the spec was silent, and what this does:
+//   - Weekday and day of month are of the day it happened: `bought`, else `posted`, else an
+//     email's `date`. Days that run backwards (25 to 3) go over the month's end.
+//   - `cents` in a condition is a size, never negative ("between R 100 and R 200"); `dir` says which way.
+//   - A rule that says nothing (an empty `when`), or something this file doesn't know, matches
+//     nothing. The other way round, one slip would tag every line there is.
+//   - `when.tag` sees the person's tags, rules' tags and the kind, but not guesses. Otherwise a rule
+//     could turn a guess into a certainty, and one that replaced its own guess would undo itself
+//     on the next rerun.
+//   - Two rules giving the same tag: the first keeps the credit.
+//   - A guess does not change an item's kind: §5 says only a rule or the person does.
+//   - A lens on trial excludes like a kept one; a retired one excludes nothing.
+//   - `expectedBy` is new, and there only when a link was made ("me" or "rule:<id>"): without it a
+//     rerun can't tell a rule's link from the person's. A link with none is taken as the person's.
+//   - Status "new" with statusBy "me" is the person putting it back in the queue: rules leave it.
+//   - A balance is as at the end of its day, unless the account held that amount during the day.
+//   - The bank's balance (a line's own, or an upload's) is the one that counts. An email's or a
+//     typed one is compared with it, and stands only while the bank has given none.
+
+// ---- tags and lenses (§5) ----
 
 // Kind decides what counts in a total, so it always has an answer: a tag, or else the sign.
-export const KIND = { id: "kind", name: "Kind", tags: ["spending", "income", "transfer", "refund"], builtin: true };
+export const KIND = { id: "kind", name: "Kind", tags: ["spending", "income", "transfer", "refund"], builtin: true, state: "kept" };
 export const LENSES = [KIND];
 
 export const blank = (of = "line") => ({ of, tags: {}, not: [], note: "", status: "new", statusBy: "", links: [], expected: null });
@@ -16,21 +64,39 @@ export const isNew = ann => !ann || ann.status === "new";
 // A tag as it is stored: small letters, single spaces, no character Firestore reads as a path.
 export const tagName = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}&' -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 30).trim();
 
-// Set by hand: it replaces any other tag of the same lens, and lifts an earlier refusal.
-export function addTag(ann, tag, lenses = LENSES){
-  const rivals = lenses.filter(l => l.tags.includes(tag)).flatMap(l => l.tags);
-  const tags = Object.fromEntries(Object.entries(ann.tags).filter(([t]) => !rivals.includes(t)));
-  return { ...ann, tags: { ...tags, [tag]: "me" }, not: ann.not.filter(t => t !== tag) };
+const typeOf = item => item.gmailId ? "email" : "line";
+const whole = (item, ann) => ({ ...blank(typeOf(item)), ...ann });
+const isRule = by => String(by).startsWith("rule:");
+const rank = by => by === "me" ? 3 : isRule(by) ? 2 : 1;
+const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+// The lenses that exclude: whatever is not retired, and always kind.
+const inForce = lenses => [...lenses.filter(l => l.id !== KIND.id && l.state !== "retired"), KIND];
+
+// One tag, set by "me", "rule:<id>" or "guess". It replaces any other tag of the same lens, unless
+// the item refused it or holds something stronger there: then the annotation comes back as it was.
+export function setTag(ann, tag, by, lenses = LENSES){
+  const mine = by === "me", rivals = new Set(inForce(lenses).filter(l => l.tags.includes(tag)).flatMap(l => l.tags));
+  rivals.delete(tag);
+  if (!mine){
+    if (ann.not.includes(tag)) return ann;
+    if (Object.hasOwn(ann.tags, tag) && rank(ann.tags[tag]) >= rank(by)) return ann;
+    if (Object.entries(ann.tags).some(([t, b]) => rivals.has(t) && rank(b) > rank(by))) return ann;
+  }
+  const tags = Object.fromEntries(Object.entries(ann.tags).filter(([t]) => !rivals.has(t)));
+  return { ...ann, tags: { ...tags, [tag]: by }, not: ann.not.filter(t => t !== tag) };
 }
+// Set by hand: it always lands, and lifts an earlier refusal.
+export const addTag = (ann, tag, lenses = LENSES) => setTag(ann, tag, "me", lenses);
 // Taken off by hand: it stays off, so the item remembers the refusal.
 export function dropTag(ann, tag){
   const { [tag]: gone, ...tags } = ann.tags;
   return { ...ann, tags, not: ann.not.includes(tag) ? ann.not : [...ann.not, tag] };
 }
 
-// The item's kind and who says so: a tag's provenance, or "sign" when nobody has.
+// The item's kind and who says so: "me", a rule, or "sign" when neither has.
 export function kindOf(line, ann){
-  const tag = ann && KIND.tags.find(t => t in ann.tags);
+  const held = ann ? KIND.tags.filter(t => Object.hasOwn(ann.tags, t) && rank(ann.tags[t]) > 1) : [];
+  const tag = held.sort((a, b) => rank(ann.tags[b]) - rank(ann.tags[a]))[0];
   return tag ? { tag, by: ann.tags[tag] } : { tag: line.cents < 0 ? "spending" : "income", by: "sign" };
 }
 
@@ -44,3 +110,205 @@ export function totals(lines, annOf){
   }
   return { out: out || 0, in: into };
 }
+
+const tagsIn = (lens, ann) => ann ? lens.tags.filter(t => Object.hasOwn(ann.tags, t)) : [];
+
+// The one tag an item has from a lens, and who says so. Where two still sit together the stronger
+// one is it; two as strong as each other are no answer yet.
+export function lensTag(lens, ann){
+  const held = tagsIn(lens, ann).sort((a, b) => rank(ann.tags[b]) - rank(ann.tags[a]));
+  if (!held.length || held.length > 1 && rank(ann.tags[held[0]]) === rank(ann.tags[held[1]])) return null;
+  return { tag: held[0], by: ann.tags[held[0]] };
+}
+
+// What must be settled before a lens is saved: the items already holding two or more of its tags.
+export const unsettled = (lens, items, annOf) =>
+  items.map(i => ({ id: i.id, tags: tagsIn(lens, annOf(i.id)) })).filter(i => i.tags.length > 1);
+
+// Spending by a lens: a row for each of its tags, in its order, and `none` for the rest, so that the
+// rows and `none` always add up to `cents`. `guessed` is the part of a row that rests on guesses.
+export function totalsBy(lens, lines, annOf){
+  const rows = lens.tags.map(tag => ({ tag, cents: 0, count: 0, guessed: 0 })), none = { cents: 0, count: 0 };
+  let cents = 0;
+  for (const l of lines){
+    const ann = annOf(l.id), kind = kindOf(l, ann);
+    if (typeOf(l) !== "line" || kind.tag !== "spending") continue;
+    const has = lens.id === KIND.id ? kind : lensTag(lens, ann), row = has ? rows.find(r => r.tag === has.tag) : none;
+    row.cents += l.cents; row.count++; cents += l.cents;
+    if (has && has.by === "guess") row.guessed += l.cents;
+  }
+  return { rows, none, cents };
+}
+
+// ---- rules (§4) ----
+
+const tidy = s => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+const given = o => Object.entries(o || {}).filter(([, v]) => v !== null && v !== undefined);
+const TEXT = { is: (s, t) => s === t, starts: (s, t) => s.startsWith(t), has: (s, t) => s.includes(t) };
+function says(cond, value){
+  const asked = given(cond), s = tidy(value);
+  return asked.length > 0 && asked.every(([op, t]) => Object.hasOwn(TEXT, op) && tidy(t) !== "" && TEXT[op](s, tidy(t)));
+}
+function sized({ min, max }, cents){
+  if (!Number.isFinite(cents) || (min ?? max ?? -1) < 0 || (max ?? 0) < 0) return false;
+  const size = Math.abs(cents);
+  return size >= (min ?? 0) && size <= (max ?? Infinity);
+}
+
+const happened = item => item.bought || item.posted || item.date || "";
+const dayOfMonth = date => Number(date.slice(8, 10));
+// UTC on both sides, so the phone's own time zone never moves a date.
+const weekdayOf = date => new Date(date.slice(0, 10) + "T00:00:00Z").getUTCDay();
+const within = ({ from, to }, day) => from <= to ? day >= from && day <= to : day >= from || day <= to;
+
+const CONDITIONS = {
+  merchant: (c, i) => says(c, i.merchant),
+  desc: (c, i) => says(c, i.desc),
+  from: (c, i) => says(c, i.from),
+  subject: (c, i) => says(c, i.subject),
+  cents: (c, i) => sized(c, i.cents),
+  dir: (c, i) => c === "out" ? i.cents < 0 : c === "in" && i.cents > 0,
+  weekday: (c, i) => [].concat(c).includes(weekdayOf(happened(i))),
+  days: (c, i) => happened(i) !== "" && within(c, dayOfMonth(happened(i))),
+  account: (c, i) => c === i.account,
+  card: (c, i) => tidy(c) !== "" && tidy(c) === tidy(i.card),
+  tag: (c, i, ann) => Boolean(ann) && Object.hasOwn(ann.tags, c) && rank(ann.tags[c]) > 1
+    || typeOf(i) === "line" && kindOf(i, ann).tag === c
+};
+export function matches(when, item, ann){
+  const asked = given(when);
+  return asked.length > 0 && asked.every(([k, c]) => Object.hasOwn(CONDITIONS, k) && CONDITIONS[k](c, item, ann));
+}
+
+const inOrder = rules => [...rules].sort((a, b) => cmp(a.order ?? Infinity, b.order ?? Infinity) || cmp(a.id, b.id));
+
+function apply(rule, ann, lenses){
+  const by = "rule:" + rule.id, then = rule.then || {};
+  let out = ann;
+  for (const tag of then.tags || []) out = setTag(out, tag, by, lenses);
+  if (then.review && out.status === "new" && out.statusBy !== "me") out = { ...out, status: "auto", statusBy: by };
+  const linkedByHand = out.expectedBy === "me" || out.expected && !isRule(out.expectedBy);
+  if (then.expected && !linkedByHand) out = { ...out, expected: then.expected, expectedBy: by };
+  return out;
+}
+
+// One item on arrival. Each rule sees what the rules before it did.
+export function annotate(item, ann, rules, lenses = LENSES){
+  let out = whole(item, ann);
+  for (const r of inOrder(rules))
+    if (r.enabled !== false && (r.on || "line") === typeOf(item) && matches(r.when, item, out)) out = apply(r, out, lenses);
+  return out;
+}
+
+// An annotation with everything any rule did taken off it.
+function withoutRules(ann){
+  const out = { ...ann, tags: Object.fromEntries(Object.entries(ann.tags).filter(([, by]) => !isRule(by))) };
+  if (out.status === "auto") Object.assign(out, { status: "new", statusBy: "" });
+  if (isRule(out.expectedBy)){ out.expected = null; delete out.expectedBy; }   // out is a copy
+  return out;
+}
+const afresh = (item, ann, rules, lenses) => annotate(item, withoutRules(whole(item, ann)), rules, lenses);
+
+const sorted = o => Object.fromEntries(Object.entries(o).sort(([a], [b]) => cmp(a, b)));
+const print = ann => JSON.stringify(sorted({ ...ann, tags: sorted(ann.tags) }));
+
+// Over history: what any rule did before goes, and today's rules run afresh. Only the annotations
+// that come out different are returned, so only they need writing.
+export function rerun(items, annOf, rules, lenses = LENSES){
+  return items.map(i => ({ id: i.id, was: whole(i, annOf(i.id)), ann: afresh(i, annOf(i.id), rules, lenses) }))
+    .filter(x => print(x.was) !== print(x.ann)).map(({ id, ann }) => ({ id, ann }));
+}
+
+// What a new or changed rule would do on its own account: a rerun with it against a rerun without
+// it. Another rule getting the credit for the same result is not a change. A rule with no `order`
+// runs last. To see what deleting one would do, pass it with `enabled: false`.
+export function dryRun(rule, items, annOf, rules, lenses = LENSES){
+  const draft = { ...rule, id: rule.id || "new" }, next = [...rules.filter(r => r.id !== draft.id), draft];
+  const anyRule = by => isRule(by) ? "rule" : by;
+  const seen = ann => print({ ...ann, statusBy: anyRule(ann.statusBy), expectedBy: anyRule(ann.expectedBy),
+    tags: Object.fromEntries(Object.entries(ann.tags).map(([t, by]) => [t, anyRule(by)])) });
+  const hit = items.filter(i => seen(afresh(i, annOf(i.id), rules, lenses)) !== seen(afresh(i, annOf(i.id), next, lenses)));
+  const newest = [...hit].sort((a, b) => cmp(b.posted || b.date, a.posted || a.date) || cmp(a.id, b.id));
+  return { count: hit.length, examples: newest.slice(0, 3).map(i => i.id) };
+}
+
+// ---- expected items (§6) ----
+
+// The expected items a line looks like: its `when`, its account and its amount. Not its days: a debit
+// order that goes off late is still that debit order. More than one is a question for the queue.
+export const matchExpected = (line, ann, expected) => expected.filter(e => e.active !== false
+  && (!e.account || e.account === line.account)
+  && (!given(e.cents).length || sized(e.cents, line.cents))
+  && matches(e.when, line, ann)).map(e => e.id);
+
+// ---- flows and state (§7) ----
+
+// One day's lines as steps, oldest first: { id, on, cents, count, balance }. With `seq` each line is
+// a step. Without it the balances give the order: where they form one chain, the day is one step
+// ending on the chain's end; where they don't, the day's money still counts but its balances
+// can't be placed, so it has none.
+function daySteps(day){
+  if (day.length === 1 || day.every(l => Number.isFinite(l.seq)))
+    return [...day].sort((a, b) => a.seq - b.seq).map(l => ({ id: l.id, on: l.posted, cents: l.cents, count: 1, balance: l.balance ?? null }));
+  const step = { id: day[0].id, on: day[0].posted, cents: day.reduce((s, l) => s + l.cents, 0), count: day.length, balance: null };
+  if (day.some(l => l.balance === null || l.balance === undefined)) return [step];
+  // A balance reached once more than it is left is where the day ends.
+  const ends = new Map(), add = (b, n) => ends.set(b, (ends.get(b) || 0) + n);
+  for (const l of day){ add(l.balance, 1); add(l.balance - l.cents, -1); }
+  const odd = [...ends].filter(([, n]) => n);
+  const reached = new Set([day[0].balance]);
+  for (let grew = true; grew;){
+    grew = false;
+    for (const l of day){
+      const a = l.balance, b = l.balance - l.cents;
+      if (reached.has(a) !== reached.has(b)){ reached.add(a).add(b); grew = true; }
+    }
+  }
+  if (reached.size !== ends.size) return [step];                      // in pieces: something is missing
+  if (ends.size === 1) return [{ ...step, balance: day[0].balance }];   // only lines of nothing
+  if (odd.length !== 2 || odd.some(([, n]) => Math.abs(n) !== 1)) return [step];
+  const [end] = odd.find(([, n]) => n === 1);
+  return [{ ...step, id: day.find(l => l.balance === end).id, balance: end }];
+}
+
+// Walk an account's facts from the oldest: each line moves the balance, each balance is held against
+// where the walk has got to. Returns where it ends and every difference on the way.
+function walk(account, lines, balances){
+  const days = new Map(), dayOf = on => days.get(on) || days.set(on, { lines: [], said: [] }).get(on);
+  for (const l of lines) if (l.account === account) dayOf(l.posted).lines.push(l);
+  for (const b of balances) if (b.account === account) dayOf(b.on).said.push(b);
+  // `run` is the balance so far, null until something gives one; `rest` is the balance it rests on.
+  let run = null, rest = null, last = null, after = 0;
+  const found = [];
+  const hold = (fact, source) => {
+    const bank = source === "upload", differs = run !== null && fact.balance !== run;
+    if (differs) found.push({ account, from: last.on, to: fact.on, cents: fact.balance - run, after: last.id, before: fact.id, source });
+    if (bank || !rest || rest.source !== "upload"){ run = fact.balance; rest = { on: fact.on, source, id: fact.id }; last = fact; after = 0; }
+  };
+  for (const [, day] of [...days].sort(([a], [b]) => cmp(a, b))){
+    const held = new Set(day.lines.filter(l => Number.isFinite(l.balance)).flatMap(l => [l.balance, l.balance - l.cents]));
+    if (run !== null) held.add(run);
+    for (const s of day.lines.length ? daySteps(day.lines) : []){
+      if (run !== null){ run += s.cents; after += s.count; }
+      if (s.balance !== null) hold(s, "upload");
+      if (run !== null){ held.add(run); last = s; }
+    }
+    // The bank's first, so an email or a typed balance is held against it and not the reverse.
+    const said = day.said.sort((a, b) => cmp(a.source !== "upload", b.source !== "upload") || cmp(a.id, b.id));
+    for (const b of said) if (run === null || b.cents === run || !held.has(b.cents)) hold({ id: b.id, on: b.on, balance: b.cents }, b.source);
+  }
+  return { run, rest, after, found };
+}
+
+// What an account holds: { known: true, cents, on, source, id, after }, where `on`, `source` and `id`
+// are of the balance it rests on and `after` counts the lines added since. With no balance at all
+// it is { known: false }: a sum of lines is not a balance.
+export function standing(account, lines, balances){
+  const { run, rest, after } = walk(account, lines, balances);
+  return rest ? { known: true, cents: run, ...rest, after } : { known: false };
+}
+
+// Balances that don't follow from the one before and the lines between: { account, from, to, cents,
+// after, before, source }. `cents` is what nobody can explain, negative when money went missing;
+// `after` and `before` are the ids either side; `source` is who gave the later balance.
+export const gaps = (account, lines, balances) => walk(account, lines, balances).found;

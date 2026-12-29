@@ -1,39 +1,351 @@
+// Tests for ken-jou-geld/engine.js. Run from the repo root:  node --test
+//
+// Everything here is invented: no real merchant, amount or statement. Expected numbers are worked by
+// hand, not computed with the code under test.
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KIND, addTag, blank, dropTag, isNew, kindOf, tagName, totals } from "./engine.js";
+import * as E from "./engine.js";
 
-test("an item with no annotation is new, and so is a tagged one nobody has reviewed", () => {
-  assert.ok(isNew(undefined)); assert.ok(isNew(addTag(blank(), "groceries")));
-  assert.ok(!isNew({ ...blank(), status: "reviewed" })); assert.ok(!isNew({ ...blank(), status: "auto" }));
+const line = (id, over = {}) => ({ id, account: "a1", posted: "2031-05-14", cents: -1000, desc: "Moonbeam  Bakery 77",
+  n: 1, shape: "other", merchant: "", card: "", bought: null, balance: null, bankId: "", ...over });
+const email = (id, over = {}) => ({ id, gmailId: "g" + id, from: "bills@lantern.example", subject: "Your May bill", date: "2031-05-14", cents: 5000, ...over });
+const ann = (over = {}) => ({ ...E.blank(), ...over });
+const rule = (id, when, then, over = {}) => ({ id, name: id, on: "line", when, then, enabled: true, order: 1, ...over });
+const annOf = (map = {}) => id => map[id];
+// Freezes all the way down, so a change to anything passed in throws.
+const freeze = o => { if (o && typeof o === "object"){ Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
+const who = { id: "who", tags: ["me-only", "shared"], state: "trial" };
+const what = { id: "what", tags: ["bread", "fuel", "fun"], state: "kept" };
+const lenses = [what, who];
+const moon = { desc: { has: "moonbeam" } };
+
+// ---- tags and lenses ----
+
+test("any number of tags, but one from a lens; setting one replaces the other", () => {
+  let a = E.addTag(E.addTag(E.addTag(E.blank(), "away", lenses), "bread", lenses), "shared", lenses);
+  a = E.addTag(a, "fuel", lenses);
+  assert.deepEqual(a.tags, { away: "me", shared: "me", fuel: "me" });
+  assert.deepEqual(E.addTag(E.addTag(E.blank(), "transfer"), "refund").tags, { refund: "me" });
 });
-test("any number of tags, but one from a lens", () => {
-  let a = addTag(addTag(addTag(blank(), "groceries"), "away"), "transfer");
-  a = addTag(a, "refund");
-  assert.deepEqual(a.tags, { groceries: "me", away: "me", refund: "me" });
-  const who = { id: "who", tags: ["him", "her"] };
-  assert.deepEqual(addTag(addTag(blank(), "him", [KIND, who]), "her", [KIND, who]).tags, { her: "me" });
+
+test("precedence, the same tag: me beats a rule, a rule beats a guess", () => {
+  const set = (held, by) => E.setTag(ann({ tags: { bread: held } }), "bread", by, lenses).tags.bread;
+  assert.equal(set("guess", "rule:r"), "rule:r");
+  assert.equal(set("guess", "me"), "me");
+  assert.equal(set("rule:r", "me"), "me");
+  assert.equal(set("rule:r", "guess"), "rule:r");
+  assert.equal(set("me", "rule:r"), "me");
+  assert.equal(set("me", "guess"), "me");
+  assert.equal(set("rule:q", "rule:r"), "rule:q");
 });
-test("a tag taken off stays off until it is put back by hand, and the original is untouched", () => {
-  const a = { ...blank(), tags: { groceries: "rule:r1" } }, b = dropTag(a, "groceries");
-  assert.deepEqual(b.tags, {}); assert.deepEqual(b.not, ["groceries"]);
-  assert.deepEqual(dropTag(b, "groceries").not, ["groceries"]);
-  assert.deepEqual(addTag(b, "groceries").not, []);
-  assert.deepEqual(a.tags, { groceries: "rule:r1" });
+
+test("precedence, two tags of one lens", () => {
+  const set = (held, by) => E.setTag(ann({ tags: { bread: held } }), "fuel", by, lenses).tags;
+  assert.deepEqual(set("guess", "guess"), { fuel: "guess" });
+  assert.deepEqual(set("guess", "rule:r"), { fuel: "rule:r" });
+  assert.deepEqual(set("guess", "me"), { fuel: "me" });
+  assert.deepEqual(set("rule:q", "guess"), { bread: "rule:q" });
+  assert.deepEqual(set("rule:q", "rule:r"), { fuel: "rule:r" });
+  assert.deepEqual(set("rule:q", "me"), { fuel: "me" });
+  assert.deepEqual(set("me", "guess"), { bread: "me" });
+  assert.deepEqual(set("me", "rule:r"), { bread: "me" });
+  assert.deepEqual(set("me", "me"), { fuel: "me" });
 });
-test("kind comes from the sign until somebody says otherwise", () => {
-  assert.deepEqual(kindOf({ cents: -1 }), { tag: "spending", by: "sign" });
-  assert.deepEqual(kindOf({ cents: 1 }, blank()), { tag: "income", by: "sign" });
-  assert.deepEqual(kindOf({ cents: 1 }, addTag(blank(), "refund")), { tag: "refund", by: "me" });
+
+test("a refused tag comes back by hand and no other way", () => {
+  const a = E.dropTag(ann({ tags: { bread: "rule:r" } }), "bread");
+  assert.deepEqual(a.tags, {}); assert.deepEqual(a.not, ["bread"]);
+  assert.deepEqual(E.dropTag(a, "bread").not, ["bread"]);
+  assert.deepEqual(E.setTag(a, "bread", "rule:r", lenses), a);
+  assert.deepEqual(E.setTag(a, "bread", "guess", lenses), a);
+  const back = E.addTag(a, "bread", lenses);
+  assert.deepEqual(back.tags, { bread: "me" }); assert.deepEqual(back.not, []);
 });
+
+test("a trial lens excludes like a kept one, a retired one doesn't, and kind always does", () => {
+  const held = ann({ tags: { bread: "me" } }), as = state => E.addTag(held, "fuel", [{ ...what, state }]).tags;
+  assert.deepEqual(as("trial"), { fuel: "me" });
+  assert.deepEqual(as("kept"), { fuel: "me" });
+  assert.deepEqual(as("retired"), { bread: "me", fuel: "me" });
+  assert.deepEqual(E.addTag(ann({ tags: { transfer: "me" } }), "refund", []).tags, { refund: "me" });
+});
+
+test("a tag in two lenses must be free in both", () => {
+  const two = [what, { id: "x", tags: ["fuel", "car"], state: "kept" }];
+  assert.deepEqual(E.setTag(ann({ tags: { bread: "guess", car: "me" } }), "fuel", "rule:r", two).tags, { bread: "guess", car: "me" });
+  assert.deepEqual(E.setTag(ann({ tags: { bread: "guess", car: "guess" } }), "fuel", "rule:r", two).tags, { fuel: "rule:r" });
+});
+
+test("kind is the sign until a rule or the person says; a guess doesn't", () => {
+  assert.deepEqual(E.kindOf({ cents: -1 }), { tag: "spending", by: "sign" });
+  assert.deepEqual(E.kindOf({ cents: 1 }, E.blank()), { tag: "income", by: "sign" });
+  assert.deepEqual(E.kindOf({ cents: -1 }, ann({ tags: { transfer: "rule:r" } })), { tag: "transfer", by: "rule:r" });
+  assert.deepEqual(E.kindOf({ cents: 1 }, ann({ tags: { refund: "me" } })), { tag: "refund", by: "me" });
+  assert.deepEqual(E.kindOf({ cents: -1 }, ann({ tags: { transfer: "guess" } })), { tag: "spending", by: "sign" });
+});
+
 test("totals leave transfers out, and a refund comes off what went out", () => {
-  const lines = [["a", -1000], ["b", -5000], ["c", 300], ["d", 9000]].map(([id, cents]) => ({ id, cents }));
-  const anns = { b: addTag(blank(), "transfer"), c: addTag(blank(), "refund") };
-  assert.deepEqual(totals(lines, id => anns[id]), { out: 700, in: 9000 });
-  assert.deepEqual(totals([], () => null), { out: 0, in: 0 });
+  const lines = [line("a", { cents: -1000 }), line("b", { cents: -5000 }), line("c", { cents: 300 }), line("d", { cents: 9000 })];
+  const at = annOf({ b: ann({ tags: { transfer: "me" } }), c: ann({ tags: { refund: "me" } }) });
+  assert.deepEqual(E.totals(lines, at), { out: 700, in: 9000 });
+  assert.deepEqual(E.totals([], annOf()), { out: 0, in: 0 });
 });
-test("a tag's name is tidied to something a Firestore field can hold", () => {
-  assert.equal(tagName("  Eating   OUT "), "eating out");
-  assert.equal(tagName("a.b/c[d]*`e`"), "a b c d e");
-  assert.equal(tagName("__x__"), "x"); assert.equal(tagName("café & co"), "café & co"); assert.equal(tagName("..."), "");
-  assert.equal(tagName("x".repeat(60)).length, 30);
+
+test("new until reviewed, and a tag's name is tidied for Firestore", () => {
+  assert.ok(E.isNew(undefined)); assert.ok(E.isNew(E.blank())); assert.ok(!E.isNew(ann({ status: "auto" })));
+  assert.equal(E.tagName("  Eating   OUT "), "eating out"); assert.equal(E.tagName("a.b/c[d]*`e`"), "a b c d e");
+  assert.equal(E.tagName("__x__"), "x"); assert.equal(E.tagName("café & co"), "café & co"); assert.equal(E.tagName("..."), "");
+  assert.equal(E.tagName("x".repeat(60)).length, 30);
+});
+
+test("a lens conflict: the items to settle, and which tag counts meanwhile", () => {
+  const at = annOf({ a: ann({ tags: { bread: "me", fun: "me" } }), b: ann({ tags: { bread: "me", away: "me" } }), c: ann({ tags: { fuel: "guess", fun: "rule:r" } }) });
+  const items = [line("a"), line("b"), line("c"), line("d")];
+  assert.deepEqual(E.unsettled(what, items, at), [{ id: "a", tags: ["bread", "fun"] }, { id: "c", tags: ["fuel", "fun"] }]);
+  assert.equal(E.lensTag(what, at("a")), null);
+  assert.deepEqual(E.lensTag(what, at("c")), { tag: "fun", by: "rule:r" });
+  assert.equal(E.lensTag(what, undefined), null);
+});
+
+test("spending by a lens adds up, with none yet, and says how much is a guess", () => {
+  const lines = [line("a", { cents: -100 }), line("b", { cents: -200 }), line("c", { cents: -400 }), line("d", { cents: -800 }),
+    line("e", { cents: 1600 }), line("f", { cents: -3200 }), line("g", { cents: -6400 })];
+  const at = annOf({ a: ann({ tags: { bread: "me" } }), b: ann({ tags: { bread: "guess" } }), c: ann({ tags: { fuel: "rule:r" } }),
+    e: ann({ tags: { bread: "me" } }), f: ann({ tags: { fuel: "me", transfer: "me" } }), g: ann({ tags: { bread: "me", fuel: "me" } }) });
+  const t = E.totalsBy(what, [...lines, email("m")], at);
+  assert.deepEqual(t.rows, [{ tag: "bread", cents: -300, count: 2, guessed: -200 }, { tag: "fuel", cents: -400, count: 1, guessed: 0 }, { tag: "fun", cents: 0, count: 0, guessed: 0 }]);
+  assert.deepEqual(t.none, { cents: -7200, count: 2 });   // d has none, g has two that nobody settled
+  assert.equal(t.cents, -7900);
+  assert.equal(E.totalsBy(E.KIND, lines, at).rows[0].cents, -7900);
+});
+
+// ---- when ----
+
+test("text: is, starts and has, whatever the case and the spacing, and never a pattern", () => {
+  const l = line("a", { desc: "  Moonbeam   BAKERY 77 ", merchant: "Moonbeam Bakery" });
+  for (const [when, want] of [
+    [{ desc: { is: "moonbeam bakery 77" } }, true], [{ desc: { is: "moonbeam" } }, false],
+    [{ desc: { starts: "MOONBEAM  b" } }, true], [{ desc: { starts: "bakery" } }, false],
+    [{ desc: { has: "bakery 7" } }, true], [{ desc: { has: "moon.*77" } }, false],
+    [{ merchant: { is: "moonbeam bakery" } }, true], [{ merchant: { has: "77" } }, false]
+  ]) assert.equal(E.matches(when, l), want, JSON.stringify(when));
+});
+
+test("a rule that says nothing, or something unknown, matches nothing", () => {
+  for (const when of [{}, null, undefined, { desc: null }, { desc: {} }, { desc: { has: " " } }, { desc: { like: "moon" } },
+    { desc: { has: "moon" }, colour: "blue" }, { cents: {} }, { cents: { min: -2000, max: -500 } }, { dir: "sideways" }])
+    assert.equal(E.matches(when, line("a")), false, JSON.stringify(when));
+});
+
+test("amount is a size, both ends included, and dir says which way", () => {
+  const l = line("a", { cents: -1000 });
+  assert.ok(E.matches({ cents: { min: 1000, max: 1000 } }, l));
+  assert.ok(E.matches({ cents: { min: 500 } }, l)); assert.ok(!E.matches({ cents: { max: 999 } }, l));
+  assert.ok(E.matches({ dir: "out" }, l)); assert.ok(!E.matches({ dir: "in" }, l));
+  assert.ok(E.matches({ cents: { max: 1000 }, dir: "in" }, line("b", { cents: 1000 })));
+});
+
+test("weekday and day of month are of the day it was bought, else posted", () => {
+  // 14 May 2031 is a Wednesday: 1 January 2031 is one too, and 133 days later is 19 whole weeks.
+  assert.ok(E.matches({ weekday: [3] }, line("a"))); assert.ok(!E.matches({ weekday: [1, 2] }, line("a")));
+  const card = line("b", { bought: "2031-05-11" });
+  assert.ok(E.matches({ weekday: [0] }, card)); assert.ok(!E.matches({ weekday: [3] }, card));
+  assert.ok(E.matches({ days: { from: 11, to: 11 } }, card)); assert.ok(!E.matches({ days: { from: 14, to: 14 } }, card));
+  assert.ok(E.matches({ weekday: [4] }, line("c", { posted: "2028-02-29", bought: null })) === false);   // a Tuesday
+  assert.ok(E.matches({ weekday: [2] }, line("c", { posted: "2028-02-29" })));
+});
+
+test("days that run backwards go over the end of the month", () => {
+  const on = d => E.matches({ days: { from: 25, to: 3 } }, line("a", { posted: "2031-05-" + d }));
+  assert.deepEqual(["24", "25", "31", "01", "03", "04"].map(on), [false, true, true, true, true, false]);
+});
+
+test("account, card, and every condition must hold", () => {
+  const l = line("a", { card: "4321" });
+  assert.ok(E.matches({ account: "a1", card: "4321", ...moon }, l));
+  assert.ok(!E.matches({ account: "a2", card: "4321", ...moon }, l)); assert.ok(!E.matches({ card: "9999" }, l));
+});
+
+test("a tag it already has: the person's, a rule's or the kind, never a guess", () => {
+  const has = (t, by) => E.matches({ tag: t }, line("a"), ann({ tags: { [t]: by } }));
+  assert.ok(has("away", "me")); assert.ok(has("away", "rule:r")); assert.ok(!has("away", "guess"));
+  assert.ok(E.matches({ tag: "spending" }, line("a"))); assert.ok(!E.matches({ tag: "income" }, line("a")));
+  assert.ok(!E.matches({ tag: "constructor" }, line("a"), E.blank()));
+});
+
+test("an email: sender and subject, by rules that say they are for email", () => {
+  const e = email("m"), r = rule("r", { from: { has: "lantern" }, subject: { starts: "your" } }, { tags: ["bill"] }, { on: "email" });
+  const a = E.annotate(e, undefined, [r, rule("q", { cents: { min: 1 } }, { tags: ["wrong"] })]);
+  assert.deepEqual(a.tags, { bill: "rule:r" }); assert.equal(a.of, "email");
+  assert.ok(!E.matches({ from: { has: "lantern" } }, line("a")));
+  assert.ok(!E.matches({ tag: "income" }, e));
+});
+
+// ---- annotate and rerun ----
+
+test("on arrival: tags, reviewed and a link, and nothing passed in is changed", () => {
+  const l = freeze(line("a")), rules = freeze([rule("r", moon, { tags: ["bread", "away"], review: true, expected: "e1" })]);
+  const a = E.annotate(l, undefined, rules, freeze(lenses));
+  assert.deepEqual(a, ann({ tags: { bread: "rule:r", away: "rule:r" }, status: "auto", statusBy: "rule:r", expected: "e1", expectedBy: "rule:r" }));
+  const mine = freeze(ann({ tags: { fuel: "guess" }, not: ["away"], links: ["m"] }));
+  assert.deepEqual(E.annotate(l, mine, rules, lenses).tags, { bread: "rule:r" });
+  assert.deepEqual(E.rerun([l], () => mine, rules, lenses).length, 1);
+  assert.equal(E.dryRun(rules[0], [l], () => mine, freeze([]), lenses).count, 1);
+});
+
+test("rules run in order, a later one wins within a lens, and each sees the ones before", () => {
+  const rules = [rule("late", moon, { tags: ["fuel"] }, { order: 2 }), rule("early", moon, { tags: ["bread"] }, { order: 1 }),
+    rule("last", { tag: "fuel" }, { tags: ["away"] }, { order: 3 }), rule("gone", { tag: "bread" }, { tags: ["never"] }, { order: 4 })];
+  assert.deepEqual(E.annotate(line("a"), undefined, rules, lenses).tags, { fuel: "rule:late", away: "rule:last" });
+});
+
+test("a rule that is switched off does nothing", () => {
+  assert.deepEqual(E.annotate(line("a"), undefined, [rule("r", moon, { tags: ["bread"], review: true }, { enabled: false })], lenses), E.blank());
+});
+
+test("a review by hand stays, and so does putting it back in the queue", () => {
+  const r = [rule("r", moon, { review: true })], status = a => { const x = E.annotate(line("a"), a, r); return [x.status, x.statusBy]; };
+  assert.deepEqual(status(undefined), ["auto", "rule:r"]);
+  assert.deepEqual(status(ann({ status: "reviewed", statusBy: "me" })), ["reviewed", "me"]);
+  assert.deepEqual(status(ann({ status: "new", statusBy: "me" })), ["new", "me"]);
+});
+
+test("a rerun cleans up after a deleted rule and keeps everything of the person's", () => {
+  const mine = ann({ tags: { bread: "rule:gone", away: "me", shared: "guess" }, not: ["fun"], note: "ask about this", links: ["m"],
+    status: "auto", statusBy: "rule:gone", expected: "e1", expectedBy: "rule:gone" });
+  const [{ id, ann: a }] = E.rerun([line("a")], annOf({ a: mine }), [], lenses);
+  assert.equal(id, "a");
+  assert.deepEqual(a, ann({ tags: { away: "me", shared: "guess" }, not: ["fun"], note: "ask about this", links: ["m"] }));
+  const seen = ann({ tags: { bread: "rule:gone" }, status: "reviewed", statusBy: "me", expected: "e2", expectedBy: "me" });
+  assert.deepEqual(E.rerun([line("a")], annOf({ a: seen }), [], lenses)[0].ann, { ...seen, tags: {} });
+});
+
+test("a refused tag survives a rerun, and the person's tag is not replaced by one", () => {
+  const rules = [rule("r", moon, { tags: ["bread"] })];
+  const at = annOf({ a: E.dropTag(ann({ tags: { bread: "rule:r" } }), "bread"), b: ann({ tags: { fuel: "me" } }), c: ann({ tags: { fuel: "guess" } }) });
+  const out = E.rerun([line("a"), line("b"), line("c")], at, rules, lenses);
+  assert.deepEqual(out.map(x => [x.id, x.ann.tags]), [["c", { bread: "rule:r" }]]);
+});
+
+test("a rerun returns only what changed, and a second one changes nothing", () => {
+  const rules = [rule("r", moon, { tags: ["bread"], review: true }), rule("s", { tag: "bread" }, { tags: ["away"] }, { order: 2 })];
+  const items = [line("a"), line("b", { desc: "Tin Roof Hardware" })];
+  const once = E.rerun(items, annOf(), rules, lenses);
+  assert.deepEqual(once.map(x => x.id), ["a"]);
+  assert.deepEqual(E.rerun(items, annOf({ a: once[0].ann }), rules, lenses), []);
+  assert.deepEqual(E.rerun([items[1]], annOf({ b: E.blank() }), rules, lenses), []);
+});
+
+test("a rule can't stand on the guess it replaces", () => {
+  const rules = [rule("r", { tag: "bread" }, { tags: ["fuel"] })], at = annOf({ a: ann({ tags: { bread: "guess" } }) });
+  assert.deepEqual(E.rerun([line("a")], at, rules, lenses), []);
+});
+
+test("a link made by hand is not a rule's to change", () => {
+  const rules = [rule("r", moon, { expected: "e1" })];
+  for (const mine of [{ expected: "e2", expectedBy: "me" }, { expected: "e2" }, { expected: null, expectedBy: "me" }])
+    assert.deepEqual(E.rerun([line("a")], annOf({ a: ann(mine) }), rules), []);
+});
+
+test("identical lines are two items, each with its own decision", () => {
+  const items = [line("a", { n: 1 }), line("b", { n: 2 })], at = annOf({ a: E.dropTag(E.blank(), "bread") });
+  assert.deepEqual(E.rerun(items, at, [rule("r", moon, { tags: ["bread"] })], lenses).map(x => x.id), ["b"]);
+});
+
+test("a dry run: how many it would change, and the three newest", () => {
+  const items = [1, 2, 3, 4, 5].map(d => line("l" + d, { posted: `2031-05-0${d}` }));
+  const at = annOf({ l5: ann({ tags: { bread: "me" } }), l4: ann({ tags: { bread: "rule:old" } }) });
+  const old = rule("old", { days: { from: 4, to: 4 } }, { tags: ["bread"] });
+  // l5 is the person's already, l4 gets the tag from another rule: three are left.
+  assert.deepEqual(E.dryRun({ on: "line", when: moon, then: { tags: ["bread"] } }, items, at, [old], lenses), { count: 3, examples: ["l3", "l2", "l1"] });
+  assert.deepEqual(E.dryRun({ ...old, when: moon }, items, at, [old], lenses).count, 3);
+  assert.deepEqual(E.dryRun({ ...old, enabled: false }, items, at, [old], lenses), { count: 1, examples: ["l4"] });
+  assert.deepEqual(E.dryRun({ when: { desc: { has: "nowhere" } }, then: { tags: ["bread"] } }, items, at, [old], lenses), { count: 0, examples: [] });
+});
+
+// ---- expected items ----
+
+test("a line against expected items: when, account and amount", () => {
+  const e = (id, over = {}) => ({ id, when: moon, account: "a1", cents: { min: 900, max: 1100 }, days: { from: 1, to: 2 }, active: true, ...over });
+  const list = [e("yes"), e("other", { account: "a2" }), e("big", { cents: { min: 2000, max: 3000 } }), e("off", { active: false }),
+    e("text", { when: { desc: { is: "no" } } }), e("open", { cents: null, account: null }), e("empty", { when: {} })];
+  assert.deepEqual(E.matchExpected(line("a"), undefined, list), ["yes", "open"]);
+});
+
+// ---- flows and state ----
+
+const bal = (id, on, cents, source = "upload") => ({ id, account: "a1", on, cents, source });
+
+test("with no balance, where an account stands is not known, whatever its lines add up to", () => {
+  assert.deepEqual(E.standing("a1", [line("a"), line("b")], []), { known: false });
+  assert.deepEqual(E.standing("a1", [line("a", { account: "a2", balance: 5 })], [{ ...bal("x", "2031-05-01", 1), account: "a2" }]), { known: false });
+  assert.deepEqual(E.gaps("a1", [line("a"), line("b")], []), []);
+});
+
+test("the newest balance plus the lines posted after it", () => {
+  const lines = [line("a", { posted: "2031-05-01", cents: -100 }), line("b", { posted: "2031-05-02", cents: -200 }), line("c", { posted: "2031-05-03", cents: 50 })];
+  assert.deepEqual(E.standing("a1", lines, [bal("x", "2031-04-01", 9), bal("y", "2031-05-01", 1000)]),
+    { known: true, cents: 850, on: "2031-05-01", source: "upload", id: "y", after: 2 });
+});
+
+test("a line's own balance counts, and lines without one are added to it", () => {
+  const lines = [line("a", { posted: "2031-05-01", cents: -100, balance: 900 }), line("b", { posted: "2031-05-02", cents: -200 })];
+  assert.deepEqual(E.standing("a1", lines, []), { known: true, cents: 700, on: "2031-05-01", source: "upload", id: "a", after: 1 });
+});
+
+test("a day in any order ends where its balances say", () => {
+  // From 1000: −100 → 900, +50 → 950, −300 → 650. Given shuffled, without seq.
+  const day = [line("b", { cents: 50, balance: 950 }), line("c", { cents: -300, balance: 650 }), line("a", { cents: -100, balance: 900 })];
+  assert.equal(E.standing("a1", day, []).cents, 650); assert.equal(E.standing("a1", day, []).id, "c");
+  // A day that ends where it began can only be told by seq.
+  const round = [line("a", { cents: -100, balance: 900, seq: 1 }), line("b", { cents: 100, balance: 1000, seq: 2 })];
+  assert.equal(E.standing("a1", round, []).cents, 1000); assert.equal(E.standing("a1", [round[1], round[0]], []).cents, 1000);
+  assert.deepEqual(E.standing("a1", round.map(({ seq, ...l }) => l), []), { known: false });
+});
+
+test("identical lines both count towards the balance", () => {
+  const lines = [line("a", { cents: -100, balance: 900, seq: 1 }), line("b", { n: 2, cents: -100, balance: 800, seq: 2 })];
+  assert.equal(E.standing("a1", lines, []).cents, 800);
+  assert.deepEqual(E.gaps("a1", lines, []), []);
+  assert.equal(E.gaps("a1", [line("z", { posted: "2031-05-01", cents: -1, balance: 1000 }), lines[1]], [])[0].cents, -100);
+});
+
+test("a gap: the days either side and the cents nobody can explain", () => {
+  const lines = [line("a", { posted: "2031-05-03", cents: -100, balance: 900 }), line("b", { posted: "2031-05-09", cents: -200, balance: 450 })];
+  assert.deepEqual(E.gaps("a1", lines, []), [{ account: "a1", from: "2031-05-03", to: "2031-05-09", cents: -250, after: "a", before: "b", source: "upload" }]);
+  assert.equal(E.standing("a1", lines, []).cents, 450);
+  // The missing line arrives and it settles itself.
+  assert.deepEqual(E.gaps("a1", [...lines, line("m", { posted: "2031-05-05", cents: -250, balance: 650 })], []), []);
+});
+
+test("a gap between two balances of an account with lines that carry none", () => {
+  const found = E.gaps("a1", [line("a", { posted: "2031-05-05", cents: -100 })], [bal("x", "2031-05-01", 1000), bal("y", "2031-05-08", 1000)]);
+  assert.deepEqual(found.map(g => [g.cents, g.before]), [[100, "y"]]);
+});
+
+test("a day in pieces without seq still shows what is missing, once the next balance is there", () => {
+  // 1000 → 900, then something of −50, then 850 → 800; the next day 800 → 700.
+  const lines = [line("z", { posted: "2031-05-01", cents: -1, balance: 1000 }), line("a", { posted: "2031-05-02", cents: -100, balance: 900 }),
+    line("b", { posted: "2031-05-02", cents: -50, balance: 800 }), line("c", { posted: "2031-05-03", cents: -100, balance: 700 })];
+  assert.deepEqual(E.gaps("a1", lines, []).map(g => g.cents), [-50]);
+});
+
+test("an email that disagrees is one gap, and the bank's figure stands", () => {
+  const lines = [line("a", { posted: "2031-05-01", cents: -100, balance: 900 }), line("b", { posted: "2031-05-09", cents: -100, balance: 800 })];
+  const found = E.gaps("a1", lines, [bal("e", "2031-05-04", 850, "email")]);
+  assert.deepEqual(found.map(g => [g.cents, g.before, g.source]), [[-50, "e", "email"]]);
+  assert.equal(E.standing("a1", lines, [bal("e", "2031-05-12", 850, "email")]).cents, 800);
+  assert.deepEqual(E.gaps("a1", lines, [bal("e", "2031-05-04", 900, "email")]), []);
+});
+
+test("an account with only emailed or typed balances stands on the newest", () => {
+  const s = E.standing("a1", [], [bal("n", "2031-05-09", 700, "me"), bal("o", "2031-05-01", 500, "email")]);
+  assert.deepEqual(s, { known: true, cents: 700, on: "2031-05-09", source: "me", id: "n", after: 0 });
+});
+
+test("a balance the account held during the day is not a disagreement", () => {
+  const lines = [line("a", { cents: -100, balance: 900, seq: 1 }), line("b", { cents: -100, balance: 800, seq: 2 })];
+  assert.deepEqual(E.gaps("a1", lines, [bal("mid", "2031-05-14", 900)]), []);
+  assert.equal(E.standing("a1", lines, [bal("mid", "2031-05-14", 900)]).cents, 800);
 });
