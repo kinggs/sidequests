@@ -66,10 +66,12 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 3 — The connector
 
-- [ ] **First, walk the real steps:** a function with one tool, `briefing`, returning fixed text.
-      Add it to Claude, then try it on the phone, typed and in voice. If voice cannot reach a
-      custom connector, stop and tell Kenny before building further.
-- [ ] Confirm the Firebase project is on the pay-as-you-go plan; set a small budget alert.
+- [ ] **First, walk the real steps:** a throwaway spike is live (history, "The connector spike"):
+      three tools on fixed, invented figures. Still to do: Kenny tries it on the phone, typed and
+      in voice. If voice cannot reach a custom connector, stop and tell Kenny before building
+      further. Delete the spike function afterwards.
+- [x] The project is on pay-as-you-go (2026-12-29) and old build images are cleaned up after a day.
+- [ ] The function runs in `africa-south1`, beside the database, and answers 405 to anything but POST.
 - [ ] `ken-jou-geld/functions/` with its own `package.json`; `firebase.json` gains a functions
       entry; `engine.js` is copied in before deploy so the app and the function run one engine.
 - [ ] A deploy job beside `deploy-rules`, with its own least-privilege service account, and an
@@ -131,5 +133,7 @@ automatic backups; prices and valuations for investments.
 - **The Gmail trial:** connect Claude's Gmail connector with its write tools blocked, and in a
   chat measure how well sender, Gmail's purchases category and a few words separate financial
   mail from the rest over the last 60 days.
-- **The plan:** check in the Firebase console whether the project is on pay-as-you-go.
+- **The spike on the phone:** add the connector, then say whether voice reached it, whether a card
+  showed, and whether a write asked first.
+- **A budget alert:** set a small one in the billing console if the upgrade did not offer it.
 - **The canvas:** share it with whoever should comment; send comments to Claude to act on them.

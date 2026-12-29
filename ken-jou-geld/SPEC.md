@@ -281,7 +281,9 @@ visible and not a promise.
 ## 9. The connector and the morning session
 
 A remote MCP server: one Cloud Function (2nd gen, Node) in the sidequests Firebase project,
-answering in JSON without sessions. It is the app's only server code.
+answering in JSON without sessions. It runs in `africa-south1`, beside the database, and answers
+only POST: a GET would open a stream that holds an instance until it times out. It is the app's
+only server code.
 
 - **Sign-in:** a long random token per person, sent by Claude as a header. The function holds
   only its hash, mapped to a uid. Proper sign-in replaces it when a second person joins.

@@ -266,3 +266,52 @@ changed. The file's closing balance is now kept as its own fact in that case.
 expected item from the rule sheet (Session 5), the email filter (Session 7).
 
 **Not done:** not tried on Kenny's phone or against real Firestore. The `what` tags are Kenny's step.
+
+## The connector spike (2026-12-29, Session 3's first step, done early)
+
+A throwaway function, kept outside the repo, to walk the real steps before Session 3 is built:
+three tools on fixed, invented figures. `briefing` returns text, `glance` returns the same facts
+with a card (an MCP Apps view, one HTML file with the client library inlined), and `mark_reviewed`
+pretends to write and stores nothing. One static token in a header; no data is read.
+
+**Built on:** `@modelcontextprotocol/server` 2.6.0 with `@modelcontextprotocol/node` 2.1.3 and
+`@modelcontextprotocol/ext-apps` 2.2.0 (the v2 packages that replaced the single SDK package),
+`firebase-functions` 7.4.1, Node 22. One server and one transport per request, no session id,
+JSON responses.
+
+**Proved, locally and then on the deployed function, by real MCP calls:** no token and a wrong
+token get 401; the three tools list with their read-only flags; each answers, and bad input is
+refused; the card is served as one file of about 267 KB. Live calls took about 0.3 seconds each,
+the card about a second.
+
+**Found:** a GET opens a listening stream that never closes. The first local run hung on it, and
+on a function it would hold an instance until the timeout, so anything but POST now gets 405.
+The real connector does the same.
+
+**The plan upgrade:** the first deploy was refused because the project was on the free plan.
+Kenny moved it to pay-as-you-go the same day. The free quotas used to shut a product off and now
+bill, so a budget alert is the guard; it emails and stops nothing. The deploy then created the
+function but could not set an image cleanup policy; one was set by hand (images older than a day
+are deleted).
+
+**The region:** the spike went to `us-central1` by default. The database is in `africa-south1`
+and cannot move, and Functions 2nd gen runs there at the cheaper tier. Claude's servers call the
+function, so one long trip is paid either way; beside the database it is paid once per call and
+not once per read. The real connector goes to `africa-south1` (Kenny raised it). The spike stays
+where it is: it reads nothing, and moving it would change the address under the phone test.
+
+**Adding it to Claude (Kenny, on the laptop):** the Add custom connector screen detected the
+sign-in by itself ("API key, Detected") and offered to send the key as `Authorization: Bearer`, so
+no header had to be typed. Once added it showed Connected and sorted the tools from their own
+flags: `glance` under interactive tools, `briefing` under read-only tools, `mark_reviewed` under
+write/delete tools. The read-only and UI flags on a tool are therefore worth setting with care.
+
+**Not yet known:** whether voice on the phone reaches a custom connector, whether the card draws
+there, and whether a write asks first. Those are Kenny's phone test; the spike function is
+deleted after it.
+
+**Also looked at that day, for the other sidequests:** a review of every app's spec and plan
+found one thing the paid plan makes worth doing, scheduled database backups (wanted in
+`shared/KIT-PLAN.md`, no code), and nothing else yet. The "no paid plan" lines in `AGENTS.md`,
+`shared/KIT.md`, `shared/KIT-PLAN.md`, `shared/CONNECT.md` and `family-tree/PLAN.md` are now out
+of date and await Kenny's restated ruling.
