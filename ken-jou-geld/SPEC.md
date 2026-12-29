@@ -196,6 +196,27 @@ line carries it: always for an OFX, and for a CSV that follows one.
 An annotation has the id of its item, and an item with none is new. `status` is `auto` when a rule marked it reviewed and
 `reviewed` when Kenny did. Provenance is in the data: which upload or email; rule, me or guess.
 
+### Currencies
+
+Every account has one currency, a three-letter code (`ZAR`, `GBP`), and every amount on it is a
+whole number of that currency's smallest unit. An OFX file names the currency; for a CSV it is
+chosen once, when the account is first made. The rest follows from one rule: **money in two
+currencies is never added together and never converted.**
+
+- **Shown in its own currency:** an amount carries its account's sign (R, £, $, €, or the code).
+- **Totals are per currency.** Today, View by, the briefing and `summarise` give one figure per
+  currency when the accounts differ, and one figure as now when they do not.
+- **A rule's amount is in a currency.** A rule with an amount condition remembers the currency it
+  was made in and matches only lines in that currency. Expected items take theirs from the account.
+- **Moving money between currencies** is two lines, one on each account, linked by hand or by a
+  rule. No gain, loss or rate is worked out.
+- **No exchange rates,** so no feed to keep alive and no figure that looks more exact than it is.
+
+A second bank is a separate matter from a second currency. OFX is the same from any bank, so it
+is the way in for a bank the tool has not met; a bank's own CSV needs its own reader, and one
+that is missing is a gap for the fourth loop (§8). The bank's name comes from the file or is
+asked, never assumed.
+
 ### Flows, state and disagreement
 
 Simplicity first. Two kinds of raw fact, and neither is ever computed and stored as the other:
@@ -285,6 +306,10 @@ answering in JSON without sessions. It runs in `africa-south1`, beside the datab
 only POST: a GET would open a stream that holds an instance until it times out. It is the app's
 only server code.
 
+Spoken, it is **My Money**: the name the connector is added to Claude under, the server's title
+and the opening words of each tool description. Dictation mangles the Afrikaans name; the app
+keeps it everywhere else.
+
 - **Sign-in:** a long random token per person, sent by Claude as a header. The function holds
   only its hash, mapped to a uid. Proper sign-in replaces it when a second person joins.
 - **Every path is built from that uid.** No tool takes a uid or a path. The Admin SDK bypasses
@@ -348,3 +373,4 @@ currencies other than rand; automatic backups (Export is the backup).
 | 2026-12-29 | Claude may guess a tag, marked as a guess; lenses start on trial; `summarise` for exploring | Only rules and hand tags |
 | 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
 | 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |
+| 2026-12-29 | A currency per account; totals per currency; no conversion | One currency assumed; exchange rates |

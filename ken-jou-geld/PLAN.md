@@ -64,14 +64,25 @@ Where this file or the history disagrees with the code or `SPEC.md`, the code an
 
 ## Session 2 — built 2026-12-29, 0.2.0: in the history
 
+## Session 2b — Currencies (small; before a second person or a foreign account)
+
+`SPEC.md` §7 "Currencies". Today the account stores its currency, but two formatters print "R",
+totals add every account together, and the reader names the bank itself.
+
+- [ ] One money formatter that takes the account's currency; the engine's rule wording uses it.
+- [ ] `totals` and `totalsBy` answer per currency; Today and View by show one figure per currency.
+- [ ] A rule's amount condition records its currency and matches only that; tests for both.
+- [ ] A CSV's first upload asks the currency once; the bank's name comes from the file or is asked.
+- [ ] Invented data with two currencies in the mock seed; the upload proof covers a `GBP` OFX.
+
 ## Session 3 — The connector
 
 - [x] **The real steps are walked** (history, "The connector spike"): on Kenny's phone voice
       reached a custom connector, the card and the write worked. Delete the spike function once
       the spoken name is tried.
-- [ ] **A spoken name.** Dictation mangles the Afrikaans name, so the connector is added to Claude
-      under a plain English name Kenny picks, and the server's title and tool descriptions carry
-      it too. The app, its id and its address keep their name.
+- [ ] **The spoken name is "My Money"** (Kenny, 2026-12-29): dictation mangles the Afrikaans
+      name. The connector is added to Claude as "My Money"; the server's title is "My Money" and
+      each tool description opens with it. The app, its id and its address keep their name.
 - [x] The project is on pay-as-you-go (2026-12-29) and old build images are cleaned up after a day.
 - [ ] The function runs in `africa-south1`, beside the database, and answers 405 to anything but POST.
 - [ ] `ken-jou-geld/functions/` with its own `package.json`; `firebase.json` gains a functions
@@ -121,7 +132,7 @@ ships, the gap in the app is closed with the version.
 
 ## Parked
 
-Reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; a second bank; sign-in for a second person;
+Reordering rules; renaming a tag everywhere; splitting a line; net worth over time from balances; another bank's own CSV reader (OFX works from any bank); sign-in for a second person;
 automatic backups; prices and valuations for investments.
 
 ## Owner steps outstanding
@@ -135,7 +146,7 @@ automatic backups; prices and valuations for investments.
 - **The Gmail trial:** connect Claude's Gmail connector with its write tools blocked, and in a
   chat measure how well sender, Gmail's purchases category and a few words separate financial
   mail from the rest over the last 60 days.
-- **The spoken name:** pick it, rename the spike connector in Claude to it and try it in voice;
+- **The spoken name:** rename the spike connector in Claude to "My Money" and try it in voice;
   remove that connector once the spike is deleted.
 - **A budget alert:** set a small one in the billing console if the upgrade did not offer it.
 - **The canvas:** share it with whoever should comment; send comments to Claude to act on them.

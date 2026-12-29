@@ -327,3 +327,18 @@ renaming the whole app and then ruled, the same day: "Let's not rename it yet. M
 have some shortcut". So the app keeps its name, and the connector gets a plain English spoken
 name. The name a connector is added under is Kenny's to type in Claude, so this costs no code;
 the server's title and its tool descriptions carry the same words so that Claude matches them.
+
+**The spoken name is "My Money"** (Kenny, 2026-12-29), chosen over "King": two common English
+words that dictation should leave alone, where "King" has other meanings and might not be read
+as a connector. Not yet tried in voice.
+
+**Currencies (Kenny, 2026-12-29):** "since it's really early, I need to make sure that we support
+multiple currencies", with a friend in the UK in mind who may try the tool. The model already
+gave each account a currency, and the OFX reader already takes it from the file. What assumed
+rands was the code around it: two formatters print "R", `totals` and `totalsBy` add every account
+together, the CSV reader sets `ZAR`, and the reader names the bank. The ruling written into the
+spec keeps it simple: a currency per account, totals per currency, and no conversion at all.
+Exchange rates were left out on purpose: they need a feed, and a converted total looks more
+exact than it is. A friend abroad is a separate account holder with their own data, which the
+rules already give them; what they need beyond currency is their bank's file to be readable,
+and OFX is the same from any bank. Built as Session 2b, small, ahead of the connector's tools.
