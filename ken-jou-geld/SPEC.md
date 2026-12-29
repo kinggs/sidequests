@@ -85,14 +85,16 @@ feed's main risk, so Today shows it.
 ## 4. Rules
 
 Rules are data, not code. A rule is a small record: **when** (merchant or description is, starts
-with or contains some text; amount range; in or out; weekday; day of month; account; for email,
+with or contains some text; amount range; in or out; weekday; day of month; account; which
+card was used; a tag the item already has; for email,
 sender and subject) and **then** (add tags, mark reviewed, link an expected item). No regular
 expressions: a rule has to be sayable.
 
 - One deterministic engine (`engine.js`, a pure module with tests) runs every rule, in order, on
   every new item as it arrives, in the app and in the connector alike.
-- **Kenny's decision always beats a rule.** A tag set by hand stays; a tag removed by hand stays
-  removed (the item remembers the refusal); a hand review stays.
+- **Kenny's decision always beats a rule, and a rule beats a guess.** A tag set by hand stays; a
+  tag removed by hand stays removed (the item remembers the refusal); a hand review stays. A
+  guess (§5) is the weakest: any rule or decision replaces it.
 - Rules write only to the annotation layer. Running them over history drops every rule-made tag
   and applies the current rules afresh, so changing or deleting a rule cleans up after itself.
 - Saving a rule first says what it would touch ("11 older lines").
@@ -109,12 +111,25 @@ several be tried and changed. One mechanism does it.
 - **Changing your mind is free.** Making a lens from existing tags, moving a tag in or out, or
   retiring a lens changes the lens record and no item. Only a lens whose tags already sit
   together on some items lists those items to be settled first.
-- A lens may be marked **asked**: the queue asks for its tag when an item has none.
+- A lens may be marked **asked**: the queue asks for its tag when an item has none. A lens
+  starts **on trial** (shown apart, never asked) until Kenny keeps it.
+- **A guess.** Claude may tag an item on its own judgement, from the description, a linked email
+  or a note in the knowledge base. A guess says it is one, counts in View by, and is shown as
+  unsure. It is how a fuzzy lens gets started: guess widely, check a sample, and turn what holds
+  into rules.
 - **One lens is built in: kind** (spending, income, transfer, refund), set from the sign unless
   a rule or Kenny says otherwise, because totals depend on it (a card payment is not spending).
 - Starting lenses, all open to change: **what** (what it is, about a dozen tags drafted from the
   first statement, asked), **expected** (expected, surprise) and **rhythm** (day to day,
   recurring, once off).
+
+**An example the parts must allow** (Kenny, 2026-12-29; not a feature to build). One morning:
+"can we separate my spending from my wife's?" Claude makes a trial lens `who` (me, her,
+together) with `save_lens`; uses `summarise` to look at three months by weekday, merchant and
+card; guesses a tag for every line; asks about the handful it is least sure of; proposes rules
+for what is clear (a card that is only hers, weekday lunches near work); and adds what Kenny
+said about weekends to **How things are treated**. Next week View by shows the split, and the
+lens is kept, changed or retired. Nothing about it needed new code.
 
 ## 6. Expected items
 
@@ -133,13 +148,13 @@ are `YYYY-MM-DD` strings; times are milliseconds.
 ```
 accounts/<id>     { name, bank, type: "cheque" | "credit" | "savings", currency }
 uploads/<id>      { account, at, format, sha256, lines, from, to, added, known, chainOk }
-lines/<id>        { account, posted, cents, desc, n, shape: "card" | "other", merchant, bought,
-                    balance, bankId, upload }                    // RAW: written once
+lines/<id>        { account, posted, cents, desc, n, shape: "card" | "other", merchant, card,
+                    bought, balance, bankId, upload }            // RAW: written once
 balances/<id>     { account, on, cents, source: "upload" | "email" | "me", ref }        // RAW
 emails/<id>       { gmailId, from, subject, date, kind, cents, due, snippet, seenAt }   // RAW
-annotations/<id>  { of: "line" | "email", tags: { <tag>: "me" | "rule:<id>" }, not: [tag],
+annotations/<id>  { of: "line" | "email", tags: { <tag>: "me" | "rule:<id>" | "guess" }, not: [tag],
                     note, status: "new" | "auto" | "reviewed", statusBy, links: [id], expected }
-lenses/<id>       { name, tags: [tag], asked, builtin, order }
+lenses/<id>       { name, tags: [tag], asked, state: "trial" | "kept" | "retired", builtin, order }
 rules/<id>        { name, on: "line" | "email", when, then, enabled, order, from }
 expected/<id>     { name, when, every, days: { from, to }, cents: { min, max }, account, active }
 knowledge/<slug>  { title, markdown, updatedAt, changes: [{ at, why, was }] }   // was: the text replaced
@@ -148,7 +163,7 @@ feeds/<id>        { kind: "statement" | "gmail", account, lastTry, lastOk, lastE
 ```
 
 An annotation has the id of its item. `status` is `auto` when a rule marked it reviewed and
-`reviewed` when Kenny did. Provenance is in the data: which upload or email, rule or me.
+`reviewed` when Kenny did. Provenance is in the data: which upload or email; rule, me or guess.
 
 ### Flows, state and disagreement
 
@@ -234,8 +249,10 @@ answering in JSON without sessions. It is the app's only server code.
 - **It cannot delete, and cannot change a raw item.** Deleting stays in the app, behind a hold.
 - **Tools**, few and at the level of the work. Read: `briefing` (queue size, since yesterday,
   this week, feed health, lens and note titles), `queue` (the next items, each with its
-  question), `find`, `read_note`. Write: `review` (tags, note, status and links for several
-  items at once), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
+  question), `find`, `summarise` (count and total by any two of lens, tag, merchant, weekday,
+  month, account and card, over a filter: how Claude explores before it proposes), `read_note`.
+  Write: `review` (tags, note, status and links for several
+  items at once; a tag Kenny decided, or a guess, and it says which), `save_rule` (says what it would touch, then saves and applies), `save_lens`,
   `save_expected`, `save_note` (with its why), `close_session` (the `sessions/` entry). Every tool answers in plain text first, with the same facts as
   structured data.
 - **Visuals:** text first. One small card ("since yesterday") is tried on the real phone, in
@@ -283,5 +300,6 @@ currencies other than rand; automatic backups (Export is the backup).
 | 2026-12-29 | Build order: connector, then the credit card, then Gmail | Gmail first |
 | 2026-12-29 | A token per person for the connector now, sign-in when a second person joins | OAuth from the start |
 | 2026-12-29 | Gmail by a script in the person's own account | A stored mailbox token on a server |
+| 2026-12-29 | Claude may guess a tag, marked as a guess; lenses start on trial; `summarise` for exploring | Only rules and hand tags |
 | 2026-12-29 | Flows and states are separate raw facts; a disagreement is a queue item | Adjustment entries that force a balance, as budgeting apps do |
 | 2026-12-29 | CSV as the daily file; the line id never depends on the bank's id | OFX with the bank's id as key |

@@ -135,3 +135,12 @@ does teach: keep real data out of git by keeping it somewhere git cannot reach.
 ## Dated notes
 
 (none yet)
+
+**2026-12-29, later in the same session.** After the first push Kenny gave an example the
+system must allow without new code: one morning, "separate my spending from my wife's", learned
+over time, where weekday daytime spending is probably one person's and weekends are shared. It
+showed three gaps, now in `SPEC.md` §4, §5 and §9. Rules could not see which card was used.
+There was no way for Claude to label widely without either a rule or Kenny's word, so a tag can
+now be a **guess**: the weakest provenance, shown as unsure, replaced by any rule or decision.
+And Claude had `find` but nothing to count and total with, so `summarise` was added. Lenses
+start on trial so an experiment never turns into questions in the queue until it is kept.

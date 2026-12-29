@@ -64,8 +64,8 @@ Useful by itself: upload a statement each day, see what is new, tag and review i
 
 ## Session 2 — The engine: rules, lenses and the first loop
 
-- [ ] `engine.js` with tests: tags and lenses (one tag per lens, me beats a rule, a refused tag
-      stays refused), rules as records (`SPEC.md` §4), run on arrival, run over history.
+- [ ] `engine.js` with tests: tags and lenses (one tag per lens; me beats a rule beats a guess;
+      a refused tag stays refused; trial, kept, retired), rules as records (`SPEC.md` §4), run on arrival, run over history.
 - [ ] Rules screen with the share of lines rules deal with; saving a rule says what it would touch.
 - [ ] Lenses screen and View by on Today. The three starting lenses; the `what` tags are drafted
       with Kenny from his own data, in the app, never in the repo.
@@ -83,7 +83,7 @@ Useful by itself: upload a statement each day, see what is new, tag and review i
 - [ ] A deploy job beside `deploy-rules`, with its own least-privilege service account, and an
       image cleanup policy. Note that editing `firebase.json` also runs the rules workflow.
 - [ ] Sign-in by a token per person; only its hash is kept, in Secret Manager, mapped to a uid.
-- [ ] The tools in `SPEC.md` §9, text first, every path built from the token's uid. Tests on the
+- [ ] The tools in `SPEC.md` §9 (`summarise` included: it is how Claude explores), text first, every path built from the token's uid. Tests on the
       emulator: a second person's token reaches nothing of the first's; no tool deletes or
       changes a raw item.
 - [ ] `AGENTS.md`: the dated exception for this app's server code and the paid plan.
